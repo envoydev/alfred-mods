@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { POLL_MS } from '../../hooks/mcp/constants'
 import { begin, connected, loading, text } from '../mcp-session'
+import type { McpServer } from '../../hooks/mcp/types'
 
 const CONFIG = '/cfg/.claude.json'
 const configOf = (entry: Record<string, unknown>, mtimeMs = 1) => ({ text: JSON.stringify({ projects: { '/work/app': entry } }), mtimeMs })
@@ -43,4 +44,27 @@ test('a .mcp.json server a settings file rejects is not counted', async ($, on) 
   await kit.clock.advance(POLL)
   await kit.clock.settle()
   expect(text(servers())).toBe('mcp ✓ 1')
+})
+
+const CONNECTOR_TOOLS = ['mcp__admtools__a', 'mcp__easel__b', 'mcp__files__c']
+const failedConnector: McpServer = { name: 'claude.ai Notion', state: 'failed', reason: 'auth', since: 0 }
+
+test('claude.ai connectors are not counted while disableClaudeAiConnectors is true in a settings file', async ($, on) => {
+  const { kit, servers } = await begin($, on, {
+    stored: [connected('admtools'), connected('easel'), connected('files'), failedConnector], tools: CONNECTOR_TOOLS,
+    kit: { env: ENV, sources: { user: { disableClaudeAiConnectors: true } } },
+  })
+  await kit.clock.advance(POLL)
+  await kit.clock.settle()
+  expect(text(servers())).toBe('mcp ✓ 3')
+})
+
+test('a failed claude.ai connector still shows its mark where the setting is absent', async ($, on) => {
+  const { kit, servers } = await begin($, on, {
+    stored: [connected('admtools'), connected('easel'), connected('files'), failedConnector], tools: CONNECTOR_TOOLS,
+    kit: { env: ENV },
+  })
+  await kit.clock.advance(POLL)
+  await kit.clock.settle()
+  expect(text(servers())).toBe('mcp ✗ 1 · ✓ 3')
 })

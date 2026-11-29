@@ -38,12 +38,19 @@ export const ENGINE_ORIGIN = 'engine'
 // Where Claude Code records the servers turned off (code.claude.com/docs/en/mcp, 'Disable a server without removing it',
 // and settings-reference, read 2026-11-25): per project in the global config, `disabledMcpServers` for a server that
 // is on by default and `enabledMcpServers` for a built-in that is off by default; in any settings file,
-// `disabledMcpjsonServers` for a rejected .mcp.json server and `deniedMcpServers` entries that name one
+// `disabledMcpjsonServers` for a rejected .mcp.json server and `deniedMcpServers` entries that name one, and
+// `disableClaudeAiConnectors`, which turns every claude.ai connector off
 export const CONFIG_PROJECTS_KEY = 'projects'
 export const PROJECT_OFF_KEY = 'disabledMcpServers'
 export const PROJECT_ON_KEY = 'enabledMcpServers'
 export const SETTINGS_OFF_KEY = 'disabledMcpjsonServers'
 export const SETTINGS_DENIED_KEY = 'deniedMcpServers'
+// Claude Code 2.1.332 settings schema, read 2026-11-29: 'When true in any settings source, claude.ai MCP cloud connectors
+// are not auto-fetched or connected ... Any-source-true wins: a project can opt out, but a project-level false cannot
+// override a user-level true.'
+export const SETTINGS_CONNECTORS_OFF_KEY = 'disableClaudeAiConnectors'
+// The name Claude Code gives a claude.ai connector, such as 'claude.ai Notion'
+export const CONNECTOR_PREFIX = 'claude.ai '
 export const DENIED_NAME_FIELD = 'serverName'
 // The built-in servers that are off until the project opts in; the docs name `computer-use`
 export const DEFAULT_OFF_SERVERS: readonly string[] = ['computer-use']

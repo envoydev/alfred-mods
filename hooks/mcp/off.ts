@@ -4,7 +4,7 @@ import { folderKey, isFolderOf } from '../core/folders'
 import { isRecord } from '../core/guards'
 import { isShownBy, spelledName } from './mcp'
 import {
-  CONFIG_PROJECTS_KEY, DEFAULT_OFF_SERVERS, DENIED_NAME_FIELD, PROJECT_OFF_KEY, PROJECT_ON_KEY, SETTINGS_DENIED_KEY, SETTINGS_OFF_KEY,
+  CONFIG_PROJECTS_KEY, CONNECTOR_PREFIX, DEFAULT_OFF_SERVERS, DENIED_NAME_FIELD, PROJECT_OFF_KEY, PROJECT_ON_KEY, SETTINGS_CONNECTORS_OFF_KEY, SETTINGS_DENIED_KEY, SETTINGS_OFF_KEY,
 } from './constants'
 import type { McpServer, OffInput } from './types'
 
@@ -44,12 +44,23 @@ export function offServerNames(input: OffInput): Set<string> {
   return off
 }
 
-// The servers with those named off left out: by the name as written, or for one the tool list seeded, as a tool spells
-// it. One whose tools show stays, as a record the mod could not read must not hide a working server. The same list
-// where none leaves.
-export function withoutOff(servers: McpServer[], off: ReadonlySet<string>, fromTools: readonly string[]): McpServer[] {
+// The name prefixes the settings turn off: the claude.ai connectors where any settings file sets
+// `disableClaudeAiConnectors` to true, as Claude Code lets a true in any file win. A value that is no boolean, a false
+// and a file that is no object turn nothing off.
+export function offServerPrefixes(layers: OffInput['layers']): string[] {
+  return Object.values(layers).some(layer => isRecord(layer) && layer[SETTINGS_CONNECTORS_OFF_KEY] === true) ? [CONNECTOR_PREFIX] : []
+}
+
+// The servers with those named off, or whose name starts with an off prefix, left out: by the name as written, or for
+// one the tool list seeded, as a tool spells it. One whose tools show stays, as a record the mod could not read must
+// not hide a working server. The same list where none leaves.
+export function withoutOff(
+  servers: McpServer[], off: ReadonlySet<string>, fromTools: readonly string[], offPrefixes: readonly string[] = [],
+): McpServer[] {
   const spelledOff = new Set([...off].map(spelledName))
-  const isOff = (server: McpServer): boolean => (off.has(server.name) || (server.isSeeded === true && spelledOff.has(server.name)))
-    && !fromTools.some(toolServer => isShownBy(server, toolServer))
+  const spelledPrefixes = offPrefixes.map(spelledName)
+  const isNamedOff = (server: McpServer): boolean => off.has(server.name) || offPrefixes.some(prefix => server.name.startsWith(prefix))
+    || (server.isSeeded === true && (spelledOff.has(server.name) || spelledPrefixes.some(prefix => server.name.startsWith(prefix))))
+  const isOff = (server: McpServer): boolean => isNamedOff(server) && !fromTools.some(toolServer => isShownBy(server, toolServer))
   return servers.some(isOff) ? servers.filter(server => !isOff(server)) : servers
 }
