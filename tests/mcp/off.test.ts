@@ -1,9 +1,11 @@
 // The MCP servers turned off, read from Claude Code's own records (code.claude.com/docs/en/mcp, 'Disable a server
 // without removing it', and settings-reference, read 2026-11-25): the project's `disabledMcpServers` and
-// `enabledMcpServers` in the global config, and `disabledMcpjsonServers` and `deniedMcpServers` in any settings file
+// `enabledMcpServers` in the global config, and `disabledMcpjsonServers`, `deniedMcpServers` and
+// `disableClaudeAiConnectors` in any settings file (a true in any file turns every claude.ai connector off; settings
+// schema, Claude Code 2.1.332, read 2026-11-29)
 import { expect, test } from 'claude-code/testing'
 
-import { offServerNames, withoutOff } from '../../hooks/mcp/off'
+import { offServerNames, offServerPrefixes, withoutOff } from '../../hooks/mcp/off'
 import type { McpServer } from '../../hooks/mcp/types'
 
 const ROOT = '/work/app'
@@ -60,4 +62,37 @@ test('a session started in a subfolder takes the nearest project above it', () =
 
 test('a default-off built-in in the opt-out list is ignored, as Claude Code ignores it', () => {
   expect(off(config({ disabledMcpServers: ['computer-use'], enabledMcpServers: ['computer-use'] }))).toEqual([])
+})
+
+const NOTION: McpServer = { name: 'claude.ai Notion', state: 'failed', reason: 'auth', since: 0 }
+const KEPT: McpServer[] = [NOTION, { name: 'notion', state: 'connected', since: 0 }, { name: 'plugin:p:files', state: 'connected', since: 0 }]
+
+test('disableClaudeAiConnectors true in the user layer turns the claude.ai connectors off, and only those', () => {
+  const prefixes = offServerPrefixes({ user: { disableClaudeAiConnectors: true } })
+  expect(prefixes).toEqual(['claude.ai '])
+  expect(withoutOff(KEPT, new Set(), [], prefixes).map(s => s.name)).toEqual(['notion', 'plugin:p:files'])
+})
+
+test('the key false or absent turns nothing off, so a connector that really failed stays', () => {
+  expect(offServerPrefixes({ user: { disableClaudeAiConnectors: false } })).toEqual([])
+  expect(offServerPrefixes({ user: {}, project: {} })).toEqual([])
+  expect(offServerPrefixes({})).toEqual([])
+  expect(withoutOff(KEPT, new Set(), [], [])).toBe(KEPT)
+})
+
+test('true in any layer wins: a false in the project and local layers does not override it', () => {
+  expect(offServerPrefixes({ user: { disableClaudeAiConnectors: true }, project: { disableClaudeAiConnectors: false }, local: { disableClaudeAiConnectors: false } })).toEqual(['claude.ai '])
+  expect(offServerPrefixes({ project: { disableClaudeAiConnectors: true } })).toEqual(['claude.ai '])
+})
+
+test('a layer that is no object, or a value that is no boolean, turns nothing off', () => {
+  expect(offServerPrefixes({ user: '{ broken', project: null, local: undefined })).toEqual([])
+  expect(offServerPrefixes({ user: { disableClaudeAiConnectors: 'true' }, project: { disableClaudeAiConnectors: 1 } })).toEqual([])
+})
+
+test('a seeded connector is dropped by its tool spelling, and one whose tools show stays', () => {
+  const seeded: McpServer[] = [{ name: 'claude_ai_Notion', state: 'connected', since: 0, isSeeded: true }]
+  expect(withoutOff(seeded, new Set(), [], ['claude.ai '])).toEqual([])
+  const shown: McpServer[] = [{ name: 'claude.ai Notion', state: 'connected', since: 0 }]
+  expect(withoutOff(shown, new Set(), ['claude_ai_Notion'], ['claude.ai '])).toBe(shown)
 })

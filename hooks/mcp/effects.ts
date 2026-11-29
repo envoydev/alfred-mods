@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { HookInput, HookNext } from '../core/types'
 import { EARLY_MS, INITIAL_SERVERS, IDLE_POLL_MS, POLL_MS } from './constants'
 import { isEngineRaise, isSameServers, markFailed, markLoading, markPassed, markRead, readOutcome, refusalOf, serversToRead, settle, toolServers } from './mcp'
-import { offServerNames, withoutOff } from './off'
+import { offServerNames, offServerPrefixes, withoutOff } from './off'
 import type { McpServer, ReadOutcome } from './types'
 import { readConfigTextCached } from '../account/effects'
 import { readSettingsLayers } from '../settings/effects'
@@ -70,9 +70,10 @@ export async function trackMcpConnect($: EngineInterface, e: HookInput<'mcp.conn
 
 // The servers Claude Code's records turn off for this project, read on each poll: a switch-off mid-session shows at the
 // next one. A file that cannot be read turns off only what its absence does.
-async function readOffServers($: EngineInterface): Promise<Set<string>> {
+async function readOffServers($: EngineInterface): Promise<{ names: Set<string>; prefixes: string[] }> {
   const root = await $.session.root().catch(() => $.session.cwd()).catch(() => '')
-  return offServerNames({ configText: await readConfigTextCached($), root, layers: await readSettingsLayers($) })
+  const layers = await readSettingsLayers($)
+  return { names: offServerNames({ configText: await readConfigTextCached($), root, layers }), prefixes: offServerPrefixes(layers) }
 }
 
 // One read of the tool list at `now`: a list that cannot be read leaves time alone to decide the unread servers. A server
@@ -80,8 +81,8 @@ async function readOffServers($: EngineInterface): Promise<Set<string>> {
 async function refreshMcp($: EngineInterface, now: number): Promise<void> {
   mcpMemory.lastReadAt = now
   const names = await $.tool.list().then(toolServers, () => [])
-  const off = await readOffServers($)
-  await updateMcp($, servers => withoutOff(settle(servers, names, now, mcpMemory.isReadOff ? null : mcpMemory.unreadable), off, names))
+  const { names: off, prefixes } = await readOffServers($)
+  await updateMcp($, servers => withoutOff(settle(servers, names, now, mcpMemory.isReadOff ? null : mcpMemory.unreadable), off, names, prefixes))
   readServerStates($, baseOf(await read($, mcpAtom)))
 }
 
