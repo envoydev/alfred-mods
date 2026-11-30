@@ -2,7 +2,7 @@
 // item. Pure: effects.ts reads the tool list and keeps the atom.
 import type { Seg } from '../core/types'
 import type { McpConnectResult } from 'claude-code'
-import { DENIED_REASON, ENGINE_ORIGIN, GLYPH, ITEM_JOIN, ITEM_LABEL, NAME_UNSAFE, PLUGIN_SEPARATOR, SERVER_OFF_REASON, SERVER_STATE_REASONS, SETTLE_MS, TOOL_PREFIX, TOOL_SEPARATOR } from './constants'
+import { DENIED_REASON, ENGINE_ORIGIN, GLYPH, ITEM_JOIN, ITEM_LABEL, NAME_UNSAFE, PLUGIN_SEPARATOR, SERVER_OFF_REASON, SERVER_STATE_REASONS, SETTLE_MS, TOOL_PREFIX, TOOL_SEPARATOR, UNOFFERED_MESSAGE, UNOFFERED_REASON } from './constants'
 import type { ConnectAnswer, ListedTool, McpServer, ReadOutcome, Unreadable } from './types'
 
 const spelled = (name: string): string => name.replace(NAME_UNSAFE, '_')
@@ -55,11 +55,16 @@ export function settle(servers: readonly McpServer[], fromTools: readonly string
 // Only the engine's own raise is counted: another plugin's `$.mcp.connect` spells a server as its manifest key
 export const isEngineRaise = (origin: { readonly plugin: string }): boolean => origin.plugin === ENGINE_ORIGIN
 
+// A refusal's reason, with a server the account is not offered read as turned off: only a `failed` answer in the engine's
+// own wording, so a login wait or a refused read keeps its reason
+const offOrReason = (refusal: { reason: string; message: string }): string =>
+  (refusal.reason === UNOFFERED_REASON && UNOFFERED_MESSAGE.test(refusal.message) ? SERVER_OFF_REASON : refusal.reason)
+
 // The reason a connect answer refuses, or null for any other answer: a refusal from the engine (`{ value }` with
 // `isConnected` false) or a hook beneath that denied the connect
 export function refusalOf(answer: ConnectAnswer): string | null {
   if (answer.value === undefined) return DENIED_REASON
-  return answer.value.isConnected ? null : answer.value.reason
+  return answer.value.isConnected ? null : offOrReason(answer.value)
 }
 
 // The list with `name` loading since `now`, in the place the name already held or last. An entry only the tool list
@@ -111,7 +116,8 @@ export function markPassed(servers: readonly McpServer[], name: string, since: n
 // What a state read tells: connected, failed with a reason of the server's own, or null for a refusal of the read itself
 export function readOutcome(result: McpConnectResult): ReadOutcome | null {
   if (result.isConnected) return { state: 'connected' }
-  return SERVER_STATE_REASONS.has(result.reason) ? { state: 'failed', reason: result.reason } : null
+  const reason = offOrReason(result)
+  return SERVER_STATE_REASONS.has(reason) ? { state: 'failed', reason } : null
 }
 
 // The servers after a state read of `name` begun while it loaded since `since`: a server a later event marked loading

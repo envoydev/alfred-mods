@@ -146,3 +146,31 @@ test('a server whose state read answers disabled leaves the count, and 60 s do n
   await kit.clock.settle()
   expect(servers()).toEqual([connected('plugin:p:files')])
 })
+
+// Measured on Claude Code 2.1.332 (2026-11-30): the built-in `claude-artifacts` server answers this on an account it is
+// not offered to, at the raise and at every read, while /mcp shows it as off
+const UNAVAILABLE: McpConnectResult = {
+  isConnected: false, reason: 'failed', message: 'The MCP server "claude-artifacts" did not connect: Not available for this account right now.',
+}
+
+test('a server the account is not offered leaves the count, as one turned off does', LONG, async ($, on) => {
+  const { kit, servers } = await begin($, on, { stored: [passed('claude-artifacts'), connected('context7'), seeded('easel')], read: UNAVAILABLE })
+  await kit.clock.advance(POLL)
+  await kit.clock.settle()
+  expect(text(servers())).toBe('mcp ✓ 2')
+  await kit.clock.advance(SETTLE_MS * 2)
+  await kit.clock.settle()
+  expect(servers().map(server => server.name)).toEqual(['context7', 'easel'])
+})
+
+test('readOutcome reads a server the account is not offered as off, and any other failed message as failed', () => {
+  expect(readOutcome(UNAVAILABLE)).toEqual({ state: 'failed', reason: 'disabled' })
+  expect(readOutcome({ ...UNAVAILABLE, message: 'The MCP server "x" did not connect: ENOENT: no such file or directory.' })).toEqual({ state: 'failed', reason: 'failed' })
+})
+
+test('only the engine\'s own failed answer reads as not offered: another reason, or a server\'s own error text, keeps its state', () => {
+  expect(readOutcome({ ...UNAVAILABLE, reason: 'auth' })).toEqual({ state: 'failed', reason: 'auth' })
+  expect(readOutcome({ ...UNAVAILABLE, reason: 'unlisted' })).toBeNull()
+  const ownText = 'The MCP server "web" did not connect: HTTP 403: Feature not available for this account.'
+  expect(readOutcome({ ...UNAVAILABLE, message: ownText })).toEqual({ state: 'failed', reason: 'failed' })
+})
