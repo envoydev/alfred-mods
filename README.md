@@ -699,7 +699,8 @@ rules:   alfred-interaction │ alfred-git │ web:typescript │ 3 always-on ·
   search, is not counted either. It is counted once its tools show. With `leave_out_skipped_hooks` on, only the tool
   list feeds the item: it reads `mcp ✓ <n>`, has no loading or failed state, and asks nothing. Claude Code adds
   connectors of its own, such as `claude-artifacts`, which count like any server: one that fails reads `✗` though
-  `claude mcp list` does not list it.
+  `claude mcp list` does not list it. One your account is not offered, which Claude Code answers 'Not available for
+  this account', is off, not failed, and is not counted (measured on 2.1.332).
 - **The info line:** the model and effort, the cache, the average output speed, the times of Claude's
   last reply and your last prompt, and the session's time. While a turn runs, the turn line above it counts the turn's
   tool calls, and the gauges add today's cost. Today's cost is the mod's own count on this machine: sessions it did not

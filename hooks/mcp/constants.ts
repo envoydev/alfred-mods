@@ -10,6 +10,13 @@ export const SETTLE_MS = 60_000
 export const SERVER_STATE_REASONS: ReadonlySet<string> = new Set(['failed', 'auth', 'disabled'])
 // A server turned off is no part of the count (the user, 2026-11-25)
 export const SERVER_OFF_REASON = 'disabled'
+// A server the account is not offered answers `failed` with this in its message, at the raise and at every read, while
+// /mcp shows it as off; so it is off, not failed. Tied to the engine's own wording after 'did not connect:', so a
+// server's own error text that says the same is still a failure. Measured on Claude Code 2.1.332 (2026-11-30) with the built-in
+// `claude-artifacts`: 'The MCP server "claude-artifacts" did not connect: Not available for this account right now.'
+export const UNOFFERED_MESSAGE = /did not connect: not available for this account/i
+// The one reason that message comes with
+export const UNOFFERED_REASON = 'failed'
 // The tool list is read this often while a server loads and for EARLY_MS after the session starts, else every IDLE_POLL_MS
 export const POLL_MS = 5_000
 export const EARLY_MS = 120_000

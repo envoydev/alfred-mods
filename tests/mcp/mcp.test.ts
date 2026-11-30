@@ -298,3 +298,9 @@ test('the engine\'s raise answered disabled drops the server', async () => {
   await trackMcpConnect($, connect('unit-off'), raisedBy(ENGINE, { value: off }))
   expect(servers().map(s => s.name)).not.toContain('unit-off')
 })
+
+test('a raise answered as not offered to the account takes the server out of the list', () => {
+  const unavailable = { isConnected: false, reason: 'failed', message: 'The MCP server "claude-artifacts" did not connect: Not available for this account right now.' } as const
+  expect(refusalOf({ value: unavailable })).toBe('disabled')
+  expect(markFailed(markLoading([], 'claude-artifacts', NOW), 'claude-artifacts', refusalOf({ value: unavailable }) ?? '')).toEqual([])
+})
