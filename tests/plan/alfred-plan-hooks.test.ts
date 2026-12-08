@@ -91,10 +91,30 @@ test('a plan completed as the status file lets it go stays for 10 minutes, then 
   expect(p().planFiles.some(w => w.name === 'waste-bin')).toBe(false)
 })
 
+// The poll reads the status file before the plan folders: the plan it names shows within 30 s, not on the poll after
+test('a plan the status file starts to name shows on the first 30-second poll', async ($, on) => {
+  const { p, files, clock } = await start($, on, { [STATUS]: session(null), [PLAN_STATUS]: { text: STATUS_JSON, mtimeMs: 2 } })
+  files.current[STATUS] = session(FOLDER)
+  await clock.advance(30_000)
+  expect(p().alfredFolder).toEqual({ name: 'waste-bin', folder: FOLDER })
+  expect(p().planFiles.find(w => w.name === 'waste-bin')?.value?.title).toBe('Waste bin (plannings)')
+})
+
+// A /clear's status file often comes a moment after the start-over: the 2-second re-read that finds it reads the plan too
+test('a plan named by the status file the /clear re-read finds shows at that re-read, not the next poll', async ($, on) => {
+  const { p, files, clock, session: engineSession } = await start($, on, { [STATUS]: session(null), [PLAN_STATUS]: { text: STATUS_JSON, mtimeMs: 2 } })
+  engineSession.id = 's2'
+  await $.classic.SessionStart({ source: 'clear' })
+  await clock.advance(1000)
+  expect(p().alfredFolder).toBeNull()
+  files.current['.claude/session-inspector/status/s2.json'] = { text: JSON.stringify({ ...JSON.parse(session(FOLDER).text), session: 's2' }), mtimeMs: 3 }
+  await clock.advance(1500)
+  expect(p().alfredFolder).toEqual({ name: 'waste-bin', folder: FOLDER })
+})
+
 test('a plan the status file lets go unfinished leaves at the next read', async ($, on) => {
   const { p, files, clock } = await start($, on, { [STATUS]: session(FOLDER), [PLAN_STATUS]: { text: STATUS_JSON, mtimeMs: 2 } })
   files.current[STATUS] = session(null)
-  await clock.advance(30_000)
   await clock.advance(30_000)
   expect(p().alfredFolder).toBeNull()
   expect(p().planFiles.some(w => w.name === 'waste-bin')).toBe(false)

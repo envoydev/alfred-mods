@@ -3727,11 +3727,11 @@ function openKeepWindow(until) {
   stackMemory.reread?.cancel();
   stackMemory.reread = null;
 }
-async function readStatusAfterStartOver($, after) {
+async function readStatusAfterStartOver($, after, reread = after) {
   if (!await readStatusFile($, true, after)) {
     stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
       stackMemory.reread = null;
-      readStatusFile($, false, after).catch(() => void 0);
+      readStatusFile($, false, reread).catch(() => void 0);
     });
   }
 }
@@ -8380,8 +8380,12 @@ async function drawSetupPane($, e, pending) {
 function readStatusFile2($, keep = false) {
   return readStatusFile($, keep, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
 }
-function readStatusAfterStartOver2($) {
-  return readStatusAfterStartOver($, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
+function readStatusAfterStartOver2($, pending) {
+  const follow = (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow);
+  return readStatusAfterStartOver($, follow, async (read19) => {
+    await follow(read19);
+    if (read19.exists) queuePlanReload($, pending);
+  });
 }
 function readStatusAfterPrompt2($, running) {
   return readStatusAfterPrompt($, running, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
@@ -8480,7 +8484,7 @@ function startOver($, source, calls, pending) {
     await refreshAccount($, true);
     await refreshKit($);
     if (!isClear) await markResumed($);
-    await readStatusAfterStartOver2($);
+    await readStatusAfterStartOver2($, pending);
     if (isClear) await fillResumePrompt($);
     const now = await $.clock.now();
     await restartPlanWatch($, now);
@@ -8554,8 +8558,7 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
   } finally {
     await startPlanWatch($, now);
     $.clock.every(FILE_POLL_MS, () => {
-      queuePlanReload($, pending);
-      loadAndApply($).catch(() => void 0).then(() => readStatusFile2($)).catch(() => void 0);
+      loadAndApply($).catch(() => void 0).then(() => readStatusFile2($)).catch(() => void 0).then(() => queuePlanReload($, pending));
       pollPlace($).catch(() => void 0);
     });
     schedulePlanReload($, pending);
