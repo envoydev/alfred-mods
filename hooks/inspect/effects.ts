@@ -7,27 +7,22 @@ import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField } from '
 import { closePane, isNoColor, settlePresses, toast } from '../core/effects'
 import { isBreakdownStale, readBreakdownSoon, readParts } from '../context/effects'
 import { readAgents, readLoops } from '../agents/effects'
-import { markFailuresSeen, readBlockers, readFailures, readStats } from '../tools/effects'
+import { markFailuresSeen, readBlockers, readFailures } from '../tools/effects'
 import { BAND_MODES, DEFAULTS, sourceFileName, sourceLabel } from '../settings/settings'
 import { agentsLines, asCommands, cacheLines, nowLines, numberedFailureList, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
 import type { Pending, MatchedInput } from '../core/types'
-import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
-import { recSummary } from '../rec/rec'
-import { readRec } from '../rec/effects'
-import { dismissAsk, readHandoff, saveNow } from '../handoff/effects'
+import { dismissAsk, saveNow } from '../handoff/effects'
 import { compactNow, saveThenCompact } from '../compaction/effects'
-import { planSourcesInForce, readPlanDrawing, readPlans } from '../plan/effects'
-import { fillStackPrompt, readStack, readScoreLevel, stackPrompt } from '../stack/effects'
-import { forecastTargetOf, handoffViewOf } from '../handoff/handoff'
-import { readCache } from '../cache/effects'
+import { planSourcesInForce, readPlans } from '../plan/effects'
+import { fillStackPrompt, stackPrompt } from '../stack/effects'
+import { handoffViewOf } from '../handoff/handoff'
 import { noPlanFileText, plansPlaces } from '../plan/plan'
 import { drawLines } from '../core/draw'
 import { planLines } from '../plan/planlines'
 import { promptLines } from '../prompt/promptlines'
 import { readPrompt } from '../prompt/effects'
 import { mask } from '../rec/mask'
-import { runwayOf } from '../stack/stack'
-import { readKit, readKitScoreLevel } from '../kit/effects'
+import { readSnapshot } from '../snapshot/effects'
 import { readPluginRows } from '../plugins/effects'
 import { leaveOutSkipped, neverAskSkip } from '../skip/effects'
 import { SKIP_USAGE, SKIP_WORDS } from '../skip/constants'
@@ -149,29 +144,23 @@ export async function runInspectCommand($: EngineInterface, e: MatchedInput<'com
 }
 
 export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'inspect' }>, pending: Pending) {
-  await readTick($)
-  const now = await $.clock.now()
-  const counts = await readLive($)
+  const snapshot = await readSnapshot($)
+  const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot
   const shown = await readView($)
-  const rows = await readFailures($)
-  const drawing = await readPlanDrawing($, now)
-  const usage = await readUsage($)
-  const handoff = await readHandoff($)
-  const session = await readSession($)
-  const st = await readStack($)
-  const kit = await readKit($)
-  const runway = runwayOf(st, usage, session.model)
+  const [blockers, parts, loops, plugins] = await Promise.all([
+    readBlockers($), readParts($), readLoops($), shown.tab === 'now' ? readPluginRows($) : undefined,
+  ])
   const input = {
     now, columns: e.props.bodyColumns, isWorking: counts.turnId !== null, live: counts, usage,
-    session, turns: await readTurns($), newFailures: rows.filter(failure => failure.isNew).length,
-    pace: await readPace($), failures: rows, stats: await readStats($), totals: await readTotals($), view: shown,
-    agents: await readAgents($), cache: await readCache($), plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: (await readScoreLevel($)) ?? (await readKitScoreLevel($)), blockers: await readBlockers($), parts: await readParts($),
-    loops: await readLoops($),
-    rec: recSummary(await readRec($)), forecast: forecastTargetOf(handoff, usage, runway),
+    session, turns: snapshot.turns, newFailures: rows.filter(failure => failure.isNew).length,
+    pace: snapshot.pace, failures: rows, stats: snapshot.stats, totals: snapshot.totals, view: shown,
+    agents: snapshot.agents, cache: snapshot.cache, plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: snapshot.scoreLevel, blockers, parts,
+    loops,
+    rec: snapshot.rec, forecast: snapshot.forecast,
     handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
-    stack: { view: st, prompt: stackPrompt(), runway, sessionModel: session.model },
-    kit,
-    plugins: shown.tab === 'now' ? await readPluginRows($) : undefined,
+    stack: { view: snapshot.stack, prompt: stackPrompt(), runway, sessionModel: session.model },
+    kit: snapshot.kit,
+    plugins,
     isConfigDirSet: isConfigDirSet(),
   }
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns)

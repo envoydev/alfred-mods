@@ -6039,9 +6039,6 @@ ${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
 // hooks/band/effects.ts
 import { atom as atom18, read as read18, update as update18 } from "claude-code";
 
-// hooks/kit/effects.ts
-import { atom as atom13, read as read13, update as update13 } from "claude-code";
-
 // hooks/kit/constants.ts
 var KIT_FILE = ".claude/kit/settings.json";
 var KIT_FILE_MAX_CHARS = 16384;
@@ -6102,27 +6099,6 @@ function kitPassScore(values) {
   if (!isKitOn(values, KIT_NAMES.scoring)) return null;
   const score = values[KIT_NAMES.passScore];
   return typeof score === "number" ? score : null;
-}
-
-// hooks/kit/effects.ts
-var INITIAL_KIT = { values: null };
-var kitAtom = atom13({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
-function readKit($) {
-  return read13($, kitAtom);
-}
-async function readKitScoreLevel($) {
-  const { values } = await readKit($);
-  return values === null ? null : kitPassScore(values);
-}
-async function refreshKit($) {
-  const root = await $.session.root().catch(() => null);
-  if (root === null) return;
-  const path = kitPathOf(root);
-  const read19 = await $.fs.read(path).then((text) => ({ text }), () => null);
-  if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
-  const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
-  if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
-  await update13($, kitAtom, () => next).catch(() => void 0);
 }
 
 // hooks/band/modes.ts
@@ -6668,6 +6644,28 @@ function promptLines2(record, columns) {
 // hooks/prompt/effects.ts
 import { atom as atom14, read as read14, update as update14 } from "claude-code";
 
+// hooks/kit/effects.ts
+import { atom as atom13, read as read13, update as update13 } from "claude-code";
+var INITIAL_KIT = { values: null };
+var kitAtom = atom13({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+function readKit($) {
+  return read13($, kitAtom);
+}
+async function readKitScoreLevel($) {
+  const { values } = await readKit($);
+  return values === null ? null : kitPassScore(values);
+}
+async function refreshKit($) {
+  const root = await $.session.root().catch(() => null);
+  if (root === null) return;
+  const path = kitPathOf(root);
+  const read19 = await $.fs.read(path).then((text) => ({ text }), () => null);
+  if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
+  const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
+  if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
+  await update13($, kitAtom, () => next).catch(() => void 0);
+}
+
 // hooks/prompt/record.ts
 function startRecord(typedChars, at) {
   return { startedAt: at, typedChars, parts: [], dropped: 0 };
@@ -6748,6 +6746,55 @@ async function recordAttachment($, e, next) {
   } catch {
   }
   return result;
+}
+
+// hooks/snapshot/effects.ts
+async function readLevel($) {
+  return await readScoreLevel($) ?? await readKitScoreLevel($);
+}
+async function readSnapshot($) {
+  await readTick($);
+  const now = await $.clock.now();
+  const [live, usage, session, turns, pace, totals, stats, failures, agents, cache2, drawing, scoreLevel, rec, handoff, stack, kit] = await Promise.all([
+    readLive($),
+    readUsage($),
+    readSession($),
+    readTurns($),
+    readPace($),
+    readTotals($),
+    readStats($),
+    readFailures($),
+    readAgents($),
+    readCache($),
+    readPlanDrawing($, now),
+    readLevel($),
+    readRec($),
+    readHandoff($),
+    readStack($),
+    readKit($)
+  ]);
+  const runway = runwayOf(stack, usage, session.model);
+  return {
+    now,
+    live,
+    usage,
+    session,
+    turns,
+    pace,
+    totals,
+    stats,
+    failures,
+    agents,
+    cache: cache2,
+    drawing,
+    scoreLevel,
+    rec: recSummary(rec),
+    handoff,
+    stack,
+    runway,
+    forecast: forecastTargetOf(handoff, usage, runway),
+    kit
+  };
 }
 
 // hooks/plugins/effects.ts
@@ -7187,18 +7234,15 @@ async function runInspectCommand($, e) {
   return { text: opened.isPlaced ? "Opened the inspect pane." : `The inspect pane is open but not drawn: ${opened.reason}.` };
 }
 async function drawInspectPane($, e, pending) {
-  await readTick($);
-  const now = await $.clock.now();
-  const counts = await readLive($);
+  const snapshot = await readSnapshot($);
+  const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot;
   const shown = await readView($);
-  const rows = await readFailures($);
-  const drawing = await readPlanDrawing($, now);
-  const usage = await readUsage($);
-  const handoff = await readHandoff($);
-  const session = await readSession($);
-  const st = await readStack($);
-  const kit = await readKit($);
-  const runway = runwayOf(st, usage, session.model);
+  const [blockers, parts, loops, plugins] = await Promise.all([
+    readBlockers($),
+    readParts($),
+    readLoops($),
+    shown.tab === "now" ? readPluginRows($) : void 0
+  ]);
   const input = {
     now,
     columns: e.props.bodyColumns,
@@ -7206,29 +7250,29 @@ async function drawInspectPane($, e, pending) {
     live: counts,
     usage,
     session,
-    turns: await readTurns($),
+    turns: snapshot.turns,
     newFailures: rows.filter((failure) => failure.isNew).length,
-    pace: await readPace($),
+    pace: snapshot.pace,
     failures: rows,
-    stats: await readStats($),
-    totals: await readTotals($),
+    stats: snapshot.stats,
+    totals: snapshot.totals,
     view: shown,
-    agents: await readAgents($),
-    cache: await readCache($),
+    agents: snapshot.agents,
+    cache: snapshot.cache,
     plan: drawing.band,
     isPlanInvalid: drawing.invalid,
     score: drawing.score,
     isPlanScore: drawing.isPlanScore,
-    scoreLevel: await readScoreLevel($) ?? await readKitScoreLevel($),
-    blockers: await readBlockers($),
-    parts: await readParts($),
-    loops: await readLoops($),
-    rec: recSummary(await readRec($)),
-    forecast: forecastTargetOf(handoff, usage, runway),
+    scoreLevel: snapshot.scoreLevel,
+    blockers,
+    parts,
+    loops,
+    rec: snapshot.rec,
+    forecast: snapshot.forecast,
     handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
-    stack: { view: st, prompt: stackPrompt(), runway, sessionModel: session.model },
-    kit,
-    plugins: shown.tab === "now" ? await readPluginRows($) : void 0,
+    stack: { view: snapshot.stack, prompt: stackPrompt(), runway, sessionModel: session.model },
+    kit: snapshot.kit,
+    plugins,
     isConfigDirSet: isConfigDirSet()
   };
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns);
@@ -7519,55 +7563,46 @@ async function applyBandSetting($) {
 }
 var isPassingAbove = (surface) => bandMemory.isUnder && surface === "terminal" && bandMemory.hasFooter;
 async function readBandInput($, at) {
-  await readTick($);
-  const now = await $.clock.now();
-  const drawing = await readPlanDrawing($, now);
-  const usage = await readUsage($);
-  const handoff = await readHandoff($);
-  const st = await readStack($);
-  const session = await readSession($);
-  const runway = runwayOf(st, usage, session.model);
-  const setting = await readBandSetting($);
-  const parts = await readParts($);
-  const account = await readAccount($);
-  const kit = await readKit($);
+  const snapshot = await readSnapshot($);
+  const [setting, parts, account, mcp, skipAsk2] = await Promise.all([readBandSetting($), readParts($), readAccount($), readMcp($), readSkipAsk($)]);
   const transcript = transcriptState();
+  const { drawing, handoff } = snapshot;
   return {
-    now,
+    now: snapshot.now,
     columns: at.columns,
     ...at.maxRows === void 0 ? {} : { maxRows: at.maxRows },
     isWorking: at.isWorking,
-    live: await readLive($),
-    usage,
-    session,
-    turns: await readTurns($),
-    newFailures: (await readFailures($)).filter((failure) => failure.isNew).length,
-    pace: await readPace($),
-    agents: await readAgents($),
-    cache: await readCache($),
+    live: snapshot.live,
+    usage: snapshot.usage,
+    session: snapshot.session,
+    turns: snapshot.turns,
+    newFailures: snapshot.failures.filter((failure) => failure.isNew).length,
+    pace: snapshot.pace,
+    agents: snapshot.agents,
+    cache: snapshot.cache,
     plan: drawing.band,
     isPlanInvalid: drawing.invalid,
     score: drawing.score,
     isPlanScore: drawing.isPlanScore,
-    scoreLevel: await readScoreLevel($) ?? await readKitScoreLevel($),
-    rec: recSummary(await readRec($)),
-    forecast: forecastTargetOf(handoff, usage, runway),
+    scoreLevel: snapshot.scoreLevel,
+    rec: snapshot.rec,
+    forecast: snapshot.forecast,
     handoffAskStep: handoff.isAskUp ? handoff.handledStep : null,
-    isSkipAskUp: (await readSkipAsk($)).isAskUp,
-    runway,
+    isSkipAskUp: skipAsk2.isAskUp,
+    runway: snapshot.runway,
     account: { org: account.org, kind: account.kind },
-    mcp: mcpItem(await readMcp($)),
-    alfredModes: alfredModesLine(st, at.columns - SOURCE_LABEL_CELLS),
-    kitModes: kitModesLine(kit, at.columns - SOURCE_LABEL_CELLS),
-    models: modelsLine(kit, at.columns - SOURCE_LABEL_CELLS),
+    mcp: mcpItem(mcp),
+    alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS),
+    kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     mode: setting.mode,
-    totals: await readTotals($),
-    stats: await readStats($),
+    totals: snapshot.totals,
+    stats: snapshot.stats,
     isToolsOpen: setting.isToolsOpen === true,
     skillListing: parts.skills ?? null,
     rules: {
       always: parts.rules ?? [],
-      byPath: session.pathRuleKeys ?? [],
+      byPath: snapshot.session.pathRuleKeys ?? [],
       isTracked: transcript.isKnown || !at.isLeftOut,
       isSinceResume: !transcript.isCountedInFull,
       ...transcript.note === null ? {} : { note: transcript.note }

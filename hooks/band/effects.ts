@@ -4,28 +4,20 @@
 import { atom, read, update } from 'claude-code'
 import type { Caught, EngineInterface } from 'claude-code'
 import type { BandInput, BandMode, BandSetting } from './types'
-import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
+import { readLive, readUsage } from '../session/effects'
 import { readAccount } from '../account/effects'
-import { readStack, readScoreLevel } from '../stack/effects'
 import { bandLines, underRows } from './band'
 import { mask } from '../rec/mask'
 import { settingsInForce } from '../settings/effects'
-import { readRec } from '../rec/effects'
-import { readFailures, readStats } from '../tools/effects'
 import { isStatusLinePinned, setBandShown } from '../statusline/effects'
-import { runwayOf } from '../stack/stack'
-import { readKit, readKitScoreLevel } from '../kit/effects'
 import { alfredModesLine, kitModesLine, modelsLine } from './modes'
 import { SOURCE_LABEL_CELLS } from './constants'
-import { readHandoff, saveNow } from '../handoff/effects'
-import { recSummary } from '../rec/rec'
+import { saveNow } from '../handoff/effects'
 import { openInspectFromBand } from '../inspect/effects'
 import { readParts } from '../context/effects'
-import { readCache } from '../cache/effects'
 import { compactNow } from '../compaction/effects'
 import { readAgents } from '../agents/effects'
-import { readPlanDrawing } from '../plan/effects'
-import { forecastTargetOf } from '../handoff/handoff'
+import { readSnapshot } from '../snapshot/effects'
 import type { Pending, MatchedInput, MatchedNext } from '../core/types'
 import { drawLines, drawNote, drawUnder, drawUnderNote } from '../core/draw'
 import { bandFailed } from '../core/failsafe'
@@ -79,31 +71,21 @@ const isPassingAbove = (surface: string): boolean => bandMemory.isUnder && surfa
 async function readBandInput(
   $: EngineInterface, at: { columns: number; maxRows: number | undefined; isWorking: boolean; under?: BandInput['under']; isLeftOut: boolean },
 ): Promise<BandInput> {
-  // Read so the running times redraw each second while a turn runs
-  await readTick($)
-  const now = await $.clock.now()
-  const drawing = await readPlanDrawing($, now)
-  const usage = await readUsage($)
-  const handoff = await readHandoff($)
-  const st = await readStack($)
-  const session = await readSession($)
-  const runway = runwayOf(st, usage, session.model)
-  const setting = await readBandSetting($)
-  const parts = await readParts($)
-  const account = await readAccount($)
-  const kit = await readKit($)
+  const snapshot = await readSnapshot($)
+  const [setting, parts, account, mcp, skipAsk] = await Promise.all([readBandSetting($), readParts($), readAccount($), readMcp($), readSkipAsk($)])
   const transcript = transcriptState()
+  const { drawing, handoff } = snapshot
   return {
-    now, columns: at.columns, ...(at.maxRows === undefined ? {} : { maxRows: at.maxRows }), isWorking: at.isWorking,
-    live: await readLive($), usage, session, turns: await readTurns($),
-    newFailures: (await readFailures($)).filter(failure => failure.isNew).length, pace: await readPace($), agents: await readAgents($),
-    cache: await readCache($), plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: (await readScoreLevel($)) ?? (await readKitScoreLevel($)), rec: recSummary(await readRec($)),
-    forecast: forecastTargetOf(handoff, usage, runway), handoffAskStep: handoff.isAskUp ? handoff.handledStep : null, isSkipAskUp: (await readSkipAsk($)).isAskUp, runway,
-    account: { org: account.org, kind: account.kind }, mcp: mcpItem(await readMcp($)), alfredModes: alfredModesLine(st, at.columns - SOURCE_LABEL_CELLS), kitModes: kitModesLine(kit, at.columns - SOURCE_LABEL_CELLS), models: modelsLine(kit, at.columns - SOURCE_LABEL_CELLS),
-    mode: setting.mode, totals: await readTotals($), stats: await readStats($),
+    now: snapshot.now, columns: at.columns, ...(at.maxRows === undefined ? {} : { maxRows: at.maxRows }), isWorking: at.isWorking,
+    live: snapshot.live, usage: snapshot.usage, session: snapshot.session, turns: snapshot.turns,
+    newFailures: snapshot.failures.filter(failure => failure.isNew).length, pace: snapshot.pace, agents: snapshot.agents,
+    cache: snapshot.cache, plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: snapshot.scoreLevel, rec: snapshot.rec,
+    forecast: snapshot.forecast, handoffAskStep: handoff.isAskUp ? handoff.handledStep : null, isSkipAskUp: skipAsk.isAskUp, runway: snapshot.runway,
+    account: { org: account.org, kind: account.kind }, mcp: mcpItem(mcp), alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS), kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS), models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    mode: setting.mode, totals: snapshot.totals, stats: snapshot.stats,
     isToolsOpen: setting.isToolsOpen === true, skillListing: parts.skills ?? null,
     rules: {
-      always: parts.rules ?? [], byPath: session.pathRuleKeys ?? [], isTracked: transcript.isKnown || !at.isLeftOut,
+      always: parts.rules ?? [], byPath: snapshot.session.pathRuleKeys ?? [], isTracked: transcript.isKnown || !at.isLeftOut,
       isSinceResume: !transcript.isCountedInFull,
       ...(transcript.note === null ? {} : { note: transcript.note }),
     },
