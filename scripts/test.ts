@@ -3,7 +3,11 @@
 // git-ignored copy of the repo under docs/superpowers/ would add its tests to the run, or pass its 1000-file limit.
 // The copy's hooks/hooks.json names hooks/register.ts, so the tests run the source; tests/dist/bundle.test.ts checks the
 // bundle's wiring against it.
-import { claude, withShippedCopy } from './shipped-copy.ts';
+import { spawnSync } from 'node:child_process';
+import { claude, root, withShippedCopy } from './shipped-copy.ts';
+
+const order = spawnSync(process.execPath, ['scripts/import-order.ts'], { cwd: root, stdio: 'inherit' });
+if (order.status !== 0) process.exit(order.status ?? 1);
 
 const code = withShippedCopy('test', ({ copy, fileCount }) =>
 {
