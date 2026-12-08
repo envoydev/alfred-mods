@@ -10,7 +10,6 @@ import { isInspectDrawn, readView } from '../view/effects'
 import { isTrackedLoop, updateAgentRow } from '../agents/effects'
 import { keepNewest } from '../core/collections'
 import { settingsInForce } from '../settings/effects'
-import { syncStatusLine } from '../statusline/effects'
 import { actionOf } from '../agents/agents'
 import { isAllWait, waitMsOf } from '../plan/steptime'
 import { mask } from '../rec/mask'
@@ -172,7 +171,6 @@ async function settleToolCall($: EngineInterface, id: string, call: ToolCall): P
   if (isMain && before === null && outcome === 'ok' && call.isFork !== true && call.key.startsWith(SKILL_KEY_PREFIX)) {
     await addLoadedSkill($, call.key.slice(SKILL_KEY_PREFIX.length))
   }
-  await syncStatusLine($)
 }
 
 function keepErrorText(id: string, text: string): void {

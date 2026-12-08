@@ -7763,7 +7763,6 @@ async function settleToolCall($, id, call) {
   if (isMain && before === null && outcome === "ok" && call.isFork !== true && call.key.startsWith(SKILL_KEY_PREFIX)) {
     await addLoadedSkill($, call.key.slice(SKILL_KEY_PREFIX.length));
   }
-  await syncStatusLine($);
 }
 function keepErrorText(id, text) {
   errorTexts.delete(id);
@@ -7948,6 +7947,18 @@ async function markFailuresSeen($) {
 }
 function notePermissionMode(mode) {
   if (typeof mode === "string") permissionMemory.mode = mode;
+}
+
+// hooks/calls/effects.ts
+async function trackToolCall2($, e, next, calls, pending) {
+  const ran = await trackToolCall($, e, next, calls, pending);
+  await syncStatusLine($);
+  return ran;
+}
+async function notePermissionDenied2($, e, next, calls) {
+  const answered = await notePermissionDenied($, e, next, calls);
+  await syncStatusLine($);
+  return answered;
 }
 
 // hooks/setup/constants.ts
@@ -8596,14 +8607,14 @@ export const register = (on, options) => {
     timeWrites: Promise.resolve()
   };
   on("agent.spawn", ($, e, next) => trackSpawn($, e, next)).catch(($, e, next) => next(e));
-  on("tool.call", ($, e, next) => trackToolCall($, e, next, calls, pending)).catch(($, e, next) => next(e));
+  on("tool.call", ($, e, next) => trackToolCall2($, e, next, calls, pending)).catch(($, e, next) => next(e));
   on("tool.check", ($, e, next) => noteToolCheck($, e, next, calls)).catch(($, e, next) => next(e));
   if (!isLeftOut) {
     on("classic.UserPromptSubmit", ($, e, next) => notePromptMode($, e, next)).catch(($, e, next) => next(e));
     on("classic.PostToolUseFailure", ($, e, next) => noteToolFailure($, e, next, calls)).catch(($, e, next) => next(e));
     on("classic.PostToolUse", ($, e, next) => noteToolDuration($, e, next, calls)).catch(($, e, next) => next(e));
     on("classic.PermissionRequest", ($, e, next) => notePermissionRequest($, e, next, calls)).catch(($, e, next) => next(e));
-    on("classic.PermissionDenied", ($, e, next) => notePermissionDenied($, e, next, calls)).catch(($, e, next) => next(e));
+    on("classic.PermissionDenied", ($, e, next) => notePermissionDenied2($, e, next, calls)).catch(($, e, next) => next(e));
     on("skill.prompt", ($, e, next) => trackSkillPrompt($, e, next, calls)).catch(($, e, next) => next(e));
     on("classic.SessionStart", ($, e, next) => followSessionStart($, e, next, calls, pending)).catch(($, e, next) => next(e));
     on("classic.InstructionsLoaded", ($, e, next) => trackRuleLoad($, e, next)).catch(($, e, next) => next(e));
