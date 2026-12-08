@@ -1255,7 +1255,7 @@ async function refreshAccount($, isForced) {
 }
 
 // hooks/stack/effects.ts
-import { atom as atom14, read as read14, update as update14 } from "claude-code";
+import { atom as atom10, read as read10, update as update10 } from "claude-code";
 
 // hooks/band/gauges.ts
 var ORDER = ["five_hour", "seven_day"];
@@ -1678,7 +1678,7 @@ function fillToast(result) {
 }
 
 // hooks/handoff/effects.ts
-import { atom as atom13, read as read13, update as update13 } from "claude-code";
+import { atom as atom9, read as read9, update as update9 } from "claude-code";
 
 // hooks/plan/constants.ts
 var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
@@ -2233,10 +2233,10 @@ function forgetBreakdown() {
 }
 
 // hooks/agents/effects.ts
-import { atom as atom12, read as read12, update as update12 } from "claude-code";
+import { atom as atom7, read as read7, update as update7 } from "claude-code";
 
 // hooks/plan/effects.ts
-import { atom as atom11, read as read11, update as update11 } from "claude-code";
+import { atom as atom6, read as read6, update as update6 } from "claude-code";
 
 // hooks/plan/steptime.ts
 var KEPT_MS = 30 * 864e5;
@@ -2716,25 +2716,22 @@ async function readEveryAlfredPlan($, before) {
   return { plans, scores };
 }
 
-// hooks/inspect/effects.ts
-import { atom as atom10, read as read10, update as update10 } from "claude-code";
-
-// hooks/inspect/constants.ts
-var inspectHelp = (userFile) => `Usage: /inspect [now|usage|agents|tools|cache|timeline|plan [name]|prompt] opens a tab, /inspect close closes the pane. /inspect show [n] and copy [n] act on tool failure n (1 the newest), report [n] on agent report n (1 the top), fill fills Alfred Code's resume prompt, skip leave|never answers the ask about hooks a managed plugin skips, band off|calm|full sets "band" in ${userFile}.`;
-var bandHelp = (userFile) => `/inspect band off, calm or full sets "band" in ${userFile}.`;
-var COPY_WHY = /* @__PURE__ */ new Map([
-  ["no-surface", "no screen to copy on"],
-  ["no-clipboard", "this terminal has no clipboard path"],
-  ["refused", "the terminal refused it"],
-  ["unanswered", "the app did not answer in time"]
-]);
-var COPY_WHY_UNKNOWN = "no reason given";
-var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan", "prompt"];
-
-// hooks/inspect/commands.ts
-var copyWhy = (reason) => COPY_WHY.get(reason) ?? COPY_WHY_UNKNOWN;
-var ordinalOf = (word) => word === void 0 ? 1 : /^\d+$/.test(word) ? Number(word) : 0;
-var outOfRange = (what, word, count2, first) => `No ${what} ${oneLine(printable(word ?? ""), 20)}: there ${count2 === 1 ? "is 1" : `are ${count2}`}, 1 the ${first}.`;
+// hooks/view/effects.ts
+import { atom as atom3, read as read3, update as update3 } from "claude-code";
+var INITIAL_VIEW = { tab: "now", expandedIds: [], pinnedPlan: null };
+var viewAtom = atom3({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
+function readView($) {
+  return read3($, viewAtom);
+}
+function updateView($, change) {
+  return update3($, viewAtom, change);
+}
+function resetView($) {
+  return update3($, viewAtom, () => INITIAL_VIEW);
+}
+async function isInspectDrawn($) {
+  return (await $.ui.panes()).some((pane) => pane.id === "inspect" && pane.isShown && pane.isPlaced);
+}
 
 // hooks/settings/constants.ts
 var USER_FILE = "~/.claude/settings.json";
@@ -2860,17 +2857,17 @@ var LEGACY_KEYS = {
 var sourceLabel = (from, command, isConfigDirSet2 = false) => from === "legacy" ? `an earlier ${command}` : sourceFileName(from, isConfigDirSet2);
 
 // hooks/rec/effects.ts
-import { atom as atom3, read as read3, update as update3 } from "claude-code";
+import { atom as atom4, read as read4, update as update4 } from "claude-code";
 var INITIAL_REC = { level: "off", wordCount: 0, note: null };
-var recAtom = atom3({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
+var recAtom = atom4({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
 function readRec($) {
-  return read3($, recAtom);
+  return read4($, recAtom);
 }
 function updateRec($, change) {
-  return update3($, recAtom, change);
+  return update4($, recAtom, change);
 }
 function resetRec($) {
-  return update3($, recAtom, () => INITIAL_REC);
+  return update4($, recAtom, () => INITIAL_REC);
 }
 var noteMemory = { told: "off" };
 var wordsMemory = { words: [], home: null, compiled: JSON.stringify(["off", [], null]) };
@@ -2978,7 +2975,7 @@ async function readRecHome($) {
 }
 
 // hooks/effort/effects.ts
-import { atom as atom4, read as read4, update as update4 } from "claude-code";
+import { atom as atom5, read as read5, update as update5 } from "claude-code";
 
 // hooks/effort/constants.ts
 var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
@@ -3055,7 +3052,7 @@ function predictedEffort(input) {
 
 // hooks/effort/effects.ts
 var INITIAL_PICK = { sessionLevel: null };
-var pickAtom = atom4({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
+var pickAtom = atom5({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
 var effortMemory = {
   lastModel: null,
   generation: 0,
@@ -3066,7 +3063,7 @@ async function predictFor($, model, typed) {
   const layers = {};
   for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
   const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
-  const { sessionLevel } = await read4($, pickAtom);
+  const { sessionLevel } = await read5($, pickAtom);
   return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
 }
 async function guessEffort($, typed) {
@@ -3105,7 +3102,7 @@ async function trackEffortCommand($, e, next) {
     }
     effortMemory.pickerBase = void 0;
     const sessionLevel = pick.kind === "session" ? pick.level : null;
-    await update4($, pickAtom, () => ({ sessionLevel }));
+    await update5($, pickAtom, () => ({ sessionLevel }));
     await releaseEffort($);
     await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
   } catch {
@@ -3280,133 +3277,362 @@ function resolvedSettings() {
   return settingsMemory.resolved;
 }
 
-// hooks/band/wrap.ts
-function cellsOf2(line) {
-  return line.reduce((cells, seg) => {
-    if ("text" in seg && seg.width !== void 0) return cells + seg.width;
-    if (!("button" in seg)) return cells + widthOf([seg]);
-    const button2 = seg.button;
-    return cells + buttonCells(widthOf([{ text: button2.label }]), button2.hotkey, isPlainButton(button2));
-  }, 0);
+// hooks/plan/effects.ts
+var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
+var plansAtom = atom6({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
+function readPlans($) {
+  return read6($, plansAtom);
 }
-function wrapRows(label, under, items, columns, joiner) {
-  const lead = cellsOf2([label]);
-  const gap = widthOf([{ text: joiner }]);
-  const rows = [];
-  let row2 = [label];
-  let used = lead;
-  let count2 = 0;
-  for (const item of items) {
-    const itemWidth = widthOf(item);
-    if (count2 > 0 && used + gap + itemWidth > columns) {
-      rows.push(row2);
-      row2 = [under];
-      used = lead;
-      count2 = 0;
-    }
-    if (count2 > 0) {
-      row2.push({ text: joiner, tone: "dim" });
-      used += gap;
-    }
-    row2.push(...item);
-    used += itemWidth;
-    count2++;
-  }
-  rows.push(row2);
-  return rows;
+function updatePlans($, change) {
+  return update6($, plansAtom, change);
 }
-function packRows(items, columns) {
-  const rows = [];
-  let row2 = [];
-  for (const item of items) {
-    if (cellsOf2(item) > columns) return null;
-    const joined = row2.length === 0 ? item : [...row2, { text: ROW_JOIN, tone: "dim" }, ...item];
-    if (cellsOf2(joined) <= columns) row2 = joined;
-    else {
-      rows.push(row2);
-      row2 = item;
+function resetPlans($) {
+  return update6($, plansAtom, () => INITIAL_PLANS);
+}
+var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
+var creditAtom = atom6({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
+function readCredit($) {
+  return read6($, creditAtom);
+}
+function updateCredit($, change) {
+  return update6($, creditAtom, change);
+}
+function resetCredit($) {
+  return update6($, creditAtom, () => INITIAL_CREDIT);
+}
+var INITIAL_TASKS = [];
+var tasksAtom = atom6({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
+function readTasks($) {
+  return read6($, tasksAtom);
+}
+function updateTasks($, change) {
+  return update6($, tasksAtom, change);
+}
+function resetTasks($) {
+  return update6($, tasksAtom, () => INITIAL_TASKS);
+}
+async function readStoredTimes($) {
+  const entries = {};
+  for (const key2 of await $.store.keys()) {
+    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
+  }
+  return entries;
+}
+async function pruneStoredTimes($, now) {
+  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
+}
+async function planTimesOf($, files) {
+  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
+  const times2 = {};
+  const overhead = {};
+  for (const file of files) {
+    const sum = sumTimes(entries, file.name);
+    times2[file.name] = sum.times;
+    overhead[file.name] = sum.overhead;
+  }
+  return { stepTimes: times2, overheadMs: overhead };
+}
+async function closeLoopSlices($, pending, loops, now, reopen, given) {
+  const credit = await readCredit($);
+  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
+  if (open.length === 0) return;
+  const plans = given ?? await readPlans($);
+  const rows = await readAgents($);
+  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
+  const closes = await closeTargetsOf($, credit, open, plans, shown);
+  let spans2 = {};
+  const after = await updateCredit($, (cur) => {
+    const closed = closeSlices(cur, closes, now, reopen);
+    spans2 = closed.spans;
+    return closed.credit;
+  });
+  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
+  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
+  const keys = [...new Set(closes.flatMap((close) => close.keys))];
+  for (const key2 of keys) {
+    const step = after.sessionTimes[key2];
+    if (step === void 0) continue;
+    const stored = storedTimeOf(key2, step, now);
+    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
+  }
+  await pending.timeWrites;
+  if (keys.length === 0) return;
+  const files = (await readPlans($)).planFiles;
+  const sums = await planTimesOf($, files);
+  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
+}
+async function closeTargetsOf($, credit, loops, plans, shown) {
+  const rows = await readAgents($);
+  const session = await $.session.id();
+  return loops.map((loop) => {
+    const row2 = rows.find((agent) => agent.id === loop);
+    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
+    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
+    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
+  });
+}
+async function liveStepTimes($, plans, shown, now) {
+  const credit = await readCredit($);
+  const loops = Object.keys(credit.slices);
+  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
+  if (shown === "tasks") {
+    const rows = await readAgents($);
+    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
+    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
+    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
+  }
+  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
+  return shownStepTimes(shown, spans2, await $.session.id());
+}
+async function readPlanDrawing($, now) {
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const pinned = (await readView($)).pinnedPlan;
+  const shown = shownPlan(plans, pinned, items.length > 0);
+  const credited = creditedPlan(plans, pinned, items.length > 0);
+  const tab = await planViewOf($, plans, items, shown, now);
+  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
+  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
+  const name = nameOf2(shown);
+  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
+  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
+  const full = name === null ? scored[0] : ownOf(name);
+  const own = ownOf(nameOf2(credited));
+  const newest = own ?? scored[0];
+  return {
+    shown: tab.view,
+    band: band.isRunning ? band.view : null,
+    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
+    scores: full === void 0 ? null : scoresView(full.value),
+    score: newest === void 0 ? null : scoresView(newest.value),
+    isPlanScore: own !== void 0,
+    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
+    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
+    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
+  };
+}
+async function planViewOf($, plans, items, choice, now) {
+  const live = await liveStepTimes($, plans, choice, now);
+  if (choice === "tasks") {
+    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
+  }
+  if (choice === null || choice.value === null) return { view: null, isRunning: false };
+  const doneAt = plans.finishedAt[choice.name];
+  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
+  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
+  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
+}
+async function openLoopSlice($, loop, now) {
+  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
+  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
+}
+async function addStepMark($, mark) {
+  if (mark === null) return;
+  const main = (await readCredit($)).slices.main;
+  if (main === void 0 || main.namedSteps.includes(mark)) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices.main;
+    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
+  });
+}
+async function addWaitTime($, loop, ms, now) {
+  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices[loop];
+    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
+  });
+}
+async function seedSessionTimes($) {
+  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
+  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
+  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
+}
+function planSourcesInForce() {
+  const inForce = plansFolderInForce();
+  return planSources(inForce.folder, inForce.from !== "default");
+}
+async function reloadPlanFiles($, pending) {
+  const before = await readPlans($);
+  const now = await $.clock.now();
+  const sources = planSourcesInForce();
+  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
+  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
+  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
+  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
+  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
+  const stack = await readStack($);
+  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
+  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
+  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
+  const folder = named ?? lingering?.folder ?? null;
+  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
+  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
+    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
+    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
+  }, parseAlfredStatus, parseAlfredScoring);
+  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
+  const alfredScores = alfredRead?.scores ?? null;
+  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
+  const namedScores = alfredScores === null ? [] : [alfredScores];
+  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
+  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
+  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
+  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
+  const seen = new Set(before.toastedKeys);
+  const finished = {};
+  const due = [];
+  for (const planFile of planFiles) {
+    const plan = planFile.value;
+    if (plan === null || planFile.isInvalid) continue;
+    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
+    if (had !== null) {
+      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
+    }
+    const key2 = `done:${planFile.name}`;
+    if (!isPlanDone(plan) || seen.has(key2)) continue;
+    seen.add(key2);
+    if (had !== null && !isPlanDone(had)) {
+      finished[planFile.name] = now;
+      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
     }
   }
-  return row2.length === 0 ? rows : [...rows, row2];
+  const toasted = [...seen].slice(-100);
+  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
+  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
+  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
+  await updatePlans($, (current) => ({
+    ...current,
+    planFiles: keep ? planFiles : ownPlans,
+    scoreFiles: keep ? scoreFiles : ownScores,
+    stepTimes,
+    overheadMs,
+    finishedAt: { ...current.finishedAt, ...finished },
+    toastedKeys: toasted,
+    alfredFolder: alfred
+  }));
+  for (const text of due) toast($, text);
+}
+function without(list, over) {
+  return list.filter((file) => !over.some((other) => other.name === file.name));
+}
+function queuePlanReload($, pending) {
+  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
+}
+function schedulePlanReload($, pending) {
+  pending.planReload?.cancel();
+  pending.planReload = $.clock.after(300, () => {
+    pending.planReload = null;
+    queuePlanReload($, pending);
+  });
+}
+async function openCallWait($, loop, callId, at) {
+  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
+}
+async function closeCallWait($, loop, callId, at) {
+  let isClosed = false;
+  await updateCredit($, (credit) => {
+    const closed = closeWait(credit, loop, callId, at);
+    isClosed = closed !== null;
+    return closed ?? credit;
+  });
+  return isClosed;
+}
+async function followTaskTools($, pending, tool, input, result) {
+  const list = await readTasks($);
+  const after = tasksAfter(list, tool, input, result);
+  if (after !== null) {
+    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
+    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
+  }
+}
+async function restartPlanWatch($, now) {
+  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
+}
+async function startPlanWatch($, now) {
+  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
 }
 
-// hooks/band/detail.ts
-var isSkill = (key2) => key2.startsWith(SKILL_KEY_PREFIX);
-function toolsByCalls(stats) {
-  return Object.entries(stats ?? {}).filter(([key2, stat]) => stat.calls > 0 && !isSkill(key2)).sort(([ka, leftStat], [kb, stat]) => stat.calls - leftStat.calls || (ka < kb ? -1 : ka > kb ? 1 : 0));
+// hooks/agents/effects.ts
+var INITIAL_AGENTS = [];
+var agentsAtom = atom7({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
+function readAgents($) {
+  return read7($, agentsAtom);
 }
-function toggleForms(input) {
-  const count2 = (amount, one) => amount === 0 ? null : `${amount} ${one}${amount === 1 ? "" : "s"}`;
-  const calls = toolsByCalls(input.stats).reduce((total, [, stat]) => total + stat.calls, 0);
-  const dispatched = Object.values(input.session.agentTypes ?? {}).reduce((total, typeCount) => total + typeCount, 0);
-  const running = input.agents.filter((row2) => isLive(row2.status)).length;
-  const drawn = rulesDrawn(input.rules ?? NO_RULES);
-  const tools = count2(calls, "tool");
-  const skills = count2(Object.keys(input.session.loadedSkills ?? {}).length, "skill");
-  const agents = count2(dispatched, "agent");
-  const rules = count2(drawn.always.length + drawn.byPath.length, "rule");
-  const compactions = count2(input.session.compactions, "compaction");
-  if (tools === null && skills === null && agents === null && rules === null && compactions === null) return [];
-  const parts = (...of) => of.filter((part) => part !== null);
-  const agentsPart = agents === null ? null : running > 0 ? `${agents} (${running} \u25D0)` : agents;
-  const forms = [parts(tools, skills, agentsPart, rules, compactions), parts(tools, skills, agentsPart, rules), parts(tools, skills, agentsPart), parts(tools, skills), parts(tools)].filter((form) => form.length > 0);
-  return [...new Set(forms.map((form) => form.join(" \xB7 ")))].map((text) => [{ text, tone: "dim" }]);
+function updateAgents($, change) {
+  return update7($, agentsAtom, change);
 }
-function toolRows(input) {
-  const used = toolsByCalls(input.stats);
-  const isResumed = input.session.isResumed === true;
-  const hasSkills = Object.keys(input.session.loadedSkills ?? {}).length > 0;
-  const hasAgents = Object.keys(input.session.agentTypes ?? {}).length > 0;
-  const drawn = rulesDrawn(input.rules ?? NO_RULES);
-  const hasRules = drawn.always.length + drawn.byPath.length > 0;
-  const skills = skillSegs(input.session.loadedSkills, isResumed);
-  if (input.skillListing !== void 0 && input.skillListing !== null) skills.push({ text: listedText(input.skillListing), tone: "dim" });
-  const under = { text: " ".repeat(ROW_LABEL) };
-  const row2 = (name, items) => wrapRows(rowLabel(name), under, items, input.columns, ROW_JOIN);
-  const one = (segs) => segs.map((seg) => [seg]);
-  return [
-    ...used.length === 0 ? [] : row2("tools:", one(used.map(([key2, stat]) => ({ text: `${key2} \xD7${stat.calls}` })))),
-    ...hasSkills ? row2("skills:", one(skills)) : [],
-    ...hasAgents ? row2("agents:", agentSegs(input.agents, input.session.agentTypes, isResumed)) : [],
-    ...hasRules ? row2("rules:", ruleSegs(input.rules ?? NO_RULES, isResumed)) : []
-  ];
+function resetAgents($) {
+  return update7($, agentsAtom, () => INITIAL_AGENTS);
 }
-var NO_RULES = { always: [], byPath: [], isTracked: true };
-function rulesDrawn(rules) {
-  const once = (entries) => [...new Map(entries.map((entry) => [entry.key, entry])).values()];
-  const always = once(rules.always);
-  return { always, byPath: once(rules.byPath).filter((entry) => !always.some((rule) => rule.key === entry.key)) };
+var INITIAL_LOOPS = [];
+var loopsAtom = atom7({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
+function readLoops($) {
+  return read7($, loopsAtom);
 }
-function ruleSegs(rules, isResumed) {
-  const { always, byPath } = rulesDrawn(rules);
-  if (rules.isTracked && always.length + byPath.length === 0) return [[{ text: "none loaded", tone: "dim" }]];
-  const counts = rules.isTracked ? `${always.length} always-on \xB7 ${byPath.length} by path${isResumed && rules.isSinceResume !== false ? " since resume" : ""}` : `${always.length} always-on \xB7 by path not tracked`;
-  const summary = rules.note === void 0 ? counts : `${counts} \xB7 ${TRANSCRIPT_NOTE[rules.note]}`;
-  return [
-    ...always.map((rule) => [{ text: rule.label }]),
-    ...byPath.map((rule) => [{ text: rule.label, tone: "handoff" }]),
-    [{ text: summary, tone: "dim" }]
-  ];
+function updateLoops($, change) {
+  return update7($, loopsAtom, change);
 }
-function agentSegs(rows, types, isResumed) {
-  const names = Object.keys(types ?? {});
-  if (names.length === 0) return [[{ text: isResumed ? "none seen since resume" : "none", tone: "dim" }]];
-  const items = names.map((type) => {
-    const of = rows.filter((row2) => row2.type === type);
-    const glyph = of.some((row2) => isLive(row2.status)) ? { text: "\u25D0 ", tone: "warn" } : of.some((row2) => row2.status === "failed" || row2.status === "killed") ? { text: "\u2717 ", tone: "fail" } : { text: "\u2713 ", tone: "ok" };
-    return [glyph, { text: `${type} \xD7${types?.[type] ?? 0}` }];
-  });
-  const running = rows.filter((row2) => isLive(row2.status)).length;
-  const since = isResumed ? [[{ text: "since resume", tone: "dim" }]] : [];
-  return [...items, ...since, [{ text: `${running} running`, tone: running > 0 ? "warn" : "dim" }]];
+function resetLoops($) {
+  return update7($, loopsAtom, () => INITIAL_LOOPS);
 }
-var rowLabel = (text) => ({ text: text.padEnd(ROW_LABEL), tone: "dim" });
-function skillSegs(skills, isResumed) {
-  const loaded = loadedTexts(skills);
-  if (loaded.length === 0) return [{ text: isResumed ? "none seen since resume" : "none loaded", tone: "dim" }];
-  const since = isResumed ? [{ text: "since resume", tone: "dim" }] : [];
-  return [...loaded.map((text) => ({ text, tone: "skill" })), ...since];
+async function isTrackedLoop($, agentId) {
+  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
 }
+async function updateAgentRow($, id, fn) {
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
+  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
+}
+async function trackAgentStep($, e, step) {
+  const stepUsage = step.usage;
+  const id = e.agentId ?? "";
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
+    const now = await $.clock.now();
+    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
+    return;
+  }
+  await updateAgentRow($, id, (row2) => ({
+    ...row2,
+    model: e.model,
+    effort: e.effort === void 0 ? row2.effort : String(e.effort),
+    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
+    lastStop: step.stopReason ?? null
+  }));
+}
+async function trackSpawn($, e, next) {
+  const spawned = await next(e);
+  if (spawned.deny !== void 0) return spawned;
+  const id = e.resume?.agentId ?? spawned.agentId;
+  if (id !== void 0) {
+    const now = await $.clock.now();
+    const row2 = newRow({
+      id,
+      parentId: e.parentAgentId ?? null,
+      type: e.subagentType,
+      description: e.description,
+      prompt: e.prompt,
+      isTeammate: e.isTeammate === true,
+      model: spawned.model
+    }, now);
+    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
+    if (!isKnown) await countAgentType($, row2.type);
+    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
+    await addStepMark($, stepMarkOf(row2));
+    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
+  }
+  return spawned;
+}
+async function finishLoop($, id) {
+  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
+}
+async function refreshLiveAgents($, rows, now) {
+  const listed = await $.agent.list();
+  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
+    await updateAgents($, (current) => refreshAgents(current, listed, now));
+  }
+}
+
+// hooks/cache/effects.ts
+import { atom as atom8, read as read8, update as update8 } from "claude-code";
 
 // hooks/cache/constants.ts
 var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
@@ -3534,6 +3760,783 @@ function cacheLine(cacheState) {
   if (cacheState.cached > 0) line.push({ text: ` \xB7 ${tokensText(cacheState.cached)} cached` });
   if (cacheState.rewriteUsd !== null) line.push({ text: ` \xB7 rewrite \u2248 ${usdText(cacheState.rewriteUsd)}` });
   return line;
+}
+
+// hooks/cache/effects.ts
+var INITIAL_CACHE = {
+  tier: null,
+  tierAt: null,
+  tierBilling: null,
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
+  ratePerToken: null,
+  rateModel: null,
+  lastRequestAt: null,
+  lastRequest: null,
+  sessionCounts: { read: 0, write: 0, input: 0 },
+  toastedForRequestAt: null
+};
+var cacheAtom = atom8({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
+function readCache($) {
+  return read8($, cacheAtom);
+}
+function updateCache($, change) {
+  return update8($, cacheAtom, change);
+}
+function resetCache($) {
+  return update8($, cacheAtom, () => INITIAL_CACHE);
+}
+async function readCacheConfig($) {
+  const config = {
+    pin: pinOf({
+      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
+      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
+      setting: await $.settings.read({ key: "promptCacheTtl" }),
+      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
+    }),
+    ...idleOf({
+      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
+      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
+      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
+      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
+    }),
+    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
+  };
+  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
+}
+async function armCacheToast($, pending) {
+  pending.cacheToast?.cancel();
+  pending.cacheToast = null;
+  const cache2 = await readCache($);
+  const usage = await readUsage($);
+  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
+  if (at === null) return;
+  const wait = Math.max(0, at - await $.clock.now());
+  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
+    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
+  });
+}
+async function toastCacheClosing($) {
+  const stored = await readCache($);
+  const usage = await readUsage($);
+  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
+  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
+  if ((await readLive($)).turnId !== null) return;
+  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
+  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
+  const lastAt = stored.lastRequestAt;
+  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
+}
+async function countCompaction($, pending) {
+  pending.compactionsCounted++;
+  retellRecNote();
+  await rearmAfterCompaction($);
+  const at = await $.clock.now();
+  await noteCompaction($, at);
+  await updateCache($, afterCompact);
+  await armCacheToast($, pending);
+}
+async function compactNow($, pending) {
+  if (pending.isCompacting) {
+    toast($, "Compact is already running.");
+    return;
+  }
+  pending.isCompacting = true;
+  const seen = pending.compactionsCounted;
+  try {
+    const done = await $.session.compact();
+    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
+    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
+  } catch (err) {
+    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    pending.isCompacting = false;
+  }
+}
+async function trackCompaction($, e, next, pending) {
+  const compacted = await next(e);
+  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
+    await countCompaction($, pending);
+    readBreakdownSoon($);
+  }
+  return compacted;
+}
+async function takeSwitchReport($, e, hasSwitched, pending) {
+  const billing = billingOf((await readUsage($)).rateWindows);
+  const now = await $.clock.now();
+  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
+  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
+  await armCacheToast($, pending);
+}
+async function trackModelSwitch($, e, next, pending) {
+  const done = await next(e);
+  await setModel($, e.to_model);
+  await guessEffort($);
+  await takeSwitchReport($, e, true, pending);
+  return done;
+}
+async function trackModelSwitchAsk($, e, next, pending) {
+  const done = await next(e);
+  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
+  await takeSwitchReport($, e, false, pending);
+  return done;
+}
+async function forfeitCacheFor($, model) {
+  await updateCache($, (cache2) => forfeitFor(cache2, model));
+}
+async function addCacheRequest($, usage, at) {
+  await updateCache($, (cache2) => addRequest(cache2, usage, at));
+}
+async function takeResumeRate($, usd, tokens, model) {
+  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
+}
+
+// hooks/handoff/effects.ts
+var INITIAL_HANDOFF = {
+  mode: "ask",
+  threshold: 80,
+  compactPoint: null,
+  handledStep: null,
+  isAskUp: false,
+  lastSave: null,
+  stackStatus: { state: "none", reason: null }
+};
+var handoffAtom = atom9({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
+function readHandoff($) {
+  return read9($, handoffAtom);
+}
+function updateHandoff($, change) {
+  return update9($, handoffAtom, change);
+}
+function resetHandoff($) {
+  return update9($, handoffAtom, () => INITIAL_HANDOFF);
+}
+var handoffMemory = {
+  stoodDown: false,
+  rearm: false,
+  pointKey: null,
+  saving: null,
+  savedStep: null,
+  armedAt: null,
+  // The reads of the compaction point that gave no breakdown, for one model and window
+  pointMiss: { key: null, count: 0 }
+};
+async function rearmAfterCompaction($) {
+  handoffMemory.rearm = true;
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function applyHandoffSetting($) {
+  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
+  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
+}
+async function compactPointOf($, window) {
+  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
+  const known = (await readHandoff($)).compactPoint;
+  if (handoffMemory.pointKey === key2 && known !== null) return known;
+  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
+  const breakdown = await readBreakdown($);
+  if (breakdown === null) {
+    const count2 = ++handoffMemory.pointMiss.count;
+    const point2 = count2 >= 3 ? window : null;
+    if (point2 !== null) handoffMemory.pointKey = key2;
+    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
+    return window;
+  }
+  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
+  handoffMemory.pointKey = key2;
+  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
+  return point;
+}
+function startSave($, by) {
+  if (handoffMemory.saving !== null) return handoffMemory.saving;
+  const saving = new Promise((resolve) => {
+    $.clock.after(0, () => {
+      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
+        handoffMemory.saving = null;
+      });
+    });
+  });
+  handoffMemory.saving = saving;
+  return saving;
+}
+async function writeHandoffFile($, by) {
+  const at = await $.clock.now();
+  const before = await readHandoff($);
+  let result;
+  let percent = null;
+  try {
+    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
+    else {
+      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
+      const input = await readSaveInput($, at, git);
+      percent = input.percent;
+      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
+      result = { at, isOk: true, reason: null };
+    }
+  } catch (err) {
+    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
+  }
+  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
+  if (!result.isOk) {
+    toast($, TOASTS.failed(result.reason ?? "unknown"));
+    return result;
+  }
+  handoffMemory.savedStep = (await readHandoff($)).handledStep;
+  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
+  if (by === "compact") toast($, TOASTS.compacting());
+  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
+  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
+  return result;
+}
+async function isForeignFile($) {
+  if (!await $.fs.exists(HANDOFF_PATH)) return false;
+  let text;
+  try {
+    text = await $.fs.read(HANDOFF_PATH);
+  } catch {
+    return true;
+  }
+  return text.split("\n")[0]?.trimEnd() !== MARKER;
+}
+async function readSaveInput($, at, git) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const session = await readSession($);
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
+  let plan = credited === "tasks" ? "tasks" : null;
+  let scores = null;
+  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
+    const view = (await planViewOf($, plans, items, credited, at)).view;
+    if (view !== null) {
+      const steps = view.rows.map((row2) => ({
+        id: row2.step.id,
+        title: row2.step.title,
+        status: row2.step.status,
+        actualMs: row2.actualMs,
+        forecastMs: row2.forecastMs,
+        notes: row2.notes.length
+      }));
+      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
+      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
+      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
+      if (own !== void 0 && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
+      }
+    }
+  }
+  const counted = Object.values(await readStats($));
+  const isWorking = (await readLive($)).turnId !== null;
+  return {
+    at,
+    percent: handoffPercent(stored, usage),
+    threshold: stored.threshold,
+    session: await $.session.id(),
+    model: session.model,
+    git,
+    plan,
+    scores,
+    counts: {
+      turn: session.turnCount + (isWorking ? 1 : 0),
+      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
+      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
+      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
+      agents: (await readAgents($)).length,
+      costUsd: usage.costUsd,
+      isEstimate: usage.rateWindows.length > 0
+    }
+  };
+}
+async function saveNow($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+  void startSave($, "press");
+}
+async function dismissAsk($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function saveThenCompact($, pending) {
+  const stored = await readHandoff($);
+  await dismissAsk($);
+  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
+    if (!(await startSave($, "compact")).isOk) return;
+  }
+  await compactNow($, pending);
+}
+async function fillResumePrompt($) {
+  const at = handoffMemory.armedAt;
+  handoffMemory.armedAt = null;
+  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
+  const draft = await $.prompt.read();
+  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
+  else toast($, TOASTS.fallback(at));
+}
+async function stepHandoff($, tokens, window) {
+  if (tokens === void 0) return;
+  const percent = percentOf(tokens, await compactPointOf($, window));
+  const stored = await readHandoff($);
+  const steps = stepsOf(stored.threshold);
+  if (handoffMemory.rearm) {
+    handoffMemory.rearm = false;
+    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
+    return;
+  }
+  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
+  const step = nextStep(stored.handledStep, percent, steps);
+  if (step === null) return;
+  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
+  if (stored.mode === "ask") toast($, TOASTS.ask(step));
+  else void startSave($, "auto");
+}
+async function handoffStateLine($) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const percent = handoffPercent(stored, usage);
+  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
+  if (stored.stackStatus.state === "stood-down") {
+    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
+    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
+  }
+  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
+  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
+  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
+}
+async function followStatusFile($, text, id, inWindow) {
+  let found = text === null ? null : parseStatus(text, id);
+  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
+  const wasStoodDown = handoffMemory.stoodDown;
+  handoffMemory.stoodDown = found?.state === "stood-down";
+  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
+  await updateHandoff($, (current) => {
+    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
+    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
+  });
+  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
+  const usage = await readUsage($);
+  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
+}
+async function runHandoffCommand($, e, pending) {
+  const args = e.args.trim().toLowerCase();
+  if (args === "now") {
+    await saveNow($);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
+  }
+  if (args === "compact") {
+    void saveThenCompact($, pending);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
+  }
+  if (args === "later") {
+    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
+    await dismissAsk($);
+    return { text: "The handoff ask is down until the next step." };
+  }
+  const mode = MODES.find((mode2) => mode2 === args);
+  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
+  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
+  if (at !== null) {
+    const word = at[1] ?? at[2] ?? "";
+    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
+    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
+    return { text: mask(await writeUserField($, "handoffAt", percent)) };
+  }
+  await loadSettings($);
+  const state = await handoffStateLine($);
+  const from = resolvedSettings()?.from;
+  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
+  return { text: mask(`${state}${sources}
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
+}
+function forgetHandoffSteps() {
+  handoffMemory.rearm = false;
+  handoffMemory.savedStep = null;
+}
+
+// hooks/stack/effects.ts
+var INITIAL_STACK = {
+  state: "none",
+  reason: null,
+  fullContext: null,
+  model: null,
+  window: null,
+  resumeAt: null,
+  hasNoOffer: false,
+  autoRun: null,
+  scorer: null,
+  autoCompact: null,
+  plan: null,
+  hasPrompt: false,
+  updatedAt: null,
+  readAt: null,
+  ignoredFields: []
+};
+var stackAtom = atom10({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
+function readStack($) {
+  return read10($, stackAtom);
+}
+function updateStack($, change) {
+  return update10($, stackAtom, change);
+}
+function resetStack($) {
+  return update10($, stackAtom, () => INITIAL_STACK);
+}
+var stackMemory = {
+  prompt: null,
+  last: null,
+  keepUntil: 0,
+  reading: Promise.resolve(false),
+  reread: null,
+  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
+  startRoot: null
+};
+async function readScoreLevel($) {
+  const stack = await readStack($);
+  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
+}
+async function rememberStartRoot($) {
+  stackMemory.startRoot = await $.session.root().catch(() => null);
+}
+function readStatusFile($, keep = false) {
+  const next = stackMemory.reading.then(() => readStatusFileNow($, keep));
+  stackMemory.reading = next.catch(() => false);
+  return next;
+}
+async function readStatusFileNow($, keep) {
+  const id = await $.session.id();
+  const root = await $.session.root().catch(() => null);
+  const now = await $.clock.now();
+  const inWindow = keep || now < stackMemory.keepUntil;
+  let exists = false;
+  let text = null;
+  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
+    try {
+      if (!await $.fs.exists(path)) continue;
+    } catch {
+      continue;
+    }
+    exists = true;
+    text = await $.fs.read(path).catch(() => null);
+    break;
+  }
+  await writeStackFrom($, { exists, text, id, now, inWindow });
+  await followStatusFile($, text, id, inWindow);
+  return exists;
+}
+async function writeStackFrom($, reading) {
+  if (!reading.exists && reading.inWindow) {
+    const last = stackMemory.last;
+    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
+    return;
+  }
+  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
+  const base = { ...INITIAL_STACK, readAt: reading.now };
+  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
+  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
+  stackMemory.last = next;
+  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
+}
+async function fillStackPrompt($) {
+  const text = stackMemory.prompt;
+  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
+  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
+  return fillToast(await $.prompt.fill({ text }));
+}
+function stackPrompt() {
+  return stackMemory.prompt;
+}
+function openKeepWindow(until) {
+  stackMemory.keepUntil = until;
+  stackMemory.reread?.cancel();
+  stackMemory.reread = null;
+}
+async function readStatusAfterStartOver($) {
+  if (!await readStatusFile($, true)) {
+    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
+      stackMemory.reread = null;
+      readStatusFile($).catch(() => void 0);
+    });
+  }
+}
+async function readStatusAfterPrompt($, running) {
+  const result = await running;
+  readStatusFile($).catch(() => void 0);
+  return result;
+}
+
+// hooks/band/wrap.ts
+function cellsOf2(line) {
+  return line.reduce((cells, seg) => {
+    if ("text" in seg && seg.width !== void 0) return cells + seg.width;
+    if (!("button" in seg)) return cells + widthOf([seg]);
+    const button2 = seg.button;
+    return cells + buttonCells(widthOf([{ text: button2.label }]), button2.hotkey, isPlainButton(button2));
+  }, 0);
+}
+function wrapRows(label, under, items, columns, joiner) {
+  const lead = cellsOf2([label]);
+  const gap = widthOf([{ text: joiner }]);
+  const rows = [];
+  let row2 = [label];
+  let used = lead;
+  let count2 = 0;
+  for (const item of items) {
+    const itemWidth = widthOf(item);
+    if (count2 > 0 && used + gap + itemWidth > columns) {
+      rows.push(row2);
+      row2 = [under];
+      used = lead;
+      count2 = 0;
+    }
+    if (count2 > 0) {
+      row2.push({ text: joiner, tone: "dim" });
+      used += gap;
+    }
+    row2.push(...item);
+    used += itemWidth;
+    count2++;
+  }
+  rows.push(row2);
+  return rows;
+}
+function packRows(items, columns) {
+  const rows = [];
+  let row2 = [];
+  for (const item of items) {
+    if (cellsOf2(item) > columns) return null;
+    const joined = row2.length === 0 ? item : [...row2, { text: ROW_JOIN, tone: "dim" }, ...item];
+    if (cellsOf2(joined) <= columns) row2 = joined;
+    else {
+      rows.push(row2);
+      row2 = item;
+    }
+  }
+  return row2.length === 0 ? rows : [...rows, row2];
+}
+
+// hooks/band/lines.ts
+var joinItems = (items) => items.filter((item) => item.length > 0).flatMap((item, i) => i === 0 ? item : [MARK_SEP, ...item]);
+function orgMark(input) {
+  const account = input.account;
+  if (account === void 0) return [];
+  const dim = (text) => ({ text, tone: "dim" });
+  if (account.org === null) return [dim(ORG_LABEL), dim(ORG_JOIN), dim(ORG_UNKNOWN)];
+  if (account.kind === PERSONAL || (account.kind === void 0 || account.kind === null) && account.org === PERSONAL) return [dim(PERSONAL)];
+  const name = input.rec?.level === "strict" ? ORG_STRICT : fitLine(account.org, ORG_MAX_CELLS);
+  return account.kind === void 0 || account.kind === null ? [{ text: name }] : [{ text: name }, dim(ORG_JOIN), dim(account.kind)];
+}
+function identityForms(input, failures = []) {
+  const rec = input.rec !== void 0 && input.rec.level !== "off" ? [REC_MARK] : [];
+  const org = orgMark(input);
+  const version = input.session.version;
+  const withVersion = version === void 0 ? org : [...org, ...org.length === 0 ? [] : [DIM_JOIN], { text: `${CC_LABEL} ${version}`, tone: "dim" }];
+  const mcp = input.mcp ?? [];
+  return [joinItems([rec, withVersion, mcp, failures]), joinItems([rec, org, mcp, failures]), joinItems([rec, org, failures])];
+}
+function identityLine(input, failures = []) {
+  const forms = identityForms(input, failures);
+  return forms.find((form) => cellsOf2(form) <= input.columns) ?? forms[forms.length - 1] ?? [];
+}
+var labelled = (label, line) => [{ text: `${label} `, tone: "dim" }, ...line];
+function kitLines(input) {
+  const modes = input.kitModes ?? [];
+  const models = input.models ?? [];
+  if (modes.length === 0) return models.length === 0 ? [] : [labelled(SOURCE_LABELS.kit, models)];
+  if (models.length === 0) return [labelled(SOURCE_LABELS.kit, modes)];
+  const beside = labelled(SOURCE_LABELS.kit, [...modes, { text: MODES_JOIN, tone: "dim" }, ...models]);
+  return widthOf(beside) <= input.columns ? [beside] : [labelled(SOURCE_LABELS.kit, modes), [{ text: " ".repeat(SOURCE_LABEL_CELLS - 1) }, ...models]];
+}
+function sourceLines(input, keep) {
+  if (keep === "none") return [];
+  const alfred = input.alfredModes ?? [];
+  const alfredLine = alfred.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfred);
+  if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
+  const kit = input.kitModes ?? [];
+  const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
+  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
+  return form === void 0 ? [] : [form];
+}
+function leadLines(input, failures, turn) {
+  const identity = identityLine(input, failures);
+  const own = { lines: identity.length === 0 ? [] : [identity], isTurnTaken: false };
+  if (turn.forms.length === 0) return own;
+  const join = cellsOf2([{ text: ROW_JOIN }]);
+  const bases = identityForms(input).slice(0, 2);
+  const base = bases.find((form2) => form2.length > 0 && input.columns - cellsOf2(form2) - join - turn.reserveCells >= TURN_ROOM_MIN);
+  if (base === void 0) return own;
+  const failuresCells = failures.length === 0 ? 0 : join + cellsOf2(failures);
+  const room = input.columns - cellsOf2(base) - join - failuresCells;
+  const form = turn.forms.find((candidate) => cellsOf2(candidate) <= room);
+  if (form === void 0) return own;
+  const line = joinItems([base, form, failures]);
+  return cellsOf2(line) <= input.columns ? { lines: [line], isTurnTaken: true } : own;
+}
+
+// hooks/band/detail.ts
+var isSkill = (key2) => key2.startsWith(SKILL_KEY_PREFIX);
+function toolsByCalls(stats) {
+  return Object.entries(stats ?? {}).filter(([key2, stat]) => stat.calls > 0 && !isSkill(key2)).sort(([ka, leftStat], [kb, stat]) => stat.calls - leftStat.calls || (ka < kb ? -1 : ka > kb ? 1 : 0));
+}
+function toggleForms(input) {
+  const count2 = (amount, one) => amount === 0 ? null : `${amount} ${one}${amount === 1 ? "" : "s"}`;
+  const calls = toolsByCalls(input.stats).reduce((total, [, stat]) => total + stat.calls, 0);
+  const dispatched = Object.values(input.session.agentTypes ?? {}).reduce((total, typeCount) => total + typeCount, 0);
+  const running = input.agents.filter((row2) => isLive(row2.status)).length;
+  const drawn = rulesDrawn(input.rules ?? NO_RULES);
+  const tools = count2(calls, "tool");
+  const skills = count2(Object.keys(input.session.loadedSkills ?? {}).length, "skill");
+  const agents = count2(dispatched, "agent");
+  const rules = count2(drawn.always.length + drawn.byPath.length, "rule");
+  const compactions = count2(input.session.compactions, "compaction");
+  if (tools === null && skills === null && agents === null && rules === null && compactions === null) return [];
+  const parts = (...of) => of.filter((part) => part !== null);
+  const agentsPart = agents === null ? null : running > 0 ? `${agents} (${running} \u25D0)` : agents;
+  const forms = [parts(tools, skills, agentsPart, rules, compactions), parts(tools, skills, agentsPart, rules), parts(tools, skills, agentsPart), parts(tools, skills), parts(tools)].filter((form) => form.length > 0);
+  return [...new Set(forms.map((form) => form.join(" \xB7 ")))].map((text) => [{ text, tone: "dim" }]);
+}
+function toolRows(input) {
+  const used = toolsByCalls(input.stats);
+  const isResumed = input.session.isResumed === true;
+  const hasSkills = Object.keys(input.session.loadedSkills ?? {}).length > 0;
+  const hasAgents = Object.keys(input.session.agentTypes ?? {}).length > 0;
+  const drawn = rulesDrawn(input.rules ?? NO_RULES);
+  const hasRules = drawn.always.length + drawn.byPath.length > 0;
+  const skills = skillSegs(input.session.loadedSkills, isResumed);
+  if (input.skillListing !== void 0 && input.skillListing !== null) skills.push({ text: listedText(input.skillListing), tone: "dim" });
+  const under = { text: " ".repeat(ROW_LABEL) };
+  const row2 = (name, items) => wrapRows(rowLabel(name), under, items, input.columns, ROW_JOIN);
+  const one = (segs) => segs.map((seg) => [seg]);
+  return [
+    ...used.length === 0 ? [] : row2("tools:", one(used.map(([key2, stat]) => ({ text: `${key2} \xD7${stat.calls}` })))),
+    ...hasSkills ? row2("skills:", one(skills)) : [],
+    ...hasAgents ? row2("agents:", agentSegs(input.agents, input.session.agentTypes, isResumed)) : [],
+    ...hasRules ? row2("rules:", ruleSegs(input.rules ?? NO_RULES, isResumed)) : []
+  ];
+}
+var NO_RULES = { always: [], byPath: [], isTracked: true };
+function rulesDrawn(rules) {
+  const once = (entries) => [...new Map(entries.map((entry) => [entry.key, entry])).values()];
+  const always = once(rules.always);
+  return { always, byPath: once(rules.byPath).filter((entry) => !always.some((rule) => rule.key === entry.key)) };
+}
+function ruleSegs(rules, isResumed) {
+  const { always, byPath } = rulesDrawn(rules);
+  if (rules.isTracked && always.length + byPath.length === 0) return [[{ text: "none loaded", tone: "dim" }]];
+  const counts = rules.isTracked ? `${always.length} always-on \xB7 ${byPath.length} by path${isResumed && rules.isSinceResume !== false ? " since resume" : ""}` : `${always.length} always-on \xB7 by path not tracked`;
+  const summary = rules.note === void 0 ? counts : `${counts} \xB7 ${TRANSCRIPT_NOTE[rules.note]}`;
+  return [
+    ...always.map((rule) => [{ text: rule.label }]),
+    ...byPath.map((rule) => [{ text: rule.label, tone: "handoff" }]),
+    [{ text: summary, tone: "dim" }]
+  ];
+}
+function agentSegs(rows, types, isResumed) {
+  const names = Object.keys(types ?? {});
+  if (names.length === 0) return [[{ text: isResumed ? "none seen since resume" : "none", tone: "dim" }]];
+  const items = names.map((type) => {
+    const of = rows.filter((row2) => row2.type === type);
+    const glyph = of.some((row2) => isLive(row2.status)) ? { text: "\u25D0 ", tone: "warn" } : of.some((row2) => row2.status === "failed" || row2.status === "killed") ? { text: "\u2717 ", tone: "fail" } : { text: "\u2713 ", tone: "ok" };
+    return [glyph, { text: `${type} \xD7${types?.[type] ?? 0}` }];
+  });
+  const running = rows.filter((row2) => isLive(row2.status)).length;
+  const since = isResumed ? [[{ text: "since resume", tone: "dim" }]] : [];
+  return [...items, ...since, [{ text: `${running} running`, tone: running > 0 ? "warn" : "dim" }]];
+}
+var rowLabel = (text) => ({ text: text.padEnd(ROW_LABEL), tone: "dim" });
+function skillSegs(skills, isResumed) {
+  const loaded = loadedTexts(skills);
+  if (loaded.length === 0) return [{ text: isResumed ? "none seen since resume" : "none loaded", tone: "dim" }];
+  const since = isResumed ? [{ text: "since resume", tone: "dim" }] : [];
+  return [...loaded.map((text) => ({ text, tone: "skill" })), ...since];
+}
+
+// hooks/band/project.ts
+function fitFolder(folder, max) {
+  if (widthOf([{ text: folder }]) <= max) return folder;
+  const parts = folder.split("/");
+  let kept = parts.slice(-1);
+  for (let i = parts.length - 2; i >= 0; i--) {
+    const more = [parts[i] ?? "", ...kept];
+    if (widthOf([{ text: `\u2026/${more.join("/")}` }]) > max) break;
+    kept = more;
+  }
+  return `\u2026/${fitLine(kept.join("/"), max - 2)}`;
+}
+var lastPart = (folder) => folder.includes("/") ? `\u2026/${folder.split("/").pop() ?? ""}` : folder;
+function planRow(input) {
+  if (input.mode !== "full" || input.plan === null) return [];
+  const score = input.score === null || input.isPlanScore === false ? [] : [{ text: " \xB7 " }, ...scoreSeg(input.score, input.scoreLevel ?? null)];
+  return [[rowLabel("plan:"), ...planRowParts(input.plan, input.columns - ROW_LABEL, score)]];
+}
+var dimSeg = (text) => ({ text, tone: "dim" });
+function placeRow(input) {
+  const place = input.session.place;
+  if (place === void 0) return [];
+  const sep = dimSeg(ROW_JOIN);
+  const changes = place.changes;
+  const counted = place.branch === null || changes === void 0 || changes.added + changes.removed === 0 ? [] : [{ text: " " }, { text: `+${changes.added}`, tone: "ok" }, { text: " " }, { text: `\u2212${changes.removed}`, tone: "fail" }];
+  const sync = place.sync;
+  const synced = place.branch === null || sync === void 0 ? [] : [
+    ...sync.ahead > 0 ? [{ text: " " }, { text: `\u2191${sync.ahead}`, tone: "git" }] : [],
+    ...sync.behind > 0 ? [{ text: " " }, { text: `\u2193${sync.behind}`, tone: "git" }] : []
+  ];
+  const line = (folder2, withChanges = true, withSync = true) => [
+    { text: place.project },
+    // git:( and ) purple, the branch yellow, the folder in the text's own colour (the user, 2026-11-11)
+    ...place.branch === null ? [] : [sep, { text: "git:(", tone: "git" }, { text: place.branch, tone: "branch" }, { text: ")", tone: "git" }],
+    ...withSync ? synced : [],
+    ...withChanges ? counted : [],
+    ...folder2 === null ? [] : [sep, dimSeg("folder: "), { text: folder2 }]
+  ];
+  const folder = place.folder;
+  const forms = [...folder === void 0 ? [] : [line(fitFolder(folder, 40)), line(lastPart(folder))], line(null), line(null, false), line(null, false, false)];
+  const form = forms.find((candidate) => widthOf(candidate) <= input.columns - ROW_LABEL) ?? forms[forms.length - 1] ?? [];
+  return [[rowLabel("project:"), ...form]];
+}
+function usageRow(input) {
+  const texts = toggleForms(input).flatMap((line) => line.flatMap((seg) => "text" in seg ? [`[ ${seg.text} ]`] : []));
+  const text = texts.find((candidate) => widthOf([{ text: candidate }]) <= input.columns - ROW_LABEL) ?? texts[texts.length - 1];
+  return text === void 0 ? [] : [[rowLabel("usage:"), { text, tone: "counts" }]];
+}
+
+// hooks/band/info.ts
+var dimText = (text) => [{ text, tone: "dim" }];
+function infoItems(input) {
+  const items = [];
+  const model = input.session.model;
+  if (model !== null) {
+    const family = modelParts(model)?.family;
+    const name = family === void 0 ? { text: modelText(model, true) } : { text: modelText(model, true), tone: family };
+    const effort = effortText(input.session);
+    items.push({ keep: 6, forms: [effort === null ? [name] : [name, { text: ` \u25D1 ${effort}`, tone: "dim" }]] });
+  }
+  if (input.cache.sessionCounts.read + input.cache.sessionCounts.write > 0) {
+    const cacheState = cacheView(input.cache, billingOf(input.usage.rateWindows), input.now, input.usage.contextTokens);
+    items.push({ keep: 4, forms: [dimText(cacheState.leftMs === null ? "cache cold" : `cache warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs)}`)] });
+  }
+  const totals = input.totals;
+  if (totals !== void 0 && totals.stepMs > 0) items.push({ keep: 3, forms: [dimText(`\u2248${Math.round(totals.stepOutput / (totals.stepMs / 1e3))} tok/s avg`)] });
+  const { you, claude } = timesOf(input, true);
+  if (you !== null && claude !== null) items.push({ keep: 1, forms: [dimText(`${claude}${TIMES_JOIN}${you}`), dimText(you)] });
+  else if (you !== null || claude !== null) items.push({ keep: 1, forms: [dimText(you ?? claude ?? "")] });
+  if (input.usage.startedAt !== null) items.push({ keep: 5, forms: [dimText(minutesText(input.now - input.usage.startedAt))] });
+  return items;
+}
+function infoRows(input, upTo) {
+  const items = infoItems(input);
+  const form = items.map(() => 0);
+  const shown = items.map(() => true);
+  for (; ; ) {
+    const kept = items.flatMap((item2, i) => shown[i] ? [item2.forms[form[i] ?? 0] ?? []] : []);
+    const rows = packRows(kept, input.columns);
+    if (rows !== null && rows.length <= upTo) return rows;
+    let lowest = -1;
+    items.forEach((item2, i) => {
+      if (shown[i] && (lowest === -1 || item2.keep < (items[lowest]?.keep ?? Infinity))) lowest = i;
+    });
+    const item = items[lowest];
+    if (item === void 0) return [];
+    if ((form[lowest] ?? 0) < item.forms.length - 1) form[lowest] = (form[lowest] ?? 0) + 1;
+    else shown[lowest] = false;
+  }
 }
 
 // hooks/skip/constants.ts
@@ -3716,155 +4719,6 @@ function withPlanTail(input, line, isRowDrawn) {
   return line.length > 0 && widthOf(full) <= input.columns ? full : line;
 }
 
-// hooks/band/lines.ts
-var joinItems = (items) => items.filter((item) => item.length > 0).flatMap((item, i) => i === 0 ? item : [MARK_SEP, ...item]);
-function orgMark(input) {
-  const account = input.account;
-  if (account === void 0) return [];
-  const dim = (text) => ({ text, tone: "dim" });
-  if (account.org === null) return [dim(ORG_LABEL), dim(ORG_JOIN), dim(ORG_UNKNOWN)];
-  if (account.kind === PERSONAL || (account.kind === void 0 || account.kind === null) && account.org === PERSONAL) return [dim(PERSONAL)];
-  const name = input.rec?.level === "strict" ? ORG_STRICT : fitLine(account.org, ORG_MAX_CELLS);
-  return account.kind === void 0 || account.kind === null ? [{ text: name }] : [{ text: name }, dim(ORG_JOIN), dim(account.kind)];
-}
-function identityForms(input, failures = []) {
-  const rec = input.rec !== void 0 && input.rec.level !== "off" ? [REC_MARK] : [];
-  const org = orgMark(input);
-  const version = input.session.version;
-  const withVersion = version === void 0 ? org : [...org, ...org.length === 0 ? [] : [DIM_JOIN], { text: `${CC_LABEL} ${version}`, tone: "dim" }];
-  const mcp = input.mcp ?? [];
-  return [joinItems([rec, withVersion, mcp, failures]), joinItems([rec, org, mcp, failures]), joinItems([rec, org, failures])];
-}
-function identityLine(input, failures = []) {
-  const forms = identityForms(input, failures);
-  return forms.find((form) => cellsOf2(form) <= input.columns) ?? forms[forms.length - 1] ?? [];
-}
-var labelled = (label, line) => [{ text: `${label} `, tone: "dim" }, ...line];
-function kitLines(input) {
-  const modes = input.kitModes ?? [];
-  const models = input.models ?? [];
-  if (modes.length === 0) return models.length === 0 ? [] : [labelled(SOURCE_LABELS.kit, models)];
-  if (models.length === 0) return [labelled(SOURCE_LABELS.kit, modes)];
-  const beside = labelled(SOURCE_LABELS.kit, [...modes, { text: MODES_JOIN, tone: "dim" }, ...models]);
-  return widthOf(beside) <= input.columns ? [beside] : [labelled(SOURCE_LABELS.kit, modes), [{ text: " ".repeat(SOURCE_LABEL_CELLS - 1) }, ...models]];
-}
-function sourceLines(input, keep) {
-  if (keep === "none") return [];
-  const alfred = input.alfredModes ?? [];
-  const alfredLine = alfred.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfred);
-  if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
-  const kit = input.kitModes ?? [];
-  const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
-  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
-  return form === void 0 ? [] : [form];
-}
-function leadLines(input, failures, turn) {
-  const identity = identityLine(input, failures);
-  const own = { lines: identity.length === 0 ? [] : [identity], isTurnTaken: false };
-  if (turn.forms.length === 0) return own;
-  const join = cellsOf2([{ text: ROW_JOIN }]);
-  const bases = identityForms(input).slice(0, 2);
-  const base = bases.find((form2) => form2.length > 0 && input.columns - cellsOf2(form2) - join - turn.reserveCells >= TURN_ROOM_MIN);
-  if (base === void 0) return own;
-  const failuresCells = failures.length === 0 ? 0 : join + cellsOf2(failures);
-  const room = input.columns - cellsOf2(base) - join - failuresCells;
-  const form = turn.forms.find((candidate) => cellsOf2(candidate) <= room);
-  if (form === void 0) return own;
-  const line = joinItems([base, form, failures]);
-  return cellsOf2(line) <= input.columns ? { lines: [line], isTurnTaken: true } : own;
-}
-
-// hooks/band/project.ts
-function fitFolder(folder, max) {
-  if (widthOf([{ text: folder }]) <= max) return folder;
-  const parts = folder.split("/");
-  let kept = parts.slice(-1);
-  for (let i = parts.length - 2; i >= 0; i--) {
-    const more = [parts[i] ?? "", ...kept];
-    if (widthOf([{ text: `\u2026/${more.join("/")}` }]) > max) break;
-    kept = more;
-  }
-  return `\u2026/${fitLine(kept.join("/"), max - 2)}`;
-}
-var lastPart = (folder) => folder.includes("/") ? `\u2026/${folder.split("/").pop() ?? ""}` : folder;
-function planRow(input) {
-  if (input.mode !== "full" || input.plan === null) return [];
-  const score = input.score === null || input.isPlanScore === false ? [] : [{ text: " \xB7 " }, ...scoreSeg(input.score, input.scoreLevel ?? null)];
-  return [[rowLabel("plan:"), ...planRowParts(input.plan, input.columns - ROW_LABEL, score)]];
-}
-var dimSeg = (text) => ({ text, tone: "dim" });
-function placeRow(input) {
-  const place = input.session.place;
-  if (place === void 0) return [];
-  const sep = dimSeg(ROW_JOIN);
-  const changes = place.changes;
-  const counted = place.branch === null || changes === void 0 || changes.added + changes.removed === 0 ? [] : [{ text: " " }, { text: `+${changes.added}`, tone: "ok" }, { text: " " }, { text: `\u2212${changes.removed}`, tone: "fail" }];
-  const sync = place.sync;
-  const synced = place.branch === null || sync === void 0 ? [] : [
-    ...sync.ahead > 0 ? [{ text: " " }, { text: `\u2191${sync.ahead}`, tone: "git" }] : [],
-    ...sync.behind > 0 ? [{ text: " " }, { text: `\u2193${sync.behind}`, tone: "git" }] : []
-  ];
-  const line = (folder2, withChanges = true, withSync = true) => [
-    { text: place.project },
-    // git:( and ) purple, the branch yellow, the folder in the text's own colour (the user, 2026-11-11)
-    ...place.branch === null ? [] : [sep, { text: "git:(", tone: "git" }, { text: place.branch, tone: "branch" }, { text: ")", tone: "git" }],
-    ...withSync ? synced : [],
-    ...withChanges ? counted : [],
-    ...folder2 === null ? [] : [sep, dimSeg("folder: "), { text: folder2 }]
-  ];
-  const folder = place.folder;
-  const forms = [...folder === void 0 ? [] : [line(fitFolder(folder, 40)), line(lastPart(folder))], line(null), line(null, false), line(null, false, false)];
-  const form = forms.find((candidate) => widthOf(candidate) <= input.columns - ROW_LABEL) ?? forms[forms.length - 1] ?? [];
-  return [[rowLabel("project:"), ...form]];
-}
-function usageRow(input) {
-  const texts = toggleForms(input).flatMap((line) => line.flatMap((seg) => "text" in seg ? [`[ ${seg.text} ]`] : []));
-  const text = texts.find((candidate) => widthOf([{ text: candidate }]) <= input.columns - ROW_LABEL) ?? texts[texts.length - 1];
-  return text === void 0 ? [] : [[rowLabel("usage:"), { text, tone: "counts" }]];
-}
-
-// hooks/band/info.ts
-var dimText = (text) => [{ text, tone: "dim" }];
-function infoItems(input) {
-  const items = [];
-  const model = input.session.model;
-  if (model !== null) {
-    const family = modelParts(model)?.family;
-    const name = family === void 0 ? { text: modelText(model, true) } : { text: modelText(model, true), tone: family };
-    const effort = effortText(input.session);
-    items.push({ keep: 6, forms: [effort === null ? [name] : [name, { text: ` \u25D1 ${effort}`, tone: "dim" }]] });
-  }
-  if (input.cache.sessionCounts.read + input.cache.sessionCounts.write > 0) {
-    const cacheState = cacheView(input.cache, billingOf(input.usage.rateWindows), input.now, input.usage.contextTokens);
-    items.push({ keep: 4, forms: [dimText(cacheState.leftMs === null ? "cache cold" : `cache warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs)}`)] });
-  }
-  const totals = input.totals;
-  if (totals !== void 0 && totals.stepMs > 0) items.push({ keep: 3, forms: [dimText(`\u2248${Math.round(totals.stepOutput / (totals.stepMs / 1e3))} tok/s avg`)] });
-  const { you, claude } = timesOf(input, true);
-  if (you !== null && claude !== null) items.push({ keep: 1, forms: [dimText(`${claude}${TIMES_JOIN}${you}`), dimText(you)] });
-  else if (you !== null || claude !== null) items.push({ keep: 1, forms: [dimText(you ?? claude ?? "")] });
-  if (input.usage.startedAt !== null) items.push({ keep: 5, forms: [dimText(minutesText(input.now - input.usage.startedAt))] });
-  return items;
-}
-function infoRows(input, upTo) {
-  const items = infoItems(input);
-  const form = items.map(() => 0);
-  const shown = items.map(() => true);
-  for (; ; ) {
-    const kept = items.flatMap((item2, i) => shown[i] ? [item2.forms[form[i] ?? 0] ?? []] : []);
-    const rows = packRows(kept, input.columns);
-    if (rows !== null && rows.length <= upTo) return rows;
-    let lowest = -1;
-    items.forEach((item2, i) => {
-      if (shown[i] && (lowest === -1 || item2.keep < (items[lowest]?.keep ?? Infinity))) lowest = i;
-    });
-    const item = items[lowest];
-    if (item === void 0) return [];
-    if ((form[lowest] ?? 0) < item.forms.length - 1) form[lowest] = (form[lowest] ?? 0) + 1;
-    else shown[lowest] = false;
-  }
-}
-
 // hooks/band/band.ts
 function statusText(facts) {
   const parts = [
@@ -3951,6 +4805,158 @@ function bandBody(band, isNarrow, keep) {
   return band.under === void 0 ? { before: [], ...turn, rows: nonEmpty([...head, line2, ...sources, ...info, ...action]) } : { before: action, ...turn, rows: nonEmpty([...head, line2, ...sources, ...info]) };
 }
 
+// hooks/kit/effects.ts
+import { atom as atom11, read as read11, update as update11 } from "claude-code";
+
+// hooks/kit/constants.ts
+var KIT_FILE = ".claude/kit/settings.json";
+var KIT_FILE_MAX_CHARS = 16384;
+var KIT_HOOK_EVENT = "UserPromptSubmit";
+var WHOLE_NUMBER = /^\d+$/;
+var KIT_ON = "on";
+var KIT_OFF = "off";
+var PASS_SCORE_MIN = 1;
+var PASS_SCORE_MAX = 100;
+var KIT_NAMES = { autoRun: "auto_run", scoring: "scoring", passScore: "pass_score", autoApprove: "auto_approve" };
+var KIT_SWITCH_NAMES = [KIT_NAMES.autoRun, KIT_NAMES.scoring, KIT_NAMES.autoApprove];
+var KIT_MODEL_NAMES = ["sonnet", "opus", "haiku", "fable"];
+var KIT_MODEL_ROLES = [
+  ["plan", "plan_model"],
+  ["audit", "audit_model"],
+  ["review", "review_model"],
+  ["implement", "implement_model"],
+  ["search", "search_model"]
+];
+var KIT_SECTION_HEAD = "CLAUDE-KIT";
+var KIT_SETTING_ROWS = [["auto-run", KIT_NAMES.autoRun], ["scoring", KIT_NAMES.scoring], ["auto-approve", KIT_NAMES.autoApprove]];
+var KIT_SCORING_ROUNDS = 3;
+var KIT_AUTO_RUN_ROUNDS = 6;
+
+// hooks/kit/kit.ts
+var kitPathOf = (root) => `${withoutTrailingSeparators(root)}/${KIT_FILE}`;
+function passScoreOf(value) {
+  const score = typeof value === "number" ? value : typeof value === "string" && WHOLE_NUMBER.test(value) ? Number(value) : 0;
+  return Number.isInteger(score) && score >= PASS_SCORE_MIN && score <= PASS_SCORE_MAX ? score : null;
+}
+function isGood(name, value) {
+  if (KIT_SWITCH_NAMES.includes(name)) return value === KIT_ON || value === KIT_OFF;
+  if (name === KIT_NAMES.passScore) return passScoreOf(value) !== null;
+  return typeof value === "string" && KIT_MODEL_NAMES.includes(value);
+}
+var KNOWN_NAMES = [...KIT_SWITCH_NAMES, KIT_NAMES.passScore, ...KIT_MODEL_ROLES.map(([, name]) => name)];
+function parseKitSettings(text) {
+  if (text.length > KIT_FILE_MAX_CHARS) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord2(parsed)) return null;
+  const values = {};
+  for (const name of KNOWN_NAMES) {
+    const value = Object.hasOwn(parsed, name) ? parsed[name] : void 0;
+    if (!isGood(name, value)) continue;
+    values[name] = name === KIT_NAMES.passScore ? passScoreOf(value) : value;
+  }
+  return values;
+}
+function isKitOn(values, name) {
+  return values[name] === KIT_ON;
+}
+function kitPassScore(values) {
+  if (!isKitOn(values, KIT_NAMES.scoring)) return null;
+  const score = values[KIT_NAMES.passScore];
+  return typeof score === "number" ? score : null;
+}
+
+// hooks/kit/effects.ts
+var INITIAL_KIT = { values: null };
+var kitAtom = atom11({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+function readKit($) {
+  return read11($, kitAtom);
+}
+async function readKitScoreLevel($) {
+  const { values } = await readKit($);
+  return values === null ? null : kitPassScore(values);
+}
+async function refreshKit($) {
+  const root = await $.session.root().catch(() => null);
+  if (root === null) return;
+  const path = kitPathOf(root);
+  const read19 = await $.fs.read(path).then((text) => ({ text }), () => null);
+  if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
+  const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
+  if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
+  await update11($, kitAtom, () => next).catch(() => void 0);
+}
+
+// hooks/band/modes.ts
+function alfredItems(stack) {
+  const used = stack !== null && stack.state === "used" ? stack : null;
+  if (used === null) return [];
+  const items = [];
+  if (used.autoRun === true) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
+  if (used.autoCompact?.on === true) {
+    const at = used.autoCompact.at;
+    items.push({ text: at === null ? MODE_WORDS.autoCompact : `${MODE_WORDS.autoCompact} ${tokensText(at)}` });
+  }
+  if (used.scorer?.on === true) items.push({ text: `${MODE_WORDS.scoring} ${used.scorer.level} ${used.scorer.rounds}` });
+  return items;
+}
+function kitItems(kit) {
+  const values = kit?.values ?? null;
+  if (values === null) return [];
+  const items = [];
+  const isAutoRun = isKitOn(values, KIT_NAMES.autoRun);
+  if (isAutoRun) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
+  if (isKitOn(values, KIT_NAMES.scoring)) {
+    const pass = kitPassScore(values);
+    const rounds = isAutoRun ? KIT_AUTO_RUN_ROUNDS : KIT_SCORING_ROUNDS;
+    items.push({ text: pass === null ? MODE_WORDS.scoring : `${MODE_WORDS.scoring} ${pass} ${rounds}` });
+  }
+  return items;
+}
+function fittingLine(items, separator, columns) {
+  const join = (count2) => items.slice(0, count2).flatMap((item, i) => i === 0 ? [item] : [{ text: separator, tone: "dim" }, item]);
+  for (let count2 = items.length; count2 > 0; count2--) {
+    const line = join(count2);
+    if (widthOf(line) <= columns) return line;
+  }
+  return [];
+}
+function alfredModesLine(stack, columns) {
+  return fittingLine(alfredItems(stack), MODES_JOIN, columns);
+}
+function kitModesLine(kit, columns) {
+  return fittingLine(kitItems(kit), MODES_JOIN, columns);
+}
+function modelsLine(kit, columns) {
+  const values = kit?.values ?? null;
+  const items = values === null ? [] : KIT_MODEL_ROLES.flatMap(([role, name]) => {
+    const model = values[name];
+    return model === void 0 ? [] : [{ text: `${role} ${model}`, tone: "dim" }];
+  });
+  return fittingLine(items, MODELS_JOIN, columns);
+}
+
+// hooks/inspect/constants.ts
+var inspectHelp = (userFile) => `Usage: /inspect [now|usage|agents|tools|cache|timeline|plan [name]|prompt] opens a tab, /inspect close closes the pane. /inspect show [n] and copy [n] act on tool failure n (1 the newest), report [n] on agent report n (1 the top), fill fills Alfred Code's resume prompt, skip leave|never answers the ask about hooks a managed plugin skips, band off|calm|full sets "band" in ${userFile}.`;
+var bandHelp = (userFile) => `/inspect band off, calm or full sets "band" in ${userFile}.`;
+var COPY_WHY = /* @__PURE__ */ new Map([
+  ["no-surface", "no screen to copy on"],
+  ["no-clipboard", "this terminal has no clipboard path"],
+  ["refused", "the terminal refused it"],
+  ["unanswered", "the app did not answer in time"]
+]);
+var COPY_WHY_UNKNOWN = "no reason given";
+var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan", "prompt"];
+
+// hooks/inspect/commands.ts
+var copyWhy = (reason) => COPY_WHY.get(reason) ?? COPY_WHY_UNKNOWN;
+var ordinalOf = (word) => word === void 0 ? 1 : /^\d+$/.test(word) ? Number(word) : 0;
+var outOfRange = (what, word, count2, first) => `No ${what} ${oneLine(printable(word ?? ""), 20)}: there ${count2 === 1 ? "is 1" : `are ${count2}`}, 1 the ${first}.`;
+
 // hooks/tools/outcome.ts
 function classifyCall(facts) {
   const text = (facts.result?.text ?? "").replace(/<\/?tool_use_error>/g, "");
@@ -4021,68 +5027,6 @@ function tallyOutcome(stat, outcome, by) {
     failed: toolStat.failed + (outcome === "error" ? by : 0),
     stopped: toolStat.stopped + (outcome === "ok" || outcome === "error" ? 0 : by)
   };
-}
-
-// hooks/kit/constants.ts
-var KIT_FILE = ".claude/kit/settings.json";
-var KIT_FILE_MAX_CHARS = 16384;
-var KIT_HOOK_EVENT = "UserPromptSubmit";
-var WHOLE_NUMBER = /^\d+$/;
-var KIT_ON = "on";
-var KIT_OFF = "off";
-var PASS_SCORE_MIN = 1;
-var PASS_SCORE_MAX = 100;
-var KIT_NAMES = { autoRun: "auto_run", scoring: "scoring", passScore: "pass_score", autoApprove: "auto_approve" };
-var KIT_SWITCH_NAMES = [KIT_NAMES.autoRun, KIT_NAMES.scoring, KIT_NAMES.autoApprove];
-var KIT_MODEL_NAMES = ["sonnet", "opus", "haiku", "fable"];
-var KIT_MODEL_ROLES = [
-  ["plan", "plan_model"],
-  ["audit", "audit_model"],
-  ["review", "review_model"],
-  ["implement", "implement_model"],
-  ["search", "search_model"]
-];
-var KIT_SECTION_HEAD = "CLAUDE-KIT";
-var KIT_SETTING_ROWS = [["auto-run", KIT_NAMES.autoRun], ["scoring", KIT_NAMES.scoring], ["auto-approve", KIT_NAMES.autoApprove]];
-var KIT_SCORING_ROUNDS = 3;
-var KIT_AUTO_RUN_ROUNDS = 6;
-
-// hooks/kit/kit.ts
-var kitPathOf = (root) => `${withoutTrailingSeparators(root)}/${KIT_FILE}`;
-function passScoreOf(value) {
-  const score = typeof value === "number" ? value : typeof value === "string" && WHOLE_NUMBER.test(value) ? Number(value) : 0;
-  return Number.isInteger(score) && score >= PASS_SCORE_MIN && score <= PASS_SCORE_MAX ? score : null;
-}
-function isGood(name, value) {
-  if (KIT_SWITCH_NAMES.includes(name)) return value === KIT_ON || value === KIT_OFF;
-  if (name === KIT_NAMES.passScore) return passScoreOf(value) !== null;
-  return typeof value === "string" && KIT_MODEL_NAMES.includes(value);
-}
-var KNOWN_NAMES = [...KIT_SWITCH_NAMES, KIT_NAMES.passScore, ...KIT_MODEL_ROLES.map(([, name]) => name)];
-function parseKitSettings(text) {
-  if (text.length > KIT_FILE_MAX_CHARS) return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!isRecord2(parsed)) return null;
-  const values = {};
-  for (const name of KNOWN_NAMES) {
-    const value = Object.hasOwn(parsed, name) ? parsed[name] : void 0;
-    if (!isGood(name, value)) continue;
-    values[name] = name === KIT_NAMES.passScore ? passScoreOf(value) : value;
-  }
-  return values;
-}
-function isKitOn(values, name) {
-  return values[name] === KIT_ON;
-}
-function kitPassScore(values) {
-  if (!isKitOn(values, KIT_NAMES.scoring)) return null;
-  const score = values[KIT_NAMES.passScore];
-  return typeof score === "number" ? score : null;
 }
 
 // hooks/kit/kitlines.ts
@@ -4500,135 +5444,6 @@ function timelineLines(turns, rows, isEstimate, columns) {
   return out;
 }
 
-// hooks/cache/effects.ts
-import { atom as atom5, read as read5, update as update5 } from "claude-code";
-var INITIAL_CACHE = {
-  tier: null,
-  tierAt: null,
-  tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
-  ratePerToken: null,
-  rateModel: null,
-  lastRequestAt: null,
-  lastRequest: null,
-  sessionCounts: { read: 0, write: 0, input: 0 },
-  toastedForRequestAt: null
-};
-var cacheAtom = atom5({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
-function readCache($) {
-  return read5($, cacheAtom);
-}
-function updateCache($, change) {
-  return update5($, cacheAtom, change);
-}
-function resetCache($) {
-  return update5($, cacheAtom, () => INITIAL_CACHE);
-}
-async function readCacheConfig($) {
-  const config = {
-    pin: pinOf({
-      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
-      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
-      setting: await $.settings.read({ key: "promptCacheTtl" }),
-      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
-    }),
-    ...idleOf({
-      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
-      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
-      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
-      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
-    }),
-    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
-  };
-  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
-}
-async function armCacheToast($, pending) {
-  pending.cacheToast?.cancel();
-  pending.cacheToast = null;
-  const cache2 = await readCache($);
-  const usage = await readUsage($);
-  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
-  if (at === null) return;
-  const wait = Math.max(0, at - await $.clock.now());
-  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
-    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
-  });
-}
-async function toastCacheClosing($) {
-  const stored = await readCache($);
-  const usage = await readUsage($);
-  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
-  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
-  if ((await readLive($)).turnId !== null) return;
-  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
-  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
-  const lastAt = stored.lastRequestAt;
-  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
-}
-async function countCompaction($, pending) {
-  pending.compactionsCounted++;
-  retellRecNote();
-  await rearmAfterCompaction($);
-  const at = await $.clock.now();
-  await noteCompaction($, at);
-  await updateCache($, afterCompact);
-  await armCacheToast($, pending);
-}
-async function compactNow($, pending) {
-  if (pending.isCompacting) {
-    toast($, "Compact is already running.");
-    return;
-  }
-  pending.isCompacting = true;
-  const seen = pending.compactionsCounted;
-  try {
-    const done = await $.session.compact();
-    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
-    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
-  } catch (err) {
-    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    pending.isCompacting = false;
-  }
-}
-async function trackCompaction($, e, next, pending) {
-  const compacted = await next(e);
-  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
-    await countCompaction($, pending);
-    readBreakdownSoon($);
-  }
-  return compacted;
-}
-async function takeSwitchReport($, e, hasSwitched, pending) {
-  const billing = billingOf((await readUsage($)).rateWindows);
-  const now = await $.clock.now();
-  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
-  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
-  await armCacheToast($, pending);
-}
-async function trackModelSwitch($, e, next, pending) {
-  const done = await next(e);
-  await setModel($, e.to_model);
-  await guessEffort($);
-  await takeSwitchReport($, e, true, pending);
-  return done;
-}
-async function trackModelSwitchAsk($, e, next, pending) {
-  const done = await next(e);
-  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
-  await takeSwitchReport($, e, false, pending);
-  return done;
-}
-async function forfeitCacheFor($, model) {
-  await updateCache($, (cache2) => forfeitFor(cache2, model));
-}
-async function addCacheRequest($, usage, at) {
-  await updateCache($, (cache2) => addRequest(cache2, usage, at));
-}
-async function takeResumeRate($, usd, tokens, model) {
-  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
-}
-
 // hooks/prompt/constants.ts
 var MAX_PARTS = 60;
 var MAX_PART_CHARS = 4e3;
@@ -4689,29 +5504,7 @@ function promptLines2(record, columns) {
 }
 
 // hooks/prompt/effects.ts
-import { atom as atom7, read as read7, update as update7 } from "claude-code";
-
-// hooks/kit/effects.ts
-import { atom as atom6, read as read6, update as update6 } from "claude-code";
-var INITIAL_KIT = { values: null };
-var kitAtom = atom6({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
-function readKit($) {
-  return read6($, kitAtom);
-}
-async function readKitScoreLevel($) {
-  const { values } = await readKit($);
-  return values === null ? null : kitPassScore(values);
-}
-async function refreshKit($) {
-  const root = await $.session.root().catch(() => null);
-  if (root === null) return;
-  const path = kitPathOf(root);
-  const read19 = await $.fs.read(path).then((text) => ({ text }), () => null);
-  if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
-  const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
-  if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
-  await update6($, kitAtom, () => next).catch(() => void 0);
-}
+import { atom as atom12, read as read12, update as update12 } from "claude-code";
 
 // hooks/prompt/record.ts
 function startRecord(typedChars, at) {
@@ -4750,10 +5543,10 @@ function addPart(record, part) {
 }
 
 // hooks/prompt/effects.ts
-var promptAtom = atom7({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
+var promptAtom = atom12({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
 var promptMemory = { record: EMPTY_RECORD, flush: null };
 function readPrompt($) {
-  return read7($, promptAtom);
+  return read12($, promptAtom);
 }
 function dropFlush() {
   promptMemory.flush?.cancel();
@@ -4762,7 +5555,7 @@ function dropFlush() {
 async function writeRecord($, record) {
   dropFlush();
   promptMemory.record = record;
-  await update7($, promptAtom, () => record);
+  await update12($, promptAtom, () => record);
 }
 function resetPrompt($) {
   return writeRecord($, EMPTY_RECORD);
@@ -4774,7 +5567,7 @@ function scheduleFlush($) {
   if (promptMemory.flush !== null) return;
   promptMemory.flush = $.clock.after(FLUSH_MS, () => {
     promptMemory.flush = null;
-    update7($, promptAtom, () => promptMemory.record).catch(() => void 0);
+    update12($, promptAtom, () => promptMemory.record).catch(() => void 0);
   });
 }
 async function recordAttachment($, e, next) {
@@ -4809,7 +5602,7 @@ async function readPluginRows($) {
 }
 
 // hooks/skip/effects.ts
-import { atom as atom9, read as read9, update as update9 } from "claude-code";
+import { atom as atom14, read as read14, update as update14 } from "claude-code";
 
 // hooks/skip/skip.ts
 function isAnswered(stored) {
@@ -4817,7 +5610,7 @@ function isAnswered(stored) {
 }
 
 // hooks/transcript/effects.ts
-import { atom as atom8, read as read8, update as update8 } from "claude-code";
+import { atom as atom13, read as read13, update as update13 } from "claude-code";
 
 // hooks/transcript/constants.ts
 var CHUNK_BYTES = 1048576;
@@ -4930,12 +5723,12 @@ function scanChunk(text) {
 // hooks/transcript/effects.ts
 var INITIAL_READER = { sessionId: null, offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false };
 var FROM_START = { offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false };
-var readerAtom = atom8({ plugin: "alfred-mods", key: "transcript" }, INITIAL_READER, { shape: "transcript-2" });
+var readerAtom = atom13({ plugin: "alfred-mods", key: "transcript" }, INITIAL_READER, { shape: "transcript-2" });
 function readReader($) {
-  return read8($, readerAtom);
+  return read13($, readerAtom);
 }
 function updateReader($, change) {
-  return update8($, readerAtom, change);
+  return update13($, readerAtom, change);
 }
 var readerMemory = {
   generation: 0,
@@ -5095,12 +5888,12 @@ function readTranscriptIfDue($, now) {
 }
 
 // hooks/skip/effects.ts
-var skipAtom = atom9({ plugin: "alfred-mods", key: "skip" }, INITIAL_SKIP_ASK, { shape: "skip-1" });
+var skipAtom = atom14({ plugin: "alfred-mods", key: "skip" }, INITIAL_SKIP_ASK, { shape: "skip-1" });
 function readSkipAsk($) {
-  return read9($, skipAtom);
+  return read14($, skipAtom);
 }
 function updateSkipAsk($, change) {
-  return update9($, skipAtom, change);
+  return update14($, skipAtom, change);
 }
 function closeAsk($) {
   return updateSkipAsk($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
@@ -5138,20 +5931,6 @@ async function neverAskSkip($) {
 }
 
 // hooks/inspect/effects.ts
-var INITIAL_VIEW = { tab: "now", expandedIds: [], pinnedPlan: null };
-var viewAtom = atom10({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
-function readView($) {
-  return read10($, viewAtom);
-}
-function updateView($, change) {
-  return update10($, viewAtom, change);
-}
-function resetView($) {
-  return update10($, viewAtom, () => INITIAL_VIEW);
-}
-async function isInspectDrawn($) {
-  return (await $.ui.panes()).some((pane) => pane.id === "inspect" && pane.isShown && pane.isPlaced);
-}
 async function openInspect($, tab) {
   const opening = $.ui.open({ id: "inspect", title: "Inspect", closeOnEscape: true });
   await updateView($, (view) => ({ ...view, tab }));
@@ -5317,781 +6096,6 @@ async function drawInspectPane($, e, pending) {
   const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
   const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body];
   return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
-}
-
-// hooks/plan/effects.ts
-var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
-var plansAtom = atom11({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
-function readPlans($) {
-  return read11($, plansAtom);
-}
-function updatePlans($, change) {
-  return update11($, plansAtom, change);
-}
-function resetPlans($) {
-  return update11($, plansAtom, () => INITIAL_PLANS);
-}
-var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
-var creditAtom = atom11({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
-function readCredit($) {
-  return read11($, creditAtom);
-}
-function updateCredit($, change) {
-  return update11($, creditAtom, change);
-}
-function resetCredit($) {
-  return update11($, creditAtom, () => INITIAL_CREDIT);
-}
-var INITIAL_TASKS = [];
-var tasksAtom = atom11({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
-function readTasks($) {
-  return read11($, tasksAtom);
-}
-function updateTasks($, change) {
-  return update11($, tasksAtom, change);
-}
-function resetTasks($) {
-  return update11($, tasksAtom, () => INITIAL_TASKS);
-}
-async function readStoredTimes($) {
-  const entries = {};
-  for (const key2 of await $.store.keys()) {
-    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
-  }
-  return entries;
-}
-async function pruneStoredTimes($, now) {
-  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
-}
-async function planTimesOf($, files) {
-  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
-  const times2 = {};
-  const overhead = {};
-  for (const file of files) {
-    const sum = sumTimes(entries, file.name);
-    times2[file.name] = sum.times;
-    overhead[file.name] = sum.overhead;
-  }
-  return { stepTimes: times2, overheadMs: overhead };
-}
-async function closeLoopSlices($, pending, loops, now, reopen, given) {
-  const credit = await readCredit($);
-  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
-  if (open.length === 0) return;
-  const plans = given ?? await readPlans($);
-  const rows = await readAgents($);
-  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
-  const closes = await closeTargetsOf($, credit, open, plans, shown);
-  let spans2 = {};
-  const after = await updateCredit($, (cur) => {
-    const closed = closeSlices(cur, closes, now, reopen);
-    spans2 = closed.spans;
-    return closed.credit;
-  });
-  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
-  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
-  const keys = [...new Set(closes.flatMap((close) => close.keys))];
-  for (const key2 of keys) {
-    const step = after.sessionTimes[key2];
-    if (step === void 0) continue;
-    const stored = storedTimeOf(key2, step, now);
-    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
-  }
-  await pending.timeWrites;
-  if (keys.length === 0) return;
-  const files = (await readPlans($)).planFiles;
-  const sums = await planTimesOf($, files);
-  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
-}
-async function closeTargetsOf($, credit, loops, plans, shown) {
-  const rows = await readAgents($);
-  const session = await $.session.id();
-  return loops.map((loop) => {
-    const row2 = rows.find((agent) => agent.id === loop);
-    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
-    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
-    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
-  });
-}
-async function liveStepTimes($, plans, shown, now) {
-  const credit = await readCredit($);
-  const loops = Object.keys(credit.slices);
-  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
-  if (shown === "tasks") {
-    const rows = await readAgents($);
-    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
-    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
-    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
-  }
-  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
-  return shownStepTimes(shown, spans2, await $.session.id());
-}
-async function readPlanDrawing($, now) {
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const pinned = (await readView($)).pinnedPlan;
-  const shown = shownPlan(plans, pinned, items.length > 0);
-  const credited = creditedPlan(plans, pinned, items.length > 0);
-  const tab = await planViewOf($, plans, items, shown, now);
-  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
-  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
-  const name = nameOf2(shown);
-  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
-  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
-  const full = name === null ? scored[0] : ownOf(name);
-  const own = ownOf(nameOf2(credited));
-  const newest = own ?? scored[0];
-  return {
-    shown: tab.view,
-    band: band.isRunning ? band.view : null,
-    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
-    scores: full === void 0 ? null : scoresView(full.value),
-    score: newest === void 0 ? null : scoresView(newest.value),
-    isPlanScore: own !== void 0,
-    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
-    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
-    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
-  };
-}
-async function planViewOf($, plans, items, choice, now) {
-  const live = await liveStepTimes($, plans, choice, now);
-  if (choice === "tasks") {
-    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
-  }
-  if (choice === null || choice.value === null) return { view: null, isRunning: false };
-  const doneAt = plans.finishedAt[choice.name];
-  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
-  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
-  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
-}
-async function openLoopSlice($, loop, now) {
-  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
-  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
-}
-async function addStepMark($, mark) {
-  if (mark === null) return;
-  const main = (await readCredit($)).slices.main;
-  if (main === void 0 || main.namedSteps.includes(mark)) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices.main;
-    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
-  });
-}
-async function addWaitTime($, loop, ms, now) {
-  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices[loop];
-    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
-  });
-}
-async function seedSessionTimes($) {
-  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
-  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
-  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
-}
-function planSourcesInForce() {
-  const inForce = plansFolderInForce();
-  return planSources(inForce.folder, inForce.from !== "default");
-}
-async function reloadPlanFiles($, pending) {
-  const before = await readPlans($);
-  const now = await $.clock.now();
-  const sources = planSourcesInForce();
-  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
-  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
-  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
-  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
-  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
-  const stack = await readStack($);
-  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
-  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
-  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
-  const folder = named ?? lingering?.folder ?? null;
-  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
-  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
-    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
-    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
-  }, parseAlfredStatus, parseAlfredScoring);
-  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
-  const alfredScores = alfredRead?.scores ?? null;
-  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
-  const namedScores = alfredScores === null ? [] : [alfredScores];
-  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
-  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
-  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
-  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
-  const seen = new Set(before.toastedKeys);
-  const finished = {};
-  const due = [];
-  for (const planFile of planFiles) {
-    const plan = planFile.value;
-    if (plan === null || planFile.isInvalid) continue;
-    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
-    if (had !== null) {
-      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
-    }
-    const key2 = `done:${planFile.name}`;
-    if (!isPlanDone(plan) || seen.has(key2)) continue;
-    seen.add(key2);
-    if (had !== null && !isPlanDone(had)) {
-      finished[planFile.name] = now;
-      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
-    }
-  }
-  const toasted = [...seen].slice(-100);
-  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
-  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
-  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
-  await updatePlans($, (current) => ({
-    ...current,
-    planFiles: keep ? planFiles : ownPlans,
-    scoreFiles: keep ? scoreFiles : ownScores,
-    stepTimes,
-    overheadMs,
-    finishedAt: { ...current.finishedAt, ...finished },
-    toastedKeys: toasted,
-    alfredFolder: alfred
-  }));
-  for (const text of due) toast($, text);
-}
-function without(list, over) {
-  return list.filter((file) => !over.some((other) => other.name === file.name));
-}
-function queuePlanReload($, pending) {
-  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
-}
-function schedulePlanReload($, pending) {
-  pending.planReload?.cancel();
-  pending.planReload = $.clock.after(300, () => {
-    pending.planReload = null;
-    queuePlanReload($, pending);
-  });
-}
-async function openCallWait($, loop, callId, at) {
-  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
-}
-async function closeCallWait($, loop, callId, at) {
-  let isClosed = false;
-  await updateCredit($, (credit) => {
-    const closed = closeWait(credit, loop, callId, at);
-    isClosed = closed !== null;
-    return closed ?? credit;
-  });
-  return isClosed;
-}
-async function followTaskTools($, pending, tool, input, result) {
-  const list = await readTasks($);
-  const after = tasksAfter(list, tool, input, result);
-  if (after !== null) {
-    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
-    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
-  }
-}
-async function restartPlanWatch($, now) {
-  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
-}
-async function startPlanWatch($, now) {
-  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
-}
-
-// hooks/agents/effects.ts
-var INITIAL_AGENTS = [];
-var agentsAtom = atom12({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
-function readAgents($) {
-  return read12($, agentsAtom);
-}
-function updateAgents($, change) {
-  return update12($, agentsAtom, change);
-}
-function resetAgents($) {
-  return update12($, agentsAtom, () => INITIAL_AGENTS);
-}
-var INITIAL_LOOPS = [];
-var loopsAtom = atom12({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
-function readLoops($) {
-  return read12($, loopsAtom);
-}
-function updateLoops($, change) {
-  return update12($, loopsAtom, change);
-}
-function resetLoops($) {
-  return update12($, loopsAtom, () => INITIAL_LOOPS);
-}
-async function isTrackedLoop($, agentId) {
-  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
-}
-async function updateAgentRow($, id, fn) {
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
-  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
-}
-async function trackAgentStep($, e, step) {
-  const stepUsage = step.usage;
-  const id = e.agentId ?? "";
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
-    const now = await $.clock.now();
-    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
-    return;
-  }
-  await updateAgentRow($, id, (row2) => ({
-    ...row2,
-    model: e.model,
-    effort: e.effort === void 0 ? row2.effort : String(e.effort),
-    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
-    lastStop: step.stopReason ?? null
-  }));
-}
-async function trackSpawn($, e, next) {
-  const spawned = await next(e);
-  if (spawned.deny !== void 0) return spawned;
-  const id = e.resume?.agentId ?? spawned.agentId;
-  if (id !== void 0) {
-    const now = await $.clock.now();
-    const row2 = newRow({
-      id,
-      parentId: e.parentAgentId ?? null,
-      type: e.subagentType,
-      description: e.description,
-      prompt: e.prompt,
-      isTeammate: e.isTeammate === true,
-      model: spawned.model
-    }, now);
-    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
-    if (!isKnown) await countAgentType($, row2.type);
-    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
-    await addStepMark($, stepMarkOf(row2));
-    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
-  }
-  return spawned;
-}
-async function finishLoop($, id) {
-  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
-}
-async function refreshLiveAgents($, rows, now) {
-  const listed = await $.agent.list();
-  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
-    await updateAgents($, (current) => refreshAgents(current, listed, now));
-  }
-}
-
-// hooks/handoff/effects.ts
-var INITIAL_HANDOFF = {
-  mode: "ask",
-  threshold: 80,
-  compactPoint: null,
-  handledStep: null,
-  isAskUp: false,
-  lastSave: null,
-  stackStatus: { state: "none", reason: null }
-};
-var handoffAtom = atom13({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
-function readHandoff($) {
-  return read13($, handoffAtom);
-}
-function updateHandoff($, change) {
-  return update13($, handoffAtom, change);
-}
-function resetHandoff($) {
-  return update13($, handoffAtom, () => INITIAL_HANDOFF);
-}
-var handoffMemory = {
-  stoodDown: false,
-  rearm: false,
-  pointKey: null,
-  saving: null,
-  savedStep: null,
-  armedAt: null,
-  // The reads of the compaction point that gave no breakdown, for one model and window
-  pointMiss: { key: null, count: 0 }
-};
-async function rearmAfterCompaction($) {
-  handoffMemory.rearm = true;
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function applyHandoffSetting($) {
-  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
-  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
-}
-async function compactPointOf($, window) {
-  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
-  const known = (await readHandoff($)).compactPoint;
-  if (handoffMemory.pointKey === key2 && known !== null) return known;
-  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
-  const breakdown = await readBreakdown($);
-  if (breakdown === null) {
-    const count2 = ++handoffMemory.pointMiss.count;
-    const point2 = count2 >= 3 ? window : null;
-    if (point2 !== null) handoffMemory.pointKey = key2;
-    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
-    return window;
-  }
-  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
-  handoffMemory.pointKey = key2;
-  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
-  return point;
-}
-function startSave($, by) {
-  if (handoffMemory.saving !== null) return handoffMemory.saving;
-  const saving = new Promise((resolve) => {
-    $.clock.after(0, () => {
-      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
-        handoffMemory.saving = null;
-      });
-    });
-  });
-  handoffMemory.saving = saving;
-  return saving;
-}
-async function writeHandoffFile($, by) {
-  const at = await $.clock.now();
-  const before = await readHandoff($);
-  let result;
-  let percent = null;
-  try {
-    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
-    else {
-      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
-      const input = await readSaveInput($, at, git);
-      percent = input.percent;
-      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
-      result = { at, isOk: true, reason: null };
-    }
-  } catch (err) {
-    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
-  }
-  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
-  if (!result.isOk) {
-    toast($, TOASTS.failed(result.reason ?? "unknown"));
-    return result;
-  }
-  handoffMemory.savedStep = (await readHandoff($)).handledStep;
-  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
-  if (by === "compact") toast($, TOASTS.compacting());
-  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
-  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
-  return result;
-}
-async function isForeignFile($) {
-  if (!await $.fs.exists(HANDOFF_PATH)) return false;
-  let text;
-  try {
-    text = await $.fs.read(HANDOFF_PATH);
-  } catch {
-    return true;
-  }
-  return text.split("\n")[0]?.trimEnd() !== MARKER;
-}
-async function readSaveInput($, at, git) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const session = await readSession($);
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
-  let plan = credited === "tasks" ? "tasks" : null;
-  let scores = null;
-  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
-    const view = (await planViewOf($, plans, items, credited, at)).view;
-    if (view !== null) {
-      const steps = view.rows.map((row2) => ({
-        id: row2.step.id,
-        title: row2.step.title,
-        status: row2.step.status,
-        actualMs: row2.actualMs,
-        forecastMs: row2.forecastMs,
-        notes: row2.notes.length
-      }));
-      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
-      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
-      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
-      if (own !== void 0 && ownScores !== null) {
-        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
-      }
-    }
-  }
-  const counted = Object.values(await readStats($));
-  const isWorking = (await readLive($)).turnId !== null;
-  return {
-    at,
-    percent: handoffPercent(stored, usage),
-    threshold: stored.threshold,
-    session: await $.session.id(),
-    model: session.model,
-    git,
-    plan,
-    scores,
-    counts: {
-      turn: session.turnCount + (isWorking ? 1 : 0),
-      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
-      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
-      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
-      agents: (await readAgents($)).length,
-      costUsd: usage.costUsd,
-      isEstimate: usage.rateWindows.length > 0
-    }
-  };
-}
-async function saveNow($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-  void startSave($, "press");
-}
-async function dismissAsk($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function saveThenCompact($, pending) {
-  const stored = await readHandoff($);
-  await dismissAsk($);
-  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
-    if (!(await startSave($, "compact")).isOk) return;
-  }
-  await compactNow($, pending);
-}
-async function fillResumePrompt($) {
-  const at = handoffMemory.armedAt;
-  handoffMemory.armedAt = null;
-  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
-  const draft = await $.prompt.read();
-  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
-  else toast($, TOASTS.fallback(at));
-}
-async function stepHandoff($, tokens, window) {
-  if (tokens === void 0) return;
-  const percent = percentOf(tokens, await compactPointOf($, window));
-  const stored = await readHandoff($);
-  const steps = stepsOf(stored.threshold);
-  if (handoffMemory.rearm) {
-    handoffMemory.rearm = false;
-    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
-    return;
-  }
-  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
-  const step = nextStep(stored.handledStep, percent, steps);
-  if (step === null) return;
-  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
-  if (stored.mode === "ask") toast($, TOASTS.ask(step));
-  else void startSave($, "auto");
-}
-async function handoffStateLine($) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const percent = handoffPercent(stored, usage);
-  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
-  if (stored.stackStatus.state === "stood-down") {
-    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
-    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
-  }
-  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
-  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
-  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
-}
-async function followStatusFile($, text, id, inWindow) {
-  let found = text === null ? null : parseStatus(text, id);
-  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
-  const wasStoodDown = handoffMemory.stoodDown;
-  handoffMemory.stoodDown = found?.state === "stood-down";
-  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
-  await updateHandoff($, (current) => {
-    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
-    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
-  });
-  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
-  const usage = await readUsage($);
-  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
-}
-async function runHandoffCommand($, e, pending) {
-  const args = e.args.trim().toLowerCase();
-  if (args === "now") {
-    await saveNow($);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
-  }
-  if (args === "compact") {
-    void saveThenCompact($, pending);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
-  }
-  if (args === "later") {
-    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
-    await dismissAsk($);
-    return { text: "The handoff ask is down until the next step." };
-  }
-  const mode = MODES.find((mode2) => mode2 === args);
-  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
-  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
-  if (at !== null) {
-    const word = at[1] ?? at[2] ?? "";
-    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
-    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
-    return { text: mask(await writeUserField($, "handoffAt", percent)) };
-  }
-  await loadSettings($);
-  const state = await handoffStateLine($);
-  const from = resolvedSettings()?.from;
-  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
-  return { text: mask(`${state}${sources}
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
-}
-function forgetHandoffSteps() {
-  handoffMemory.rearm = false;
-  handoffMemory.savedStep = null;
-}
-
-// hooks/stack/effects.ts
-var INITIAL_STACK = {
-  state: "none",
-  reason: null,
-  fullContext: null,
-  model: null,
-  window: null,
-  resumeAt: null,
-  hasNoOffer: false,
-  autoRun: null,
-  scorer: null,
-  autoCompact: null,
-  plan: null,
-  hasPrompt: false,
-  updatedAt: null,
-  readAt: null,
-  ignoredFields: []
-};
-var stackAtom = atom14({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
-function readStack($) {
-  return read14($, stackAtom);
-}
-function updateStack($, change) {
-  return update14($, stackAtom, change);
-}
-function resetStack($) {
-  return update14($, stackAtom, () => INITIAL_STACK);
-}
-var stackMemory = {
-  prompt: null,
-  last: null,
-  keepUntil: 0,
-  reading: Promise.resolve(false),
-  reread: null,
-  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
-  startRoot: null
-};
-async function readScoreLevel($) {
-  const stack = await readStack($);
-  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
-}
-async function rememberStartRoot($) {
-  stackMemory.startRoot = await $.session.root().catch(() => null);
-}
-function readStatusFile($, keep = false) {
-  const next = stackMemory.reading.then(() => readStatusFileNow($, keep));
-  stackMemory.reading = next.catch(() => false);
-  return next;
-}
-async function readStatusFileNow($, keep) {
-  const id = await $.session.id();
-  const root = await $.session.root().catch(() => null);
-  const now = await $.clock.now();
-  const inWindow = keep || now < stackMemory.keepUntil;
-  let exists = false;
-  let text = null;
-  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
-    try {
-      if (!await $.fs.exists(path)) continue;
-    } catch {
-      continue;
-    }
-    exists = true;
-    text = await $.fs.read(path).catch(() => null);
-    break;
-  }
-  await writeStackFrom($, { exists, text, id, now, inWindow });
-  await followStatusFile($, text, id, inWindow);
-  return exists;
-}
-async function writeStackFrom($, reading) {
-  if (!reading.exists && reading.inWindow) {
-    const last = stackMemory.last;
-    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
-    return;
-  }
-  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
-  const base = { ...INITIAL_STACK, readAt: reading.now };
-  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
-  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
-  stackMemory.last = next;
-  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
-}
-async function fillStackPrompt($) {
-  const text = stackMemory.prompt;
-  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
-  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
-  return fillToast(await $.prompt.fill({ text }));
-}
-function stackPrompt() {
-  return stackMemory.prompt;
-}
-function openKeepWindow(until) {
-  stackMemory.keepUntil = until;
-  stackMemory.reread?.cancel();
-  stackMemory.reread = null;
-}
-async function readStatusAfterStartOver($) {
-  if (!await readStatusFile($, true)) {
-    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
-      stackMemory.reread = null;
-      readStatusFile($).catch(() => void 0);
-    });
-  }
-}
-async function readStatusAfterPrompt($, running) {
-  const result = await running;
-  readStatusFile($).catch(() => void 0);
-  return result;
-}
-
-// hooks/band/modes.ts
-function alfredItems(stack) {
-  const used = stack !== null && stack.state === "used" ? stack : null;
-  if (used === null) return [];
-  const items = [];
-  if (used.autoRun === true) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
-  if (used.autoCompact?.on === true) {
-    const at = used.autoCompact.at;
-    items.push({ text: at === null ? MODE_WORDS.autoCompact : `${MODE_WORDS.autoCompact} ${tokensText(at)}` });
-  }
-  if (used.scorer?.on === true) items.push({ text: `${MODE_WORDS.scoring} ${used.scorer.level} ${used.scorer.rounds}` });
-  return items;
-}
-function kitItems(kit) {
-  const values = kit?.values ?? null;
-  if (values === null) return [];
-  const items = [];
-  const isAutoRun = isKitOn(values, KIT_NAMES.autoRun);
-  if (isAutoRun) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
-  if (isKitOn(values, KIT_NAMES.scoring)) {
-    const pass = kitPassScore(values);
-    const rounds = isAutoRun ? KIT_AUTO_RUN_ROUNDS : KIT_SCORING_ROUNDS;
-    items.push({ text: pass === null ? MODE_WORDS.scoring : `${MODE_WORDS.scoring} ${pass} ${rounds}` });
-  }
-  return items;
-}
-function fittingLine(items, separator, columns) {
-  const join = (count2) => items.slice(0, count2).flatMap((item, i) => i === 0 ? [item] : [{ text: separator, tone: "dim" }, item]);
-  for (let count2 = items.length; count2 > 0; count2--) {
-    const line = join(count2);
-    if (widthOf(line) <= columns) return line;
-  }
-  return [];
-}
-function alfredModesLine(stack, columns) {
-  return fittingLine(alfredItems(stack), MODES_JOIN, columns);
-}
-function kitModesLine(kit, columns) {
-  return fittingLine(kitItems(kit), MODES_JOIN, columns);
-}
-function modelsLine(kit, columns) {
-  const values = kit?.values ?? null;
-  const items = values === null ? [] : KIT_MODEL_ROLES.flatMap(([role, name]) => {
-    const model = values[name];
-    return model === void 0 ? [] : [{ text: `${role} ${model}`, tone: "dim" }];
-  });
-  return fittingLine(items, MODELS_JOIN, columns);
 }
 
 // hooks/mcp/constants.ts

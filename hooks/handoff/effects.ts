@@ -19,7 +19,7 @@ import { planViewOf, readPlans, readTasks } from '../plan/effects'
 import { runwayOf } from '../stack/stack'
 import { clockText, tokensText } from '../core/format'
 import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField, settingsInForce } from '../settings/effects'
-import { readView } from '../inspect/effects'
+import { readView } from '../view/effects'
 import { toast } from '../core/effects'
 import { sourceFileName, sourceLabel } from '../settings/settings'
 

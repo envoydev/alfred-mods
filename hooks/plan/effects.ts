@@ -14,7 +14,7 @@ import { toast } from '../core/effects'
 import { isLive, stepMarkOf } from '../agents/agents'
 import { readStack } from '../stack/effects'
 import { readAlfredFolder, readEveryAlfredPlan, readJsonFolders } from '../planfiles/effects'
-import { readView } from '../inspect/effects'
+import { readView } from '../view/effects'
 import { readAgents } from '../agents/effects'
 import { plansFolderInForce } from '../settings/effects'
 

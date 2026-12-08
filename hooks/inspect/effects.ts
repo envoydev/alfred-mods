@@ -1,9 +1,5 @@
-// The inspect folder's $.state atoms, made, read and updated here alone: `claude plugin validate` refuses an atom or a
-// ref handed to another module. Change a shape tag when that value's fields change: it declines what an earlier version
-// stored, which outlives a reload.
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiOpenResult } from 'claude-code'
-import type { Tab, View } from './types'
+import type { Tab } from './types'
 import { copyWhy, ordinalOf, outOfRange } from './commands'
 import { TAB_NAMES, bandHelp, inspectHelp } from './constants'
 import { oneLine, printable } from '../core/format'
@@ -34,24 +30,7 @@ import { readKit, readKitScoreLevel } from '../kit/effects'
 import { readPluginRows } from '../plugins/effects'
 import { leaveOutSkipped, neverAskSkip } from '../skip/effects'
 import { SKIP_USAGE, SKIP_WORDS } from '../skip/constants'
-
-const INITIAL_VIEW: View = { tab: 'now', expandedIds: [], pinnedPlan: null }
-const viewAtom = atom({ plugin: 'alfred-mods', key: 'view' } as const, INITIAL_VIEW, { shape: 'view-4' })
-export function readView($: EngineInterface) {
-  return read($, viewAtom)
-}
-function updateView($: EngineInterface, change: (value: View) => View) {
-  return update($, viewAtom, change)
-}
-export function resetView($: EngineInterface) {
-  return update($, viewAtom, () => INITIAL_VIEW)
-}
-
-// Whether the person sees the pane now, from the engine's record: it outlives a /clear and a reload, and knows a
-// pane placed after it waited undrawn
-export async function isInspectDrawn($: EngineInterface): Promise<boolean> {
-  return (await $.ui.panes()).some(pane => pane.id === 'inspect' && pane.isShown && pane.isPlaced)
-}
+import { readView, updateView } from '../view/effects'
 
 // Opens the pane on a tab. The failures it shows are seen once a surface draws it, never while it waits undrawn.
 // The open starts before the first await: a Button's press counts as the person's only while its closure runs.
