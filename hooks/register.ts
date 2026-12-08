@@ -13,8 +13,6 @@ import { DROPS_RESULT } from './tools/compact'
 import { isPlanRunning } from './plan/plan'
 import { trackSkillPrompt, drawToolGroup, drawToolResult, drawToolUse, notePermissionRequest, notePromptMode, noteToolCheck, noteToolFailure, noteToolDuration } from './tools/effects'
 import { notePermissionDenied, trackToolCall } from './calls/effects'
-import { trackTurnEnd, trackTurnStart, trackPrompt, trackMeasure, trackTurnStep } from './session/effects'
-import { trackSpawn } from './agents/effects'
 import { trackModelSwitch, trackModelSwitchAsk } from './cache/effects'
 import { runHandoffCommand, trackCompaction } from './compaction/effects'
 import { drawRecPane, maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage, runRecCommand } from './rec/effects'
@@ -30,6 +28,7 @@ import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
 import { trackEffortCommand } from './effort/effects'
 import { readStatusAfterPrompt } from './status/effects'
+import { trackMeasure, trackPrompt, trackSpawn, trackTurnEnd, trackTurnStart, trackTurnStep } from './turn/effects'
 
 export const register: Register = (on, options) => {
   // The person's word that a managed plugin sends these events on past the mod: Claude Code then tells the model, once

@@ -78,6 +78,7 @@ async function runTick($: EngineInterface): Promise<void> {
   if (isBusy && isMidTurnReadDue(now)) {
     try {
       await refreshUsageMidTurn($)
+      await syncStatusLine($)
     } catch {
       // The band keeps its last figures until the next tick
     }

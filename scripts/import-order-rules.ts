@@ -11,17 +11,7 @@ export interface KnownImport
     readonly task: number;
 }
 
-export const KNOWN: readonly KnownImport[] = [
-    { from: 'agents', to: 'plan', task: 8 },
-    { from: 'session', to: 'statusline', task: 8 },
-    { from: 'session', to: 'agents', task: 8 },
-    { from: 'session', to: 'plan', task: 8 },
-    { from: 'session', to: 'cache', task: 8 },
-    { from: 'session', to: 'handoff', task: 8 },
-    { from: 'session', to: 'rec', task: 8 },
-    { from: 'session', to: 'lifecycle', task: 8 },
-    { from: 'session', to: 'prompt', task: 8 },
-];
+export const KNOWN: readonly KnownImport[] = [];
 
 export interface ValueImport
 {
