@@ -2,14 +2,13 @@
 // files', from the brief's 'Data contracts for the plan and scorer skills'. What a file requires makes it invalid when
 // missing; an optional field that does not fit is dropped.
 import { isRecord } from '../core/guards'
-import { FILE_PLANS_FOLDER, NO_PLAN_FILES_READ, PLANS_FOLDERS, PLANS_ROOTS, PLANS_SUBFOLDER, SCORES_SUBFOLDER, ALFRED_PLANS_DIR, ALFRED_STATUS_FILE } from './constants'
+import { FILE_PLANS_FOLDER, NO_PLAN_FILES_READ, PLANS_FOLDERS, PLANS_ROOTS, PLANS_SUBFOLDER, SCORES_SUBFOLDER, ALFRED_PLANS_DIR, ALFRED_STATUS_FILE, MINUTE_MS, SEVERITIES } from './constants'
 import type { Finding, Plan, PlanChange, PlanSources, PlanStep, PlanView, PlansFolder, Plans, ScoreRound, Scores, ScoresView, Severity, StepRow, StepStatus, StepTime, TaskItem, Watched } from './types'
 
 const STATUSES: readonly string[] = ['pending', 'in_progress', 'done', 'failed', 'blocked', 'skipped']
 const KINDS: readonly string[] = ['created', 'step_added', 'step_changed', 'step_removed', 'integrated']
 const SOURCES: readonly string[] = ['user', 'claude']
 const SUBJECTS: readonly string[] = ['plan', 'diagnosis', 'reply']
-const SEVERITIES: readonly string[] = ['BLOCKER', 'MATERIAL', 'MINOR']
 const FINDING_STATUSES: readonly string[] = ['open', 'fixed', 'improved', 'wontfix']
 const NOTE_MAX = 200
 
@@ -20,6 +19,7 @@ export const time = (value: unknown): number | null => {
   return Number.isFinite(parsed) ? parsed : null
 }
 const num = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isSeverity = (value: unknown): value is Severity => typeof value === 'string' && (SEVERITIES as readonly string[]).includes(value)
 
 // JSON after a leading byte-order mark; CRLF is JSON whitespace
 export function json(text: string): Obj | null {
@@ -65,7 +65,7 @@ function findingOf(value: unknown): Finding | null {
   if (text === null) return null
   return {
     id: str(value.id), text,
-    severity: typeof value.severity === 'string' && SEVERITIES.includes(value.severity) ? (value.severity as Severity) : null,
+    severity: isSeverity(value.severity) ? value.severity : null,
     status: typeof value.status === 'string' && FINDING_STATUSES.includes(value.status) ? (value.status as Finding['status']) : null,
     by: str(value.by),
   }
@@ -93,8 +93,7 @@ export function parseScores(text: string): Scores | null {
 }
 
 
-const MIN = 60_000
-const STALE_MS = 20 * MIN
+const STALE_MS = 20 * MINUTE_MS
 export const isFinishedStep = (step: PlanStep): boolean => step.status === 'done' || step.status === 'skipped'
 // A plan is done when every step is, or when Alfred Code closed it
 export const isPlanDone = (plan: Plan): boolean => typeof plan.completedAt === 'number' || plan.steps.every(isFinishedStep)
@@ -151,11 +150,11 @@ export function planView(plan: Plan, times: Record<string, StepTime>, overheadMs
   const calibrating = plan.steps.filter(step => step.status === 'done' && step.estimateMin !== null && actual(step) > 0)
   const isCalibrated = calibrating.length >= 2
   const ratio = isCalibrated
-    ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + (step.estimateMin as number) * MIN, 0)
+    ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + (step.estimateMin as number) * MINUTE_MS, 0)
     : 1
   const rows: StepRow[] = plan.steps.map(step => ({
     step, actualMs: actual(step),
-    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MIN * ratio),
+    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MINUTE_MS * ratio),
     isShared: times[step.id]?.isShared ?? false, notes: notes(step.id),
   }))
   const open = rows.filter(row => !isFinishedStep(row.step))
@@ -180,8 +179,6 @@ export function planView(plan: Plan, times: Record<string, StepTime>, overheadMs
 }
 
 
-const SEVERITY_ORDER: readonly Severity[] = ['BLOCKER', 'MATERIAL', 'MINOR']
-
 // Scorer rule 4: each round's total, the change per criterion and the count per severity, a fixed finding not
 // counted; the fixed and improved lists only when the writer recognised findings across rounds and set a status.
 export function scoresView(scores: Scores): ScoresView | null {
@@ -202,7 +199,7 @@ export function scoresView(scores: Scores): ScoresView | null {
     shown: { round: last.round, total: last.total }, isGrading: scores.released === null && scores.isWithheld !== true, isWithheld: scores.isWithheld === true,
     delta: prev === null ? null : last.total - prev.total,
     criteria: Object.entries(last.criteria).map(([name, score]) => ({ name, prev: prev?.criteria[name] ?? null, last: score })),
-    severities: SEVERITY_ORDER.filter(severity => present(prev, severity) || present(last, severity))
+    severities: SEVERITIES.filter(severity => present(prev, severity) || present(last, severity))
       .map(value => ({ severity: value, prev: count(prev, value), last: count(last, value) })),
     fixed: last.findings.filter(finding => finding.status === 'fixed'),
     improved: last.findings.filter(finding => finding.status === 'improved'),
@@ -265,7 +262,7 @@ export const taskStatusKey = (items: TaskItem[]): string => JSON.stringify(items
 export const stepStatusKey = (files: Watched<Plan>[]): string =>
   JSON.stringify(files.map(file => [file.name, file.value?.steps.map(step => [step.id, step.status]) ?? null]))
 
-export const FINISH_SHOWN_MS = 10 * 60_000
+export const FINISH_SHOWN_MS = 10 * MINUTE_MS
 
 // The user's notes in `after` that `before` lacks, each counted by its time, step and text, so two alike are two
 export function newUserNotes(before: PlanChange[], after: PlanChange[]): PlanChange[] {

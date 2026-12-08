@@ -1,5 +1,6 @@
 // A tool call's facts, as its events reported them, to the outcome the band and the pane show.
 import { oneLine } from '../core/format'
+import { SKILL_KEY_PREFIX } from './constants'
 import type { CallFacts, Failure, Outcome, ToolStat } from './types'
 
 // The first rule that holds wins. Blocked, refused and interrupted calls never count as new: Claude recovers from
@@ -58,7 +59,7 @@ export function blockerOf(text: string): string | null {
 // The Tools table's row: a skill by its name, an MCP tool as `<server>:<tool>` (a claude.ai connector's or a plugin's
 // server without that prefix), anything else by the tool's name.
 export function toolKey(tool: string, input: Record<string, unknown>): string {
-  if (tool === 'Skill') return `Skill: ${String(input.skill ?? '')}`
+  if (tool === 'Skill') return `${SKILL_KEY_PREFIX}${String(input.skill ?? '')}`
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
   return mcp ? `${(mcp[1] ?? '').replace(/^(claude_ai|plugin)_/, '')}:${mcp[2] ?? ''}` : tool
 }

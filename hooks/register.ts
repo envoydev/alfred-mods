@@ -11,23 +11,24 @@ import { recLevel } from './rec/mask'
 import { neutralDialog } from './rec/sites'
 import { DROPS_RESULT } from './tools/compact'
 import { isPlanRunning } from './plan/plan'
-import { trackSkillPrompt, drawToolGroup, drawToolResult, drawToolUse, notePermissionRequest, notePermissionDenied, notePromptMode, noteToolCheck, noteToolFailure, noteToolDuration, trackToolCall } from './tools/effects'
-import { trackTurnEnd, trackTurnStart, trackPrompt, trackMeasure, trackTurnStep } from './session/effects'
-import { trackSpawn } from './agents/effects'
-import { trackModelSwitch, trackModelSwitchAsk, trackCompaction } from './cache/effects'
-import { runHandoffCommand } from './handoff/effects'
-import { drawRecPane, maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage, runRecCommand } from './rec/effects'
+import { trackSkillPrompt, drawToolGroup, drawToolResult, drawToolUse, notePermissionRequest, notePromptMode, noteToolCheck, noteToolFailure, noteToolDuration } from './tools/effects'
+import { notePermissionDenied, trackToolCall } from './calls/effects'
+import { trackModelSwitch, trackModelSwitchAsk } from './cache/effects'
+import { trackCompaction } from './compaction/effects'
+import { maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage } from './rec/effects'
 import { drawBandAbove, drawBandAboveFailed, drawBandUnder, drawBandUnderFailed, drawSpinner } from './band/effects'
 import { trackRuleLoad } from './context/effects'
-import { drawInspectPane, runInspectCommand } from './inspect/effects'
+import { drawInspectPane } from './inspect/effects'
 import { drawSetupPane, runConfigureCommand, runInitCommand, runUpdateCommand } from './setup/effects'
 import type { ToolCall } from './tools/types'
 import type { Pending } from './core/types'
-import { reloadSettingsSoon } from './settings/effects'
+import { answerHandoff, answerInspect, answerRec, drawRecPaneSynced, reloadSettingsSoon } from './apply/effects'
 import { followSessionStart, startSession } from './lifecycle/effects'
 import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
 import { trackEffortCommand } from './effort/effects'
+import { readStatusAfterPrompt } from './status/effects'
+import { trackMeasure, trackPrompt, trackSpawn, trackTurnEnd, trackTurnStart, trackTurnStep } from './turn/effects'
 
 export const register: Register = (on, options) => {
   // The person's word that a managed plugin sends these events on past the mod: Claude Code then tells the model, once
@@ -95,7 +96,10 @@ export const register: Register = (on, options) => {
   // Your prompt, typed at the terminal or sent through Remote Control, waits for the turn that answers it: the engine
   // queues one typed during a turn, and a slash command may start no turn at all. It waits before `next`, as the
   // engine may start its turn before this hook resumes; a prompt dropped beneath leaves, one rewritten is re-keyed.
-  on('prompt.submit', ($, e, next) => trackPrompt($, e, next, calls, pending)).catch(($, e, next) => next(e))
+  // The loader takes one prompt.submit hook without a matcher, so the status read joins this one. Its `next` runs the
+  // UserPromptSubmit settings hooks, where Alfred Code writes its modes, so the file is read once they are done, not at
+  // the 30 s poll.
+  on('prompt.submit', ($, e, next) => readStatusAfterPrompt($, trackPrompt($, e, next, calls, pending))).catch(($, e, next) => next(e))
 
   on('turn.start', ($, e, next) => trackTurnStart($, e, next)).catch(($, e, next) => next(e))
 
@@ -129,17 +133,17 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'effort' }, ($, e, next) => trackEffortCommand($, e, next)).catch(($, e, next) => next(e))
 
   // '/inspect [tab]': opens the pane, never on its own. '/inspect plan <name>' pins that plan; 'plan' alone clears it.
-  on('command.run', { command: 'inspect' }, ($, e) => runInspectCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/inspect', next.error.kind) }))
+  on('command.run', { command: 'inspect' }, ($, e) => answerInspect($, e)).catch(($, e, next) => ({ text: commandFailed('/inspect', next.error.kind) }))
 
   // '/rec [on|strict|off|test|words]': the level is a settings value (S5) that on, strict and off write into the user
   // file (the user's ruling, 2026-11-12); every form but words reads the files first, so a session that has not polled
   // answers with the level in force, never its own copy
-  on('command.run', { command: 'rec' }, ($, e) => runRecCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/rec', next.error.kind) }))
+  on('command.run', { command: 'rec' }, ($, e) => answerRec($, e)).catch(($, e, next) => ({ text: commandFailed('/rec', next.error.kind) }))
 
   // '/alfred-mods:init [folder]', '/alfred-mods:configure [folder]' and '/alfred-mods:update': the plans folder, a
   // project setting written only here, and the files moved to it. The plugin's commands/ folder names each command; the
-  // hook answers it, and init and configure offer the same choices as buttons in a pane that closes only when the
-  // person closes it
+  // hook answers it, and init and configure offer the same choices as buttons in a pane that stays until the
+  // person closes it or a later init or configure resolves a folder
   on('command.run', { command: 'alfred-mods:init' }, ($, e) => runInitCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:init', next.error.kind) }))
   on('command.run', { command: 'alfred-mods:configure' }, ($, e) => runConfigureCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:configure', next.error.kind) }))
   on('command.run', { command: 'alfred-mods:update' }, ($, e) => runUpdateCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:update', next.error.kind) }))
@@ -147,7 +151,7 @@ export const register: Register = (on, options) => {
   // '/auto-handoff [ask|auto|off|at <percent>|now]': the mode and the first ask are settings values (S5) that ask, auto,
   // off and at <percent> write into the user file (the user's ruling, 2026-11-12); a bare form reads the files first
   // and prints the state with each value's source, and while Alfred Code owns the handoff, its state alone
-  on('command.run', { command: 'auto-handoff' }, ($, e) => runHandoffCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/auto-handoff', next.error.kind) }))
+  on('command.run', { command: 'auto-handoff' }, ($, e) => answerHandoff($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/auto-handoff', next.error.kind) }))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => drawBandAbove($, e, next, pending, isLeftOut)).catch(($, e, next) => drawBandAboveFailed($, e, next))
 
@@ -189,7 +193,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: 'inspect' }, ($, e) => drawInspectPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
 
   // The private-words pane: words are added only here, never through a command's arguments, which the transcript echoes
-  on('ui.render', { component: 'Pane', requestId: 'rec' }, ($, e) => drawRecPane($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
+  on('ui.render', { component: 'Pane', requestId: 'rec' }, ($, e) => drawRecPaneSynced($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
 
   // The plans folder pane: one button per choice, the last update's report under them
   on('ui.render', { component: 'Pane', requestId: 'alfred-mods-setup' }, ($, e) => drawSetupPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))

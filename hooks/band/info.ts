@@ -1,4 +1,4 @@
-// The full band's info line: model, effort, cache, MCP, speed, times and the session's time
+// The full band's info line: model, effort, cache, speed, times and the session's time
 import { billingOf, cacheView, minutesLeftText } from '../cache/cache'
 import { effortText, minutesText, modelParts, modelText } from '../core/format'
 import type { BandInput } from './types'
@@ -12,8 +12,8 @@ type Item = { keep: number; forms: Line[] }
 
 const dimText = (text: string): Line => [{ text, tone: 'dim' }]
 
-// The info line's items in the user's order (2026-11-24), each only when known: the model and effort, the cache, the MCP
-// item, the average output speed, Claude's last reply and the last prompt, the session's time
+// The info line's items in the user's order (2026-11-24), each only when known: the model and effort, the cache, the
+// average output speed, Claude's last reply and the last prompt, the session's time
 function infoItems(input: BandInput): Item[] {
   const items: Item[] = []
   const model = input.session.model

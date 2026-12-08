@@ -4,20 +4,17 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage } from 'claude-code'
 import type { Cache, CacheConfig } from './types'
-import { TOAST_HOP_MS } from './constants'
+import { IDLE_COMPACT_DEFAULT_TOKENS, TOAST_HOP_MS } from './constants'
 import { addRequest, afterCompact, billingOf, cacheView, forfeitFor, idleOf, isIdleSurfaceOf, minutesLeftText, pinOf, takeRate, takeSwitch, toastAt } from './cache'
-import { noteCompaction, readLive, readUsage, setModel } from '../session/effects'
+import { readLive, readUsage, setModel } from '../session/effects'
 import { guessEffort } from '../effort/effects'
 import type { Pending, HookInput, HookNext } from '../core/types'
 import { toast } from '../core/effects'
-import { retellRecNote } from '../rec/effects'
-import { rearmAfterCompaction } from '../handoff/effects'
 import { usdText } from '../core/format'
-import { readBreakdownSoon } from '../context/effects'
 
 const INITIAL_CACHE: Cache = {
   tier: null, tierAt: null, tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: 200_000, isIdleSurface: false },
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
   ratePerToken: null, rateModel: null, lastRequestAt: null, lastRequest: null, sessionCounts: { read: 0, write: 0, input: 0 }, toastedForRequestAt: null,
 }
 const cacheAtom = atom({ plugin: 'alfred-mods', key: 'cache' } as const, INITIAL_CACHE, { shape: 'cache-3' })
@@ -80,46 +77,9 @@ async function toastCacheClosing($: EngineInterface): Promise<void> {
   await updateCache($, storedCache => ({ ...storedCache, toastedForRequestAt: lastAt }))
 }
 
-// A main-loop compaction that stands: counted, and the cache cold, as its cached prefix is gone; a compaction can drop
-// REC's note from the history, so the next prompt carries it again
-async function countCompaction($: EngineInterface, pending: Pending): Promise<void> {
-  pending.compactionsCounted++
-  retellRecNote()
-  await rearmAfterCompaction($)
-  const at = await $.clock.now()
-  await noteCompaction($, at)
+// A compaction that stands makes the cache cold, as its cached prefix is gone
+export async function markCompacted($: EngineInterface): Promise<void> {
   await updateCache($, afterCompact)
-  await armCacheToast($, pending)
-}
-
-// [Compact]: the call comes first, so the press counts as the person's. The compaction is counted once: by the mod's
-// own session.compact hook when the call passes through it, else here, as a host may skip the calling plugin whole.
-// A skip or a failure is said, and a second press while one runs starts none.
-export async function compactNow($: EngineInterface, pending: Pending): Promise<void> {
-  if (pending.isCompacting) {
-    toast($, 'Compact is already running.')
-    return
-  }
-  pending.isCompacting = true
-  const seen = pending.compactionsCounted
-  try {
-    const done = await $.session.compact()
-    if (done.skip !== undefined) toast($, `Compact skipped: ${done.skip}`)
-    else if (pending.compactionsCounted === seen) await countCompaction($, pending)
-  } catch (err) {
-    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`)
-  } finally {
-    pending.isCompacting = false
-  }
-}
-
-export async function trackCompaction($: EngineInterface, e: HookInput<'session.compact'>, next: HookNext<'session.compact'>, pending: Pending) {
-  const compacted = await next(e)
-  if (e.agentId === undefined && e.trigger !== 'precompute' && compacted.skip === undefined) {
-    await countCompaction($, pending)
-    readBreakdownSoon($)
-  }
-  return compacted
 }
 
 // A model switch's report under the billing now, made (PostModelSwitch) or still to confirm, then the toast set afresh

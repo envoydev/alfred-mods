@@ -5,8 +5,9 @@ import type { Engine } from 'claude-code/testing'
 import type { EngineInterface, On } from 'claude-code'
 
 import { writeProjectField } from '../../hooks/settings/effects'
-import { HANDOFF_USAGE } from '../../hooks/handoff/handoff'
-import { REC_HELP, recStatus } from '../../hooks/rec/rec'
+import { handoffUsage } from '../../hooks/handoff/handoff'
+import { recHelp, recStatus } from '../../hooks/rec/rec'
+import { USER_FILE } from '../../hooks/settings/constants'
 import { PRESENTATION, START, engine, fileAt, stubAll, watchState } from '../kit'
 import type { FileStub } from '../kit'
 import type { BandSetting } from '../../hooks/band/types'
@@ -14,6 +15,9 @@ import type { Handoff } from '../../hooks/handoff/types'
 import type { RecState } from '../../hooks/rec/types'
 import type { Stack } from '../../hooks/stack/types'
 import type { Quiet } from '../../hooks/tools/types'
+
+const REC_HELP = recHelp(USER_FILE)
+const HANDOFF_USAGE = handoffUsage(USER_FILE)
 
 const STATUS = '.claude/session-inspector/status/s1.json'
 const STATUS_FILE: FileStub = {
@@ -395,9 +399,15 @@ test('/rec on, strict and off write "rec" in the user file', async ($, on) => {
 
 test('/rec on writes under CLAUDE_CONFIG_DIR when it is set', async ($, on) => {
   const { files } = await start($, on, { env: { ...HOME, CLAUDE_CONFIG_DIR: '/cfg' }, files: { [USER]: { text: USER_TEXT, mtimeMs: 0 } } })
-  expect(await run($, 'rec', 'on')).toBe('Set "rec": "on" in ~/.claude/settings.json.')
+  expect(await run($, 'rec', 'on')).toBe('Set "rec": "on" in $CLAUDE_CONFIG_DIR/settings.json.')
   expect(fileAt(files, '/cfg/settings.json')).toBe('{\n  "alfred-mods": {\n    "rec": "on"\n  }\n}\n')
   expect(fileAt(files, USER)).toBe(USER_TEXT)
+})
+
+test('a refused write under CLAUDE_CONFIG_DIR names the file it tried, not ~/.claude', async ($, on) => {
+  const { files } = await start($, on, { env: { ...HOME, CLAUDE_CONFIG_DIR: '/cfg' }, files: { '/cfg/settings.json': { text: '{ broken', mtimeMs: 0 } } })
+  expect(await run($, 'rec', 'on')).toBe('Nothing was written: $CLAUDE_CONFIG_DIR/settings.json does not parse as JSON. Set "rec": "on" under "alfred-mods" in $CLAUDE_CONFIG_DIR/settings.json by hand.')
+  expect(fileAt(files, '/cfg/settings.json')).toBe('{ broken')
 })
 
 test('/rec on makes a missing user file', async ($, on) => {
@@ -405,6 +415,20 @@ test('/rec on makes a missing user file', async ($, on) => {
   expect(await run($, 'rec', 'on')).toBe('Set "rec": "on" in ~/.claude/settings.json.')
   expect(fileAt(files, USER)).toBe('{\n  "alfred-mods": {\n    "rec": "on"\n  }\n}\n')
 })
+
+// Claude Code reads %USERPROFILE%\.claude on Windows (code.claude.com/docs/en/settings) and $HOME/.claude elsewhere
+for (const [platform, env] of [
+  ['windows', { HOME: '/elsewhere', USERPROFILE: '/home/u' }],
+  ['macos', { HOME: '/home/u', USERPROFILE: '/elsewhere' }],
+] as const) {
+  test(`/rec on on ${platform} writes the user file Claude Code reads when HOME and USERPROFILE differ`, async ($, on) => {
+    on('session.info', () => ({ value: { transcriptPath: '', platform } as never }))
+    const { files } = await start($, on, { env })
+    expect(await run($, 'rec', 'on')).toBe('Set "rec": "on" in ~/.claude/settings.json.')
+    expect(fileAt(files, USER)).toBe('{\n  "alfred-mods": {\n    "rec": "on"\n  }\n}\n')
+    expect(fileAt(files, '/elsewhere/.claude/settings.json')).toBe(undefined)
+  })
+}
 
 test('/rec on leaves alone a user file it cannot keep', async ($, on) => {
   const broken = '{ "theme": '
@@ -525,4 +549,14 @@ test('writeProjectField names the local file that comes first', async () => {
   const { $, written } = projectEngine(null, { local: mod({ plansFolder: 'default' }) })
   expect(await writeProjectField($, 'plansFolder', '.alfred')).toEqual({ ok: true, shadow: 'local' })
   expect(written).toHaveLength(1)
+})
+
+// The help under a reply names the same file as the reply's source, while CLAUDE_CONFIG_DIR moves it
+test('/rec, /auto-handoff and /inspect band name $CLAUDE_CONFIG_DIR/settings.json in their help, never ~/.claude', async ($, on) => {
+  await start($, on, { env: { ...HOME, CLAUDE_CONFIG_DIR: '/cfg' }, files: { '/cfg/settings.json': { text: '{ "alfred-mods": { "rec": "on", "band": "calm" } }', mtimeMs: 0 } } })
+  for (const [command, args] of [['rec', ''], ['auto-handoff', ''], ['inspect', 'band']] as const) {
+    const answer = await run($, command, args)
+    expect(answer).toContain('$CLAUDE_CONFIG_DIR/settings.json')
+    expect(answer).not.toContain('~/.claude/settings.json')
+  }
 })

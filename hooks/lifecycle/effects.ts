@@ -1,30 +1,32 @@
 // The lifecycle folder's effects: what it reads and writes through $
-import { readBandSetting, resetBandFooter, syncStatusLine } from '../band/effects'
+import { readBandSetting, resetBandFooter } from '../band/effects'
+import { syncStatusLine } from '../statusline/effects'
 import { armCacheToast, forfeitCacheFor, readCache, readCacheConfig, resetCache, takeResumeRate } from '../cache/effects'
 import { setCostBaseline, bumpTick, dropPassedWindows, forgetMidTurnRead, forgetStoredWindows, forgetTurnSpend, refreshUsageMidTurn, isMidTurnReadDue, isTodayStale, markResumed, pruneCost, readLive, readModelAndVersion, readUsage, resetLive, resetSession, resetPace, resetTick, resetTotals, resetTurns, resetUsage, seedRateWindows, refreshUsage, readTodayUsd } from '../session/effects'
 import { followModel, guessEffort, rereadEffortIfDue } from '../effort/effects'
 import { readAgents, refreshLiveAgents, resetAgents, resetLoops } from '../agents/effects'
 import { notePermissionMode, resetBlockers, resetFailures, resetQuiet, resetStats } from '../tools/effects'
 import { refreshAccount } from '../account/effects'
-import { openKeepWindow, readStatusFile, readStatusAfterStartOver, rememberStartRoot, resetStack } from '../stack/effects'
-import { queuePlanReload, resetCredit, resetPlans, resetTasks, restartPlanWatch, schedulePlanReload, seedSessionTimes, startPlanWatch, readStoredTimes } from '../plan/effects'
+import { openKeepWindow, rememberStartRoot, resetStack } from '../stack/effects'
+import { readStatusFile, readStatusAfterStartOver } from '../status/effects'
+import { queuePlanReload, resetCredit, resetPlans, resetTasks, restartPlanWatch, schedulePlanReload, seedSessionTimes, startPlanWatch, pruneStoredTimes } from '../plan/effects'
 import { forgetRecNote, readRecHome, resetRec } from '../rec/effects'
 import { fillResumePrompt, forgetHandoffSteps, resetHandoff } from '../handoff/effects'
 import { isLive } from '../agents/agents'
 import { billingOf, needsTick } from '../cache/cache'
 import type { EngineInterface } from 'claude-code'
 import { forgetBreakdown, readBreakdownSoon, resetParts } from '../context/effects'
-import { loadSettings } from '../settings/effects'
+import { loadAndApply } from '../apply/effects'
 import { pollPlace, readPlace } from '../place/effects'
-import { resetView } from '../inspect/effects'
+import { resetView } from '../view/effects'
 import type { ToolCall } from '../tools/types'
 import type { Pending, HookInput, HookNext } from '../core/types'
-import { staleKeys } from '../plan/steptime'
 import { resetPrompt } from '../prompt/effects'
 import { refreshKit } from '../kit/effects'
 import { readTranscriptIfDue, resetTranscript } from '../transcript/effects'
 import { watchSkipNotices } from '../skip/effects'
 import { keepMcp, pollMcpIfDue, seedMcp } from '../mcp/effects'
+import { FILE_POLL_MS, KEEP_WINDOW_MS, TICK_MS } from './constants'
 
 // The conversation the mod last started, by session id, and the start-over running. A /clear, a resume or a branch goes
 // on under a new id: classic.SessionStart starts it over, and where a managed plugin keeps that hook from the mod, the
@@ -76,6 +78,7 @@ async function runTick($: EngineInterface): Promise<void> {
   if (isBusy && isMidTurnReadDue(now)) {
     try {
       await refreshUsageMidTurn($)
+      await syncStatusLine($)
     } catch {
       // The band keeps its last figures until the next tick
     }
@@ -89,7 +92,7 @@ async function runTick($: EngineInterface): Promise<void> {
   await pollMcpIfDue($, now, tickMemory.startedAt)
 }
 
-async function resetState($: EngineInterface): Promise<void> {
+async function resetState($: EngineInterface, isAtPrompt: boolean): Promise<void> {
   forgetTurnSpend()
   await resetStats($)
   await resetFailures($)
@@ -113,7 +116,7 @@ async function resetState($: EngineInterface): Promise<void> {
   await resetBlockers($)
   await resetParts($)
   await resetLoops($)
-  await resetPrompt($)
+  await resetPrompt($, isAtPrompt)
   forgetBreakdown()
   // Last, so a run that began before the start-over ends with no write and the next one reads the new conversation from 0
   await resetTranscript($)
@@ -130,10 +133,8 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
   const run = (conversationMemory.starting ?? Promise.resolve()).catch(() => undefined).then(async () => {
     conversationMemory.id = await $.session.id()
     const isClear = source === 'clear' || (source === null && (await $.session.turns()) <= 1)
-    // The new id's file may land after this read, from the stack's own SessionStart hook: for 10 s a read that finds
-    // no file keeps the last values (Phase 5 spec Choice 12). The window opens first, so a poll tick while the stores
-    // load is inside it
-    openKeepWindow((await $.clock.now()) + 10_000)
+    // The keep window opens first, so a poll tick while the stores load is inside it
+    openKeepWindow((await $.clock.now()) + KEEP_WINDOW_MS)
     pending.cacheToast?.cancel()
     pending.cacheToast = null
     calls.clear()
@@ -142,10 +143,10 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
     // Its first reading steps afresh: a compaction's pending re-arm and the step saved at belong to the conversation
     // before
     forgetHandoffSteps()
-    await resetState($)
+    await resetState($, source === 'prompt')
     // The servers stay connected across it and no mcp.connect comes again
     await keepMcp($)
-    await loadSettings($)
+    await loadAndApply($)
     await refreshAccount($, true)
     // The engine's own reset of $.state emptied the kit's values: the file is read again (Claude Code resets $.state before
     // this runs)
@@ -207,7 +208,7 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
   // A skip notice the transcript reader finds raises the ask, unless the hooks are left out already
   watchSkipNotices($, isLeftOut)
   await readRecHome($)
-  await loadSettings($, true)
+  await loadAndApply($, true)
   await refreshAccount($, true)
   // The servers that joined before the mcp.connect hook, or with the hook left out
   tickMemory.startedAt = await $.clock.now()
@@ -219,31 +220,35 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
   conversationMemory.id = await $.session.id()
   // Starts over a conversation no classic.SessionStart reported, moves the agent rows and redraws the running times,
   // once a second
-  $.clock.every(1000, () => {
+  $.clock.every(TICK_MS, () => {
     followConversation($, null, calls, pending).then(() => runTick($)).catch(() => undefined)
   })
   const now = await $.clock.now()
-  await pruneCost($, now)
-  for (const key of staleKeys(await readStoredTimes($), now)) await $.store.delete(key)
-  await seedSessionTimes($)
-  forgetStoredWindows()
-  // A process that starts on a conversation with prompts in it resumed one; a reload keeps $.state and its last reading
-  const isFresh = (await readUsage($)).readingAt === 0
-  const reading = await refreshUsage($, await readTodayUsd($, now))
-  await setCostBaseline($, reading)
-  await readStartFacts($)
-  if (isFresh && (await $.session.turns().catch(() => 0)) > 0) await markResumed($)
-  await readCacheConfig($)
-  // A reload keeps $.state but not the module's timer: a cache still warm gets its toast armed again
-  await armCacheToast($, pending)
-  // A plan's file must be written after this to run; a reload keeps the first start's time
-  await startPlanWatch($, now)
-  $.clock.every(30_000, () => {
-    queuePlanReload($, pending)
-    // The status file is read whatever the settings read did
-    loadSettings($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
-    pollPlace($).catch(() => undefined)
-  })
-  schedulePlanReload($, pending)
+  try {
+    await pruneCost($, now)
+    await pruneStoredTimes($, now)
+    await seedSessionTimes($)
+    forgetStoredWindows()
+    // A process that starts on a conversation with prompts in it resumed one; a reload keeps $.state and its last reading
+    const isFresh = (await readUsage($)).readingAt === 0
+    const reading = await refreshUsage($, await readTodayUsd($, now))
+    await setCostBaseline($, reading)
+    await readStartFacts($)
+    if (isFresh && (await $.session.turns().catch(() => 0)) > 0) await markResumed($)
+    await readCacheConfig($)
+    // A reload keeps $.state but not the module's timer: a cache still warm gets its toast armed again
+    await armCacheToast($, pending)
+  } finally {
+    // A plan's file must be written after this to run; a reload keeps the first start's time. A refused store or usage
+    // read above fails this hook after next, and the watch and the 30 s poll are still armed for the session
+    await startPlanWatch($, now)
+    $.clock.every(FILE_POLL_MS, () => {
+      queuePlanReload($, pending)
+      // The status file is read whatever the settings read did
+      loadAndApply($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
+      pollPlace($).catch(() => undefined)
+    })
+    schedulePlanReload($, pending)
+  }
   return started
 }

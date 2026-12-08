@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { readConfigLocation } from '../account/effects'
 import { readSettingsLayers } from '../settings/effects'
+import { readRootOrCwd } from '../core/effects'
 import { READ_EVERY_MS } from './constants'
 import { installedPathOf, pluginRows } from './plugins'
 import type { PluginRow } from './types'
@@ -16,7 +17,7 @@ export async function readPluginRows($: EngineInterface): Promise<PluginRow[]> {
   if (now !== null && pluginsMemory.readAt !== null && now - pluginsMemory.readAt < READ_EVERY_MS) return pluginsMemory.rows
   const path = installedPathOf(await readConfigLocation($))
   const installedText = path === null ? null : await $.fs.read(path).catch(() => null)
-  const root = await $.session.root().catch(() => $.session.cwd()).catch(() => '')
+  const root = await readRootOrCwd($).catch(() => '')
   pluginsMemory.rows = pluginRows({ layers: await readSettingsLayers($), installedText, root })
   pluginsMemory.readAt = now
   return pluginsMemory.rows

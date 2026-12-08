@@ -14,17 +14,15 @@ import {
   SKIP_TEXT,
   SYSTEM_TYPE,
   TRAILING_CR,
-  TRAILING_SLASHES,
   TRANSCRIPT_SUFFIX,
   UTF8_ONE_BYTE_MAX,
   UTF8_THREE_BYTE_MAX,
   UTF8_TWO_BYTE_MAX,
 } from './constants'
 import type { RuleType, ScanResult } from './types'
+import { isRecord } from '../core/guards'
 import { isDrive, slashed } from '../context/rules'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { folderKey, withoutTrailingSeparators } from '../core/folders'
 
 /** UTF-8 byte length of a string, counted by code point; a lone surrogate counts 3. */
 export function utf8Length(text: string): number {
@@ -52,14 +50,14 @@ export function firstNewlineByte(binary: string): number {
 /** The transcript file Claude Code derives for a session under a config folder. */
 export function derivedTranscriptPath(configFolder: string, root: string, sessionId: string): string {
   const folder = root.replace(NON_ALPHANUMERIC, '-')
-  const base = configFolder.replace(TRAILING_SLASHES, '')
+  const base = withoutTrailingSeparators(configFolder)
   return `${base}/${PROJECTS_FOLDER}/${folder}/${sessionId}${TRANSCRIPT_SUFFIX}`
 }
 
 /** A rule's type: User under the config folder, else Project; slashes alike, and a drive path without case. */
 export function ruleTypeOf(path: string, configFolder: string): RuleType {
   const file = slashed(path)
-  const base = slashed(configFolder).replace(TRAILING_SLASHES, '')
+  const base = folderKey(configFolder)
   if (base === '') return RULE_TYPE.project
   const fold = (text: string): string => (isDrive(file) || isDrive(`${base}/`) ? text.toLowerCase() : text)
   return fold(file).startsWith(`${fold(base)}/`) ? RULE_TYPE.user : RULE_TYPE.project

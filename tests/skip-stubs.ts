@@ -3,7 +3,7 @@
 // without `$.config` does
 import type { On } from 'claude-code'
 
-export type ConfigSetCall = { key: string; value: unknown }
+type ConfigSetCall = { key: string; value: unknown }
 
 export function stubConfigSet(on: On, o: { deny?: string; throws?: string } = {}): { calls: ConfigSetCall[] } {
   const calls: ConfigSetCall[] = []

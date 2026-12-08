@@ -25,18 +25,21 @@ project names, no absolute local paths, no tokens, nothing from a user's machine
 ## Commands
 
 ```bash
-npm run validate     # claude plugin validate --strict on a copy of the files git ships
-npm test             # claude plugin test on the same copy - every *.test.ts, no session, sign-in or network
+npm run validate     # claude plugin validate --strict on a copy of the files git ships, once on the bundle and once on the source
+npm test             # claude plugin test on the same copy, its hooks module the source - every *.test.ts, no session, sign-in or network
+npm run build        # bundle hooks/register.ts into dist/register.mjs, the module an install loads; commit dist/
+npm run build:check  # builds in memory and fails when dist/ differs or is missing - needs npm install
 npm run kit:check    # the files claude-kit manages are unedited, and no CLAUDE.md hides this file
 npm run typecheck    # tsc on tsconfig.json and tsconfig.scripts.json - needs npm install and .claude-plugin/types/
-claude --plugin-dir .   # load the working tree for one session; it reloads on save
+claude --plugin-dir .   # load the working tree for one session; it runs dist/, so rebuild first or keep `node scripts/build.ts --watch` running
 ```
 
 The first three are what CI runs on Linux, macOS and Windows, in that order. `typecheck` is CI's fourth job, on Linux
 only: it reads `.claude-plugin/types/`, which Claude Code writes when an interactive `--plugin-dir` session loads the
 mod, so run one such session first (the folder is git-ignored and belongs to the running build). It also needs
 `npm install` once in a fresh clone: `typescript` and `@types/node`, pinned exactly in `devDependencies` with no
-lockfile, check `scripts/` under `tsconfig.scripts.json` (nodenext, Node's types). Nothing the mod ships imports them.
+lockfile, check `scripts/` under `tsconfig.scripts.json` (nodenext, Node's types); `esbuild`, pinned the same way, builds
+`dist/`. Nothing the mod ships imports them. The `types` job runs `npm run build:check` after `npm install`.
 
 `npm run validate` and `npm test` run `scripts/validate.ts` and `scripts/test.ts` on Node's type stripping, so a
 maintainer's Node is 26.13.0 or newer, the line every envoydev plugin uses (the user, 2026-11-24; type stripping is
@@ -47,14 +50,16 @@ its tests to the run or takes it past `claude plugin test`'s limit of 1000 test 
 
 ## Layout
 
-- `hooks/hooks.json` names the one module, `hooks/register.ts`: the wiring only, each `on(...)` calling one function
-  of a feature folder.
+- `hooks/hooks.json` names the one module, `../dist/register.mjs`, the bundle of `hooks/register.ts` (the wiring only,
+  each `on(...)` calling one function of a feature folder). `dist/` is committed: `register.mjs` and its `register.d.mts`.
 - `hooks/<folder>/` - one feature each (`band`, `inspect`, `handoff`, `plan`, `tools`, `agents`, `cache`, ...):
-  `types.ts`, logic files that take no `$`, and `effects.ts`, the folder's only file that touches `$`.
+  `types.ts`, logic files that take no `$`, and `effects.ts`, the folder's only file that touches `$`. A flow folder
+  (`apply`, `calls`, `compaction`, `status`, `turn`) holds handlers whose work reaches several features, and owns no
+  atom and no module memory.
 - `tests/` - each hook's `*.test.ts` at the same path as its source, with shared helpers in `tests/kit.ts`.
 - `types/` - the mod's own `index.d.ts`; `scripts/validate.ts` and `scripts/test.ts` - the validate and test runs,
-  on Node's type stripping, and `scripts/shipped-copy.ts`, the copy both run on; `docs/` - the brief and the band
-  explorer.
+  on Node's type stripping, `scripts/shipped-copy.ts`, the copy both run on, and `scripts/build.ts`, the bundle build;
+  `dist/` - the built hooks module; `docs/` - the brief and the band explorer.
 
 ## Invariants
 
@@ -114,14 +119,29 @@ its tests to the run or takes it past `claude plugin test`'s limit of 1000 test 
   this call never starts a server the session lists). No `$.http.fetch` and no `$.model` calls; `$.process` only
   where the brief allows it, with a timeout. No prompt,
   tool input, secret or account email in any log or file.
+- **The module an install loads is the bundle** (the user's ruling, 2026-12-08: one built file loads about 60 ms faster
+  than the 123 source files, 20 ms against 80 ms, measured on Claude Code 2.1.339). Edit `hooks/`, run `npm run build`
+  and commit `dist/` with the change: a stale bundle ships the old code, and CI's `build:check` fails on one.
+  `scripts/build.ts` runs esbuild with `external: ['claude-code']`, no minify (the loader refuses a minified name for
+  `register` and reads `$.noun.method` by name) and no source map; its `esbuild` call stays pinned exactly. It rewrites
+  esbuild's `export { register }` into `export const register = `, since the loader wants `register` declared at the top
+  of the file. A `claude --plugin-dir .` session runs `dist/`, so rebuild or keep `node scripts/build.ts --watch` running.
+  `npm test` runs the source (its copy's `hooks/hooks.json` names `./register.ts`), `tests/dist/bundle.test.ts` checks
+  that the bundle registers the same events and matchers, and `npm run validate` runs on a bundle copy and on a source
+  copy, as the per-file static checks below read the source. Installs fetch the whole version folder, so `hooks.json`
+  and `dist/` arrive together: `Update step: none - the plugin's own files`.
 - **Static analysis must see every hook and call.** `claude plugin validate` reads the source and never runs it, so:
-  each mods API call is written in full (`$.store.get(...)`), never through a variable, destructuring or a computed
+  one `on('<event>')` without a matcher per event (a second is refused, so a feature that needs to run on an event joins
+  that event's one hook); each mods API call is written in full (`$.store.get(...)`), never through a variable, destructuring or a computed
   name; each event name in `on(...)` is a string literal; no second `on` inside `register`; imports are relative
   `import` declarations of files inside the mod, plus the bare `claude-code`; no `require`, no dynamic `import()`.
 - **One owner per atom, in its folder's `effects.ts`.** `claude plugin validate` refuses an atom handed to another
   file (checked 2026-11-13, Claude Code 2.1.323), so each `$.state` atom is made, read and updated in one
   `hooks/<folder>/effects.ts`, and other folders call its exported functions. A logic file takes no `$`. A stored
   field renamed means its atom's `shape` tag moves; a `$.store` key or a stored value's field is never renamed.
+- **The imports between `effects.ts` files follow one order** (`ORDER` in `scripts/import-order-rules.ts`): a folder
+  imports only an earlier one, so the graph has no cycle. `npm test` runs the check first (`scripts/import-order.ts`)
+  and fails an import against the order; a new folder takes its place in `ORDER` in the same change.
 - **A relative import names its file with no extension** (`from './format'` for `format.ts`), in `hooks/` and
   `tests/`. From Claude Code 2.1.323 `claude plugin validate` type-checks every file on its own options and fails
   `--strict` on a `.ts` path (TS5097), whatever `tsconfig.json` says; validate, `claude plugin test` and the loader
@@ -161,7 +181,7 @@ writes into `.claude-plugin/types/` for the running build win over any page when
   run them here in that order and push only when each passes; then watch the remote run to its end - it is what
   proves Linux and Windows (the user's ruling, 2026-11-15). The Windows runner is several times slower on the timer
   tests: a test that drives thousands of timer ticks carries its own `timeoutMs`.
-- **Check order:** `npm test` and `npm run validate` per change; before a release, a `claude --plugin-dir .` session
+- **Check order:** `npm run build` when `hooks/` changed, then `npm test` and `npm run validate` per change; before a release, a `claude --plugin-dir .` session
   in a scratch project in the terminal and in a Desktop Code tab, each with and without Alfred Code, reporting what
   each one draws; then an install from the marketplace in a clean session.
 - **Outside facts are verified, not recalled.** An event, method, field, limit or CLI flag is checked against the mods

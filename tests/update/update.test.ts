@@ -144,7 +144,8 @@ test('the report lines read as the spec gives them', () => {
   expect(keptBothLine('p')).toBe('kept both: p (the newer one shows)')
   expect(MORE_LINE).toBe('more to move - run /alfred-mods:update again')
   expect(gitignoreLine('.alfred-mods')).toBe('added .alfred-mods/ to .gitignore')
-  expect(earlierChoicesLine(['band', 'rec'])).toBe('wrote your earlier choices to ~/.claude/settings.json: band, rec')
+  expect(earlierChoicesLine(['band', 'rec'], '~/.claude/settings.json')).toBe('wrote your earlier choices to ~/.claude/settings.json: band, rec')
+  expect(earlierChoicesLine(['band'], '$CLAUDE_CONFIG_DIR/settings.json')).toBe('wrote your earlier choices to $CLAUDE_CONFIG_DIR/settings.json: band')
   expect(oldInstallLine('session-inspector@envoydev')).toBe(
     'an old session-inspector install is still on - claude plugin uninstall session-inspector@envoydev',
   )

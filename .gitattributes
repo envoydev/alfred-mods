@@ -2,3 +2,6 @@
 # default on Windows) checks text files out with CRLF, and the kit check then reads every synced .claude file as
 # edited here: its lock holds the hash of the LF bytes (seen on CI, windows-latest, 2026-11-14).
 * text=auto eol=lf
+
+# The built hooks module: LF so a fresh build matches the committed bytes, and collapsed in diffs
+dist/** text eol=lf linguist-generated=true

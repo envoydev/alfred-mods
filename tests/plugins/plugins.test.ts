@@ -3,10 +3,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { pluginLines, pluginRows } from '../../hooks/plugins/plugins'
+import { lineText } from '../kit'
 import type { Line } from '../../hooks/core/types'
 
 const ROOT = '/work/app'
-const text = (line: Line): string => line.map(seg => ('text' in seg ? seg.text : '')).join('')
+const text = (line: Line): string => lineText(line)
 const installed = (entries: Record<string, { scope: string; projectPath?: string }[]>): string => JSON.stringify({ version: 2, plugins: entries })
 
 test('per plugin the highest source that names it decides: local over project over user, managed over all', () => {

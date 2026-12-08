@@ -1,6 +1,6 @@
 // The plugins the settings files turn on or off, with the file that decides each and whether it is installed here.
 // Pure: effects.ts reads the files.
-import { isFolderOf } from '../core/folders'
+import { isFolderOf, withoutTrailingSeparators } from '../core/folders'
 import { fitLine, printable } from '../core/format'
 import { isRecord } from '../core/guards'
 import type { Line } from '../core/types'
@@ -10,8 +10,6 @@ import {
   PLUGINS_HEAD, PLUGINS_NOTE, PROJECT_PATH_FIELD, ROW_JOIN, SCOPE_FIELD, SHOWN_ROWS, STACK_IDS, UNRECORDED_ORIGINS,
 } from './constants'
 import type { ConfigLocation, PluginRow, PluginsInput, Source } from './types'
-
-const withoutTrailingSeparators = (folder: string): string => folder.replace(/[\\/]+$/, '')
 
 // The install record's path: in CLAUDE_CONFIG_DIR when set, else in the home folder's .claude; null with neither
 export function installedPathOf(location: ConfigLocation): string | null {
@@ -69,10 +67,10 @@ export function pluginRows(input: PluginsInput): PluginRow[] {
 
 // The Now tab's PLUGINS section: what the rows mean, then each plugin with its value and the file that decides it; one
 // turned on that the record shows is not installed here says so. Past SHOWN_ROWS the rest are counted.
-export function pluginLines(rows: readonly PluginRow[], columns: number): Line[] {
+export function pluginLines(rows: readonly PluginRow[], columns: number, isConfigDirSet = false): Line[] {
   if (rows.length === 0) return []
   const shown = rows.slice(0, SHOWN_ROWS).map((row): Line => {
-    const parts = [`${printable(row.id)} ${row.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row.from), ...(row.isOn && row.isInstalled === false ? [NOT_INSTALLED] : [])]
+    const parts = [`${printable(row.id)} ${row.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row.from, isConfigDirSet), ...(row.isOn && row.isInstalled === false ? [NOT_INSTALLED] : [])]
     return [{ text: fitLine(parts.join(ROW_JOIN), columns), ...(row.isOn && row.isInstalled === false ? { tone: 'warn' as const } : {}) }]
   })
   const rest = rows.length - shown.length

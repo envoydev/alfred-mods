@@ -162,6 +162,24 @@ test("a session reads no other day's cost", async ($, on) => {
   expect(reads).toBe(0)
 })
 
+// pruneCost took plan/steptime's staleKeys, which returns only step: and overhead: keys, so no cost key ever went
+test('a session start removes the cost keys of more than 7 days back and keeps the recent ones', async ($, on) => {
+  const day = 86_400_000
+  const now = 20 * day
+  const old = `cost:${localDate(now - 8 * day)}:old`
+  const recent = `cost:${localDate(now - 6 * day)}:recent`
+  const { store } = stubAll(on, {
+    now, usage: READING,
+    store: { [old]: 1, 'cost-last:old': { micros: 1, at: now - 8 * day }, [recent]: 1, 'cost-last:recent': { micros: 1, at: now - 6 * day } },
+  })
+  engine(on)
+
+  await $.session.start(START)
+
+  expect(store.keys().filter(key => key.endsWith(':old'))).toEqual([])
+  expect(store.keys().filter(key => key.endsWith(':recent'))).toEqual([recent, 'cost-last:recent'])
+})
+
 // The engine queues a prompt typed while a turn runs; its time belongs to the turn that answers it (Task 9 review)
 test('a prompt typed during a turn keeps its time for its own turn', async ($, on) => {
   const { clock } = stubAll(on, { usage: READING })

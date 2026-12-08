@@ -3,14 +3,9 @@ import type { Field, From, ResolvedSettings, Source, SettingsValues } from './ty
 import { DEFAULTS, FIELDS, LEGACY_KEYS, SOURCES, holdRec, holdToast, legacyOf, movedToast, sourceFileName, resolveSettings, skippedToast, writeField } from './settings'
 import type { RecLevel } from '../rec/types'
 import { toast } from '../core/effects'
-import { applyQuiet } from '../tools/effects'
-import { recStatus } from '../rec/rec'
-import { applyRec, recWordCount } from '../rec/effects'
-import { applyBandSetting } from '../band/effects'
-import { guessEffort } from '../effort/effects'
+import { withoutTrailingSeparators } from '../core/folders'
+import { readConfigLocation } from '../account/effects'
 import type { EngineInterface } from 'claude-code'
-import { applyHandoffSetting } from '../handoff/effects'
-import type { HookInput, HookNext } from '../core/types'
 import type { PlansFolder } from '../plan/types'
 import { PLANS_FOLDERS, UNSET_PLANS_FOLDER } from '../plan/constants'
 
@@ -23,8 +18,11 @@ import { PLANS_FOLDERS, UNSET_PLANS_FOLDER } from '../plan/constants'
 // them over.
 const settingsMemory = {
   resolved: null as ResolvedSettings | null, rec: null as { level: RecLevel; from: From } | null, skippedKey: '', isHoldTold: false,
-  reading: Promise.resolve() as Promise<void>, held: null as { folder: PlansFolder; stale: { folder: PlansFolder; from: From } } | null,
+  reading: Promise.resolve() as Promise<void>, isConfigDirSet: false, held: null as { folder: PlansFolder; stale: { folder: PlansFolder; from: From } } | null,
 }
+
+// Whether CLAUDE_CONFIG_DIR was set when the settings were last read or the user file was last located
+export const isConfigDirSet = (): boolean => settingsMemory.isConfigDirSet
 
 export const settingsInForce = (): SettingsValues => settingsMemory.resolved?.values ?? DEFAULTS
 
@@ -40,8 +38,13 @@ export function recInForce(): { level: RecLevel; from: From } | null {
   return settingsMemory.rec
 }
 
-export function loadSettings($: EngineInterface, isStart = false): Promise<void> {
-  const next = settingsMemory.reading.then(() => readSettingsNow($, isStart))
+// `after` runs inside the same queue slot, once the read is done and before the call settles, so what follows a read
+// never interleaves with the next read's
+export function loadSettings($: EngineInterface, isStart = false, after?: () => Promise<void>): Promise<void> {
+  const next = settingsMemory.reading.then(async () => {
+    await readSettingsNow($, isStart)
+    if (after !== undefined) await after()
+  })
   settingsMemory.reading = next.catch(() => undefined)
   return next
 }
@@ -54,6 +57,7 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
     settingsMemory.skippedKey = ''
     settingsMemory.isHoldTold = false
   }
+  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== ''
   const layers: Partial<Record<Source, unknown>> = {}
   for (const source of SOURCES) layers[source] = await $.settings.read({ key: 'alfred-mods', source }).catch(() => undefined)
   const rawHandoff = await $.store.get('settings:handoff').catch(() => null)
@@ -81,7 +85,7 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
   const skippedKey = skips.map(k => `${k.field}@${k.source}`).sort().join(',')
   if (skippedKey !== settingsMemory.skippedKey) {
     const told = new Set(settingsMemory.skippedKey.split(','))
-    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved))
+    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet))
     settingsMemory.skippedKey = skippedKey
   }
   // REC's hold (S3), told once per hold; a level that changes after the session's first read is told as /rec told it
@@ -89,15 +93,8 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
   if (!pending.isHeld) settingsMemory.isHoldTold = false
   else if (!settingsMemory.isHoldTold) {
     settingsMemory.isHoldTold = true
-    toast($, holdToast(pending.level, pending.from))
+    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet))
   }
-  await applyRec($)
-  if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()))
-  await applyQuiet($)
-  await applyBandSetting($)
-  await applyHandoffSetting($)
-  // A /effort or /model that saved a level before the first request moves the guess
-  await guessEffort($)
 }
 
 // S7: a field the user's own file sets, machine-wide as the store is, drops its old value; a project or local value
@@ -124,28 +121,28 @@ async function toastMovedOnce($: EngineInterface, resolved: ResolvedSettings): P
   for (const field of FIELDS) if (resolved.from[field] === 'legacy' && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field]
   if (Object.keys(kept).length === 0 || (await $.store.get('settings:moved').catch(() => true)) === true) return
   // 30 s to copy the line (the review's #1)
-  toast($, movedToast(kept as Partial<SettingsValues>), 30_000)
+  toast($, movedToast(kept as Partial<SettingsValues>, settingsMemory.isConfigDirSet), 30_000)
   await $.store.set('settings:moved', true).catch(() => undefined)
 }
 
-// The user settings file Claude Code reads: settings.json in CLAUDE_CONFIG_DIR when set, else in ~/.claude; null with no
-// home to find it from
+// The user settings file Claude Code reads: settings.json in CLAUDE_CONFIG_DIR when set, else in .claude under Claude
+// Code's home folder, as the account folder finds it; null with no home to find it from
 export async function userSettingsPath($: EngineInterface): Promise<string | null> {
-  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? ''
-  if (dir !== '') return `${dir.replace(/[\\/]+$/, '')}/settings.json`
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
-  return home === '' ? null : `${home.replace(/[\\/]+$/, '')}/.claude/settings.json`
+  const { configDir, home } = await readConfigLocation($)
+  settingsMemory.isConfigDirSet = configDir !== ''
+  if (configDir !== '') return `${withoutTrailingSeparators(configDir)}/settings.json`
+  return home === '' ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`
 }
 
 // The one write of /rec on|strict|off and /auto-handoff ask|auto|off|at <percent> (the user's ruling, 2026-11-12): the
 // field into the user file, every other key kept. The files are read first, so the answer names a higher file that
 // still comes first; Claude Code's ConfigChange then brings the change in, as it does an edit by hand.
 export async function writeUserFieldResult<F extends Field>($: EngineInterface, field: F, value: SettingsValues[F]): Promise<{ ok: boolean; text: string }> {
-  const user = sourceFileName('user')
   const shown = `"${field}": ${JSON.stringify(value)}`
-  const byHand = (why: string): { ok: false; text: string } => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` })
   await loadSettings($)
   const path = await userSettingsPath($)
+  const user = sourceFileName('user', settingsMemory.isConfigDirSet)
+  const byHand = (why: string): { ok: false; text: string } => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` })
   if (path === null) return byHand('no home folder was found')
   // A refused check is no proof the file is missing: only a check that answers false makes the file
   const isThere = await $.fs.exists(path).catch(() => undefined)
@@ -193,13 +190,6 @@ export async function writeProjectField<F extends Field>($: EngineInterface, fie
       : null
   }
   return { ok: true, shadow }
-}
-
-export function reloadSettingsSoon($: EngineInterface, e: HookInput<'classic.ConfigChange'>, next: HookNext<'classic.ConfigChange'>) {
-  $.clock.after(0, () => {
-    loadSettings($).catch(() => undefined)
-  })
-  return next(e)
 }
 
 // Every settings source as loaded, each a whole file's object: a refused read or a source with no file is absent

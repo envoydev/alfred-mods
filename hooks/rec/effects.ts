@@ -3,17 +3,18 @@
 // stored, which outlives a reload.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import type { RecLevel, RecState } from './types'
+import type { RecLevel, RecNoteTaken, RecState } from './types'
 import { mask, maskSpans, recLevel, setRec } from './mask'
-import { loadSettings, recInForce, writeUserField } from '../settings/effects'
-import { LEVELS, REC_HELP, addWord, parseWords, recNote, recPaneLines, recStatus, recTest } from './rec'
-import { syncStatusLine } from '../band/effects'
+import { isConfigDirSet, recInForce, writeUserField } from '../settings/effects'
+import { LEVELS, addWord, parseWords, recNote, recHelp, recPaneLines, recStatus, recTest } from './rec'
 import type { MatchedInput, MatchedNext } from '../core/types'
 import { printable } from '../core/format'
 import { maskDialog } from './sites'
 import { drawWithInput } from '../core/draw'
-import { closePane, isNoColor } from '../core/effects'
-import { sourceLabel } from '../settings/settings'
+import { closePane, isNoColor, settlePress, settlePresses } from '../core/effects'
+import { sourceFileName, sourceLabel } from '../settings/settings'
+import { readConfigLocation } from '../account/effects'
+import { WORDS_KEY } from './constants'
 
 const INITIAL_REC: RecState = { level: 'off', wordCount: 0, note: null }
 const recAtom = atom({ plugin: 'alfred-mods', key: 'rec' } as const, INITIAL_REC, { shape: 'rec-2' })
@@ -31,8 +32,21 @@ export function resetRec($: EngineInterface) {
 // level differs (Decision 11)
 const noteMemory = { told: 'off' as RecLevel }
 
-// REC's private words and the home folder, in module memory only: never in $.state, a log or a file
-// `compiled` names the level, words and home mask.ts holds, which a reload starts over at off
+// The level the settings apply last told of, in module memory: null until a run's first apply
+const levelMemory = { noted: null as RecLevel | null }
+
+// The level the settings apply brings in, recorded; whether it differs from the one noted before. A run's first apply
+// (isStart) tells nothing, nor does one with no level noted yet. Only that apply calls it, so a change is told once,
+// whatever read saw it first.
+export function noteRecLevel(level: RecLevel, isStart: boolean): boolean {
+  const before = levelMemory.noted
+  levelMemory.noted = level
+  return !isStart && before !== null && before !== level
+}
+
+// REC's private words and the home folder, in module memory. The words are also stored under WORDS_KEY in the plugin's
+// store, never in $.state or a log; the home folder is kept nowhere else. `compiled` names the level, words and home
+// mask.ts holds, which a reload starts over at off
 const wordsMemory = { words: [] as string[], home: null as string | null, compiled: JSON.stringify(['off', [], null]) }
 
 // A compaction can drop REC's note from the history, so the next prompt carries it again
@@ -45,7 +59,7 @@ export function retellRecNote(): void {
 export async function applyRec($: EngineInterface, note: string | null = null): Promise<void> {
   const level = recInForce()?.level ?? 'off'
   // A refused read keeps the words REC had, so the fields after REC still settle (the review's #4)
-  const words = await $.store.get('rec:words').then(parseWords, () => wordsMemory.words)
+  const words = await $.store.get(WORDS_KEY).then(parseWords, () => wordsMemory.words)
   wordsMemory.words = words
   // Recompiled and every site redrawn only on a change: a word swapped for another keeps the atom's count, and rows a
   // reload drew before this read were drawn at off
@@ -58,7 +72,6 @@ export async function applyRec($: EngineInterface, note: string | null = null): 
   await updateRec($, current => (current.level === level && current.wordCount === words.length && current.note === note
     ? current
     : { level, wordCount: words.length, note }))
-  await syncStatusLine($)
 }
 
 // Whether a site masks: mask.ts's level, which a /clear, a resume or a fork leaves as it was while the atom is reset;
@@ -69,17 +82,19 @@ export async function isRecOn($: EngineInterface): Promise<boolean> {
 }
 
 // An add or a remove reads the stored words again, applies its one change and writes, so no stale copy is written back
-async function addRecWord($: EngineInterface, raw: string): Promise<void> {
-  const added = addWord(parseWords(await $.store.get('rec:words')), raw)
+async function addRecWord($: EngineInterface, raw: string, afterWord: () => Promise<void>): Promise<void> {
+  const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw)
   if ('reason' in added) return applyRec($, added.reason)
-  await $.store.set('rec:words', added.words)
+  await $.store.set(WORDS_KEY, added.words)
   await applyRec($)
+  await afterWord()
 }
 
-async function removeRecWord($: EngineInterface, word: string): Promise<void> {
-  const words = parseWords(await $.store.get('rec:words'))
-  await $.store.set('rec:words', words.filter(listed => listed.toLowerCase() !== word.toLowerCase()))
+async function removeRecWord($: EngineInterface, word: string, afterWord: () => Promise<void>): Promise<void> {
+  const words = parseWords(await $.store.get(WORDS_KEY))
+  await $.store.set(WORDS_KEY, words.filter(listed => listed.toLowerCase() !== word.toLowerCase()))
   await applyRec($)
+  await afterWord()
 }
 
 // A message row's text under REC: masked and printable, or null while REC is off or masking changes nothing
@@ -110,17 +125,19 @@ export async function maskQuestions($: EngineInterface, e: MatchedInput<'ui.rend
   return questions === e.props.questions ? next(e) : next({ ...e, props: { ...e.props, questions } })
 }
 
-export async function drawRecPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'rec' }>) {
+// `afterWord` runs once a word change has settled, so what shows the words outside the pane follows at once
+export async function drawRecPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'rec' }>, afterWord: () => Promise<void>) {
   const rec = await readRec($)
   const words = wordsMemory.words
   const press: Record<string, () => unknown> = {}
-  if (rec.level === 'off') words.forEach((listed, i) => { press[`remove-${i}`] = () => removeRecWord($, listed) })
+  if (rec.level === 'off') words.forEach((listed, i) => { press[`remove-${i}`] = () => removeRecWord($, listed, afterWord) })
   const note = rec.note === null ? [] : [[{ text: rec.note, tone: 'warn' as const }]]
-  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void addRecWord($, value) } }
-  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void settlePress($, () => addRecWord($, value, afterWord))() } }
+  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }
 
-export async function runRecCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'rec' }>) {
+// `refresh` reads the settings and applies them, so a level the command shows is the level in force
+export async function runRecCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'rec' }>, refresh: () => Promise<void>) {
   const word = e.args.trim().toLowerCase()
   const target = LEVELS.find(level => level === word)
   if (target !== undefined) return { text: mask(await writeUserField($, 'rec', target)) }
@@ -129,11 +146,11 @@ export async function runRecCommand($: EngineInterface, e: MatchedInput<'command
     const opened = await $.ui.open({ id: 'rec', title: 'REC words', focus: true, closeOnEscape: true })
     return { text: opened.isPlaced ? 'Opened the REC words pane.' : `The REC words pane is open but not drawn: ${opened.reason}.` }
   }
-  await loadSettings($)
+  await refresh()
   const level = recInForce()?.level ?? 'off'
   if (word === 'test') return { text: mask(recTest(level === 'off' ? 'on' : level, wordsMemory.words, wordsMemory.home)) }
-  const from = sourceLabel(recInForce()?.from ?? 'default', '/rec')
-  return { text: mask(`${recStatus(level, wordsMemory.words.length)} - from ${from}\n${REC_HELP}`) }
+  const from = sourceLabel(recInForce()?.from ?? 'default', '/rec', isConfigDirSet())
+  return { text: mask(`${recStatus(level, wordsMemory.words.length)} - from ${from}\n${recHelp(sourceFileName('user', isConfigDirSet()))}`) }
 }
 
 // How many private words REC holds
@@ -147,14 +164,22 @@ export function forgetRecNote(): void {
 }
 
 // The note the next prompt carries, once per level: null when this level was told
-export function takeRecNote(): string | null {
+export function takeRecNote(): RecNoteTaken | null {
   const level = recLevel()
-  const note = level === noteMemory.told ? null : recNote(level)
+  const before = noteMemory.told
+  const text = level === before ? null : recNote(level)
   noteMemory.told = level
-  return note
+  return text === null ? null : { text, before, level }
 }
 
-// The home folder REC's samples name as ~
+// A prompt that carried the note was dropped, so the model never read it: the level is untold again, unless a later
+// change of level has told it since
+export function giveBackRecNote(taken: RecNoteTaken): void {
+  if (noteMemory.told === taken.level) noteMemory.told = taken.before
+}
+
+// The home folder REC's samples name as ~: Claude Code's own, as the account folder finds it
 export async function readRecHome($: EngineInterface): Promise<void> {
-  wordsMemory.home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? null
+  const { home } = await readConfigLocation($)
+  wordsMemory.home = home === '' ? null : home
 }

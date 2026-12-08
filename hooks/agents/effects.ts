@@ -4,10 +4,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnStepInput, TurnStepResult } from 'claude-code'
 import type { AgentRow, Loop } from './types'
-import { addLoopStep, contextTokensOf, stepMarkOf, newRow, refreshAgents, upsertSpawn } from './agents'
+import { addLoopStep, contextTokensOf, newRow, refreshAgents, upsertSpawn } from './agents'
 import { countAgentType } from '../session/effects'
 import type { HookInput, HookNext } from '../core/types'
-import { addStepMark } from '../plan/effects'
 
 const INITIAL_AGENTS: AgentRow[] = []
 const agentsAtom = atom({ plugin: 'alfred-mods', key: 'agents' } as const, INITIAL_AGENTS, { shape: 'agents-2' })
@@ -62,25 +61,26 @@ export async function trackAgentStep($: EngineInterface, e: TurnStepInput, step:
   }))
 }
 
-export async function trackSpawn($: EngineInterface, e: HookInput<'agent.spawn'>, next: HookNext<'agent.spawn'>) {
-  const spawned = await next(e)
-  if (spawned.deny !== undefined) return spawned
+// A spawned agent: its type counted and its row written, a resume of a kept row running that row again. Returns the row,
+// or null when the engine named no agent.
+export async function recordSpawn($: EngineInterface, e: HookInput<'agent.spawn'>, spawned: Exclude<Awaited<ReturnType<HookNext<'agent.spawn'>>>, { deny: string }>): Promise<AgentRow | null> {
   const id = e.resume?.agentId ?? spawned.agentId
-  if (id !== undefined) {
-    const now = await $.clock.now()
-    const row = newRow({
-      id, parentId: e.parentAgentId ?? null, type: e.subagentType, description: e.description, prompt: e.prompt,
-      isTeammate: e.isTeammate === true, model: spawned.model,
-    }, now)
-    // A dispatch is a new row: a resume of a kept one runs that row again (upsertSpawn's own test)
-    const isKnown = e.resume !== undefined && (await readAgents($)).some(agentRow => agentRow.id === id)
-    if (!isKnown) await countAgentType($, row.type)
-    await updateAgents($, rows => upsertSpawn(rows, row, e.resume !== undefined))
-    await addStepMark($, stepMarkOf(row))
-    // Its first step came before its spawn resolved: the loop is this agent's
-    if ((await readLoops($)).some(loop => loop.id === id)) await updateLoops($, list => list.filter(loop => loop.id !== id))
-  }
-  return spawned
+  if (id === undefined) return null
+  const now = await $.clock.now()
+  const row = newRow({
+    id, parentId: e.parentAgentId ?? null, type: e.subagentType, description: e.description, prompt: e.prompt,
+    isTeammate: e.isTeammate === true, model: spawned.model,
+  }, now)
+  // A dispatch is a new row: a resume of a kept one runs that row again (upsertSpawn's own test)
+  const isKnown = e.resume !== undefined && (await readAgents($)).some(agentRow => agentRow.id === id)
+  if (!isKnown) await countAgentType($, row.type)
+  await updateAgents($, rows => upsertSpawn(rows, row, e.resume !== undefined))
+  return row
+}
+
+// Its first step came before its spawn resolved: the loop is this agent's
+export async function claimLoop($: EngineInterface, id: string): Promise<void> {
+  if ((await readLoops($)).some(loop => loop.id === id)) await updateLoops($, list => list.filter(loop => loop.id !== id))
 }
 
 // A loop no spawn announced, done

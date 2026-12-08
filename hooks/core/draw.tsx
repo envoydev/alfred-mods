@@ -230,7 +230,7 @@ function fit(pieces: Piece[], columns: number): Fitted[] {
 // transcript), so its Box takes the slot's width and clips there. Each row is at least one row tall: a Box with nothing
 // in it is none, and a blank line in a result would vanish.
 export function drawLines(
-  ui: Ui, e: ResolveInput, lines: Line[], o: { noColor: boolean; press: Record<string, () => unknown>; columns: number; fill?: boolean },
+  ui: Ui, e: ResolveInput, lines: Line[], o: { noColor: boolean; press: Readonly<Record<string, () => Promise<void>>>; columns: number; fill?: boolean },
 ): RenderElement {
   const { Box, Button, Code, Text } = ui
   const draw = (face: { mono?: true }) => ({ piece: p, cut }: Fitted): RenderElement => {
@@ -251,6 +251,7 @@ export function drawLines(
         if (p.button.isText === true) return <Box flexShrink={0}><Text {...style({ tone: 'dim' }, o.noColor)} {...face}>{p.label}</Text></Box>
         const { key, hotkey, tone } = p.button
         const press = () => {
+          // Each handler settles its own failure (`settlePresses`)
           void o.press[key]?.()
         }
         const props = { key, label: p.label, onPress: press, ...(hotkey === undefined ? {} : { hotkey }), ...(p.isPlain ? { plain: true as const } : {}) }
@@ -292,7 +293,7 @@ export function drawLines(
 // The band under the input (spec 2026-11-11 band-under, U2): Claude Code's own footer line first, kept live, then the
 // band's lines
 export function drawUnder(
-  ui: Ui, e: ResolveInput, beneath: RenderElement, lines: Line[], o: { noColor: boolean; press: Record<string, () => unknown>; columns: number },
+  ui: Ui, e: ResolveInput, beneath: RenderElement, lines: Line[], o: { noColor: boolean; press: Readonly<Record<string, () => Promise<void>>>; columns: number },
 ): RenderElement {
   const { Box } = ui
   return <Box flexDirection="column">{beneath}{drawLines(ui, e, lines, o)}</Box>
@@ -315,7 +316,7 @@ export function drawNote(ui: Ui, text: string): RenderElement {
 // surface with no Input (mobile) draws the lines alone.
 export function drawWithInput(
   ui: Ui, e: ResolveInput, top: Line[], input: { key: string; label: string; submitLabel: string; onSubmit: (value: string) => void }, bottom: Line[],
-  o: { noColor: boolean; press: Record<string, () => unknown>; columns: number; fill?: boolean },
+  o: { noColor: boolean; press: Readonly<Record<string, () => Promise<void>>>; columns: number; fill?: boolean },
 ): RenderElement {
   if (!('Input' in ui)) return drawLines(ui, e, [...top, ...bottom], o)
   const { Box, Input } = ui

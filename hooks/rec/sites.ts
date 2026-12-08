@@ -4,6 +4,7 @@
 import { cutMasked, printable } from '../core/format'
 import type { Line } from '../core/types'
 import type { Hit, ResultMask } from './types'
+import { TOKEN_KINDS } from './constants'
 
 // Tools whose masked result does not draw; the live check adds any it finds (spec Risks row 1)
 const REFUSED: readonly string[] = []
@@ -94,7 +95,7 @@ export function resultLines(text: string, opts: { isExpanded: boolean; isErrored
 }
 
 // A bare token, after the ':' a URL password's token keeps
-const BARE = /^(:?)‹(key|email|phone|private|user)›$/
+const BARE = new RegExp(String.raw`^(:?)‹(${TOKEN_KINDS.join('|')})›$`)
 const HEADER_MAX = 12
 
 // The dialog's strings masked inside the tool's limits: a kind hiding two or more distinct values numbers them across

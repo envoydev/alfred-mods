@@ -3,7 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { SessionUsage } from 'claude-code'
 
-import { START, SWITCH, engine, step, stepEngine, stubAll, watchState } from '../kit'
+import { START, SWITCH, engine, near, step, stepEngine, stubAll, watchState } from '../kit'
 import type { Cache } from '../../hooks/cache/types'
 
 const HAIKU = 'claude-haiku-5-5'
@@ -44,5 +44,5 @@ test('a switch PostModelSwitch reported keeps its rewrite rate at the tick', asy
   await clock.settle()
 
   const cache = state.get('cache') as Cache
-  expect([cache.tier, cache.rateModel, Math.abs((cache.ratePerToken ?? 0) - 0.000008) < 1e-12]).toEqual(['1h', OPUS, true])
+  expect([cache.tier, cache.rateModel, near(cache.ratePerToken, 0.000008, 1e-12)]).toEqual(['1h', OPUS, true])
 })

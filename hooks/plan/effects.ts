@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { SliceClose, Credit, Plan, PlanDrawing, PlanSources, PlanView, Plans, Scores, TaskItem, Watched } from './types'
 import type { Pending } from '../core/types'
 import { FINISH_SHOWN_MS, creditedPlan, isPlanDone, newUserNotes, parsePlan, parseScores, planSources, planView, plansDirs, isPlanRunning, scoresDirs, scoresView, shownPlan, stepStatusKey, taskStatusKey, taskView, tasksAfter, isSamePlan } from './plan'
-import { closeTargetOf, closeSlices, closeWait, creditRunningTasks, liveSpans, sessionTimesOf, openWait, shownStepTimes, sliceMs, storedTimeOf, sumTimes, taskListMs } from './steptime'
+import { closeTargetOf, closeSlices, closeWait, creditRunningTasks, liveSpans, sessionTimesOf, openWait, shownStepTimes, sliceMs, staleKeys, storedTimeOf, sumTimes, taskListMs } from './steptime'
 import { parseAlfredScoring, parseAlfredStatus } from './alfredplan'
 import { minutesText, oneLine } from '../core/format'
 import { scoresLabel } from './planlines'
@@ -14,7 +14,7 @@ import { toast } from '../core/effects'
 import { isLive, stepMarkOf } from '../agents/agents'
 import { readStack } from '../stack/effects'
 import { readAlfredFolder, readEveryAlfredPlan, readJsonFolders } from '../planfiles/effects'
-import { readView } from '../inspect/effects'
+import { readView } from '../view/effects'
 import { readAgents } from '../agents/effects'
 import { plansFolderInForce } from '../settings/effects'
 
@@ -55,12 +55,18 @@ export function resetTasks($: EngineInterface) {
 }
 
 // Every session's step and overhead time in the store; this session's own totals are the credit atom's
-export async function readStoredTimes($: EngineInterface): Promise<Record<string, unknown>> {
+async function readStoredTimes($: EngineInterface): Promise<Record<string, unknown>> {
   const entries: Record<string, unknown> = {}
   for (const key of await $.store.keys()) {
     if (key.startsWith('step:') || key.startsWith('overhead:')) entries[key] = await $.store.get(key)
   }
   return entries
+}
+
+// The step and overhead keys no session has written for 30 days, deleted at a session's start: the store keys are this
+// folder's, so no other folder deletes them
+export async function pruneStoredTimes($: EngineInterface, now: number): Promise<void> {
+  for (const key of staleKeys(await readStoredTimes($), now)) await $.store.delete(key)
 }
 
 // Each plan's time: every other session's from the store, this session's from its own totals

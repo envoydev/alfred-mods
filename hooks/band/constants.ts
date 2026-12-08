@@ -1,4 +1,6 @@
 // The band's named values
+import type { Seg } from '../core/types'
+
 // The labels' width, so the items of every row line up
 export const ROW_LABEL = 9
 
@@ -14,6 +16,13 @@ export const ORG_UNKNOWN = 'unknown'
 
 // The joiner between the band's items on a row, drawn dim
 export const ROW_JOIN = ' │ '
+
+// The REC mark's text, and the mark that leads line 1 while REC is on; line 1's dim joiners: between its items, and
+// between the account and Claude Code's version
+export const REC_TEXT = '● REC'
+export const REC_MARK: Seg = { text: REC_TEXT, tone: 'fail', bold: true }
+export const MARK_SEP: Seg = { text: ROW_JOIN, tone: 'dim' }
+export const DIM_JOIN: Seg = { text: ORG_JOIN, tone: 'dim' }
 
 // A rate window's short name in the band and its toasts
 export const WINDOW_LABEL: Readonly<Record<string, string>> = { five_hour: '5h', seven_day: '7d' }

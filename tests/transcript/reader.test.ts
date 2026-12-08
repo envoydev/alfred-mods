@@ -7,7 +7,7 @@ import type { On, SessionUsage } from 'claude-code'
 import { ruleSegs } from '../../hooks/band/detail'
 import type { Session } from '../../hooks/session/types'
 import type { Line } from '../../hooks/core/types'
-import { START, engine, rows, stubAll, until, watchState } from '../kit'
+import { START, engine, lineText, rows, stubAll, until, watchState } from '../kit'
 import { notifyAll } from '../../hooks/transcript/notify'
 import { stubTranscript } from '../transcript-stubs'
 import type { TranscriptOptions } from '../transcript-stubs'
@@ -260,7 +260,7 @@ test('no absolute path is stored', async ($, on) => {
   expect(state.writes.join('\n')).not.toContain('/work/app')
 })
 
-const text = (lines: Line[]): string[] => lines.map(line => line.map(seg => ('text' in seg ? seg.text : '')).join(''))
+const text = (lines: Line[]): string[] => lines.map(line => lineText(line))
 
 test('the counts line says why the transcript is not read', () => {
   const entry = { key: 'k', label: 'a' }

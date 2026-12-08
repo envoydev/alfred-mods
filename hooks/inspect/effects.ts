@@ -1,58 +1,32 @@
-// The inspect folder's $.state atoms, made, read and updated here alone: `claude plugin validate` refuses an atom or a
-// ref handed to another module. Change a shape tag when that value's fields change: it declines what an earlier version
-// stored, which outlives a reload.
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiOpenResult } from 'claude-code'
-import type { Tab, View } from './types'
-import { BAND_HELP, INSPECT_HELP, TAB_NAMES, copyWhy, ordinalOf, outOfRange } from './commands'
+import type { Tab } from './types'
+import { copyWhy, ordinalOf, outOfRange } from './commands'
+import { TAB_NAMES, bandHelp, inspectHelp } from './constants'
 import { oneLine, printable } from '../core/format'
-import { failureNumberOf } from '../tools/outcome'
-import { loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
-import { closePane, isNoColor, toast } from '../core/effects'
+import { isConfigDirSet, resolvedSettings, writeUserField } from '../settings/effects'
+import { closePane, isNoColor, settlePresses, toast } from '../core/effects'
 import { isBreakdownStale, readBreakdownSoon, readParts } from '../context/effects'
 import { readAgents, readLoops } from '../agents/effects'
-import { markFailuresSeen, readBlockers, readFailures, readStats } from '../tools/effects'
-import { BAND_MODES, DEFAULTS, sourceLabel } from '../settings/settings'
-import { agentsLines, asCommands, cacheLines, nowLines, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
+import { markFailuresSeen, readBlockers, readFailures } from '../tools/effects'
+import { BAND_MODES, DEFAULTS, sourceFileName, sourceLabel } from '../settings/settings'
+import { agentsLines, asCommands, cacheLines, nowLines, numberedFailureList, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
 import type { Pending, MatchedInput } from '../core/types'
-import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
-import { recSummary } from '../rec/rec'
-import { readRec } from '../rec/effects'
-import { dismissAsk, readHandoff, saveNow, saveThenCompact } from '../handoff/effects'
-import { planSourcesInForce, readPlanDrawing, readPlans } from '../plan/effects'
-import { fillStackPrompt, readStack, readScoreLevel, stackPrompt } from '../stack/effects'
-import { forecastTargetOf, handoffViewOf } from '../handoff/handoff'
-import { compactNow, readCache } from '../cache/effects'
+import { dismissAsk, saveNow } from '../handoff/effects'
+import { compactNow, saveThenCompact } from '../compaction/effects'
+import { planSourcesInForce, readPlans } from '../plan/effects'
+import { fillStackPrompt, stackPrompt } from '../stack/effects'
+import { handoffViewOf } from '../handoff/handoff'
 import { noPlanFileText, plansPlaces } from '../plan/plan'
 import { drawLines } from '../core/draw'
 import { planLines } from '../plan/planlines'
 import { promptLines } from '../prompt/promptlines'
 import { readPrompt } from '../prompt/effects'
 import { mask } from '../rec/mask'
-import { runwayOf } from '../stack/stack'
-import { readKit } from '../kit/effects'
+import { readSnapshot } from '../snapshot/effects'
 import { readPluginRows } from '../plugins/effects'
-import { kitPassScore } from '../kit/kit'
 import { leaveOutSkipped, neverAskSkip } from '../skip/effects'
 import { SKIP_USAGE, SKIP_WORDS } from '../skip/constants'
-
-const INITIAL_VIEW: View = { tab: 'now', expandedIds: [], pinnedPlan: null }
-const viewAtom = atom({ plugin: 'alfred-mods', key: 'view' } as const, INITIAL_VIEW, { shape: 'view-4' })
-export function readView($: EngineInterface) {
-  return read($, viewAtom)
-}
-function updateView($: EngineInterface, change: (value: View) => View) {
-  return update($, viewAtom, change)
-}
-export function resetView($: EngineInterface) {
-  return update($, viewAtom, () => INITIAL_VIEW)
-}
-
-// Whether the person sees the pane now, from the engine's record: it outlives a /clear and a reload, and knows a
-// pane placed after it waited undrawn
-export async function isInspectDrawn($: EngineInterface): Promise<boolean> {
-  return (await $.ui.panes()).some(pane => pane.id === 'inspect' && pane.isShown && pane.isPlaced)
-}
+import { readView, updateView } from '../view/effects'
 
 // Opens the pane on a tab. The failures it shows are seen once a surface draws it, never while it waits undrawn.
 // The open starts before the first await: a Button's press counts as the person's only while its closure runs.
@@ -79,12 +53,12 @@ async function showPaneOn($: EngineInterface, tab: Tab, tabs: Tab[]): Promise<st
 }
 
 // '/inspect band [off|calm|full]': writes "band" into the user file, or names the mode in force and its source
-async function runBandCommand($: EngineInterface, word: string): Promise<string> {
+async function runBandCommand($: EngineInterface, word: string, refresh: () => Promise<void>): Promise<string> {
   const mode = BAND_MODES.find(bandMode => bandMode === word)
   if (mode !== undefined) return writeUserField($, 'band', mode)
-  await loadSettings($)
+  await refresh()
   const resolved = resolvedSettings()
-  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? 'default', '/band')}. ${BAND_HELP}`
+  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? 'default', '/band', isConfigDirSet())}. ${bandHelp(sourceFileName('user', isConfigDirSet()))}`
 }
 
 // '/inspect skip leave|never': the skip ask's two buttons as commands, for the main screen where nothing takes a click
@@ -96,14 +70,14 @@ async function runSkipCommand($: EngineInterface, word: string): Promise<string>
 
 // '/inspect show [n]' and '/inspect copy [n]': the failure whose row starts with n, the newest when n is left out
 async function runFailureCommand($: EngineInterface, action: 'show' | 'copy', word: string | undefined): Promise<string> {
-  const list = (await readFailures($)).map((failure, i) => ({ f: failure, n: failureNumberOf(failure, i) }))
+  const list = numberedFailureList(await readFailures($))
   const newest = list[list.length - 1]
   if (newest === undefined) return `No tool failure to ${action}.`
-  const wanted = word === undefined ? newest.n : ordinalOf(word)
-  const failure = list.find(entry => entry.n === wanted)?.f
-  const oldest = list[0]?.n ?? newest.n
+  const wanted = word === undefined ? newest.number : ordinalOf(word)
+  const failure = list.find(entry => entry.number === wanted)?.failure
+  const oldest = list[0]?.number ?? newest.number
   if (failure === undefined) {
-    const range = oldest === newest.n ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.n}`
+    const range = oldest === newest.number ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.number}`
     return `No failure ${oneLine(printable(word ?? ''), 20)}: ${range}.`
   }
   const name = `failure ${wanted} (${failure.tool}${failure.target === '' ? '' : `  ${oneLine(printable(failure.target), 40)}`})`
@@ -145,17 +119,17 @@ async function toggleExpanded($: EngineInterface, id: string): Promise<void> {
     ? view.expandedIds.filter(expandedId => expandedId !== id) : [...view.expandedIds, id] }))
 }
 
-export async function runInspectCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'inspect' }>) {
+export async function runInspectCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'inspect' }>, refresh: () => Promise<void>) {
   const words = e.args.trim().split(/\s+/)
   const word = (words[0] ?? '').toLowerCase()
   if (word === 'close') return { text: await closePane($, 'inspect', 'inspect pane') }
-  if (word === 'band') return { text: mask(await runBandCommand($, (words[1] ?? '').toLowerCase())) }
+  if (word === 'band') return { text: mask(await runBandCommand($, (words[1] ?? '').toLowerCase(), refresh)) }
   if (word === 'show' || word === 'copy') return { text: mask(await runFailureCommand($, word, words[1])) }
   if (word === 'report') return { text: mask(await runReportCommand($, words[1])) }
   if (word === 'fill') return { text: await fillStackPrompt($) }
   if (word === 'skip') return { text: mask(await runSkipCommand($, (words[1] ?? '').toLowerCase())) }
   const tab = TAB_NAMES.find(name => name === (word === '' ? 'now' : word))
-  if (tab === undefined) return { text: INSPECT_HELP }
+  if (tab === undefined) return { text: inspectHelp(sourceFileName('user', isConfigDirSet())) }
   if (tab === 'plan') {
     const name = words[1] ?? null
     const good = (await readPlans($)).planFiles.filter(planFile => planFile.value !== null).map(planFile => planFile.name).sort()
@@ -170,29 +144,24 @@ export async function runInspectCommand($: EngineInterface, e: MatchedInput<'com
 }
 
 export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'inspect' }>, pending: Pending) {
-  await readTick($)
-  const now = await $.clock.now()
-  const counts = await readLive($)
+  const snapshot = await readSnapshot($)
+  const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot
   const shown = await readView($)
-  const rows = await readFailures($)
-  const drawing = await readPlanDrawing($, now)
-  const usage = await readUsage($)
-  const handoff = await readHandoff($)
-  const session = await readSession($)
-  const st = await readStack($)
-  const kit = await readKit($)
-  const runway = runwayOf(st, usage, session.model)
+  const [blockers, parts, loops, plugins] = await Promise.all([
+    readBlockers($), readParts($), readLoops($), shown.tab === 'now' ? readPluginRows($) : undefined,
+  ])
   const input = {
     now, columns: e.props.bodyColumns, isWorking: counts.turnId !== null, live: counts, usage,
-    session, turns: await readTurns($), newFailures: rows.filter(failure => failure.isNew).length,
-    pace: await readPace($), failures: rows, stats: await readStats($), totals: await readTotals($), view: shown,
-    agents: await readAgents($), cache: await readCache($), plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: (await readScoreLevel($)) ?? (kit.values === null ? null : kitPassScore(kit.values)), blockers: await readBlockers($), parts: await readParts($),
-    loops: await readLoops($),
-    rec: recSummary(await readRec($)), forecast: forecastTargetOf(handoff, usage, runway),
+    session, turns: snapshot.turns, newFailures: rows.filter(failure => failure.isNew).length,
+    pace: snapshot.pace, failures: rows, stats: snapshot.stats, totals: snapshot.totals, view: shown,
+    agents: snapshot.agents, cache: snapshot.cache, plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: snapshot.scoreLevel, blockers, parts,
+    loops,
+    rec: snapshot.rec, forecast: snapshot.forecast,
     handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
-    stack: { view: st, prompt: stackPrompt(), runway, sessionModel: session.model },
-    kit,
-    plugins: shown.tab === 'now' ? await readPluginRows($) : undefined,
+    stack: { view: snapshot.stack, prompt: stackPrompt(), runway, sessionModel: session.model },
+    kit: snapshot.kit,
+    plugins,
+    isConfigDirSet: isConfigDirSet(),
   }
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns)
   const body = shown.tab === 'usage' ? usageLines(input)
@@ -229,5 +198,5 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
   // 2026-11-12): each button draws as its command
   const isMain = e.surface === 'terminal' && e.viewport?.isFullscreen === false
   const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body]
-  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }

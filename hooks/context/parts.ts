@@ -6,6 +6,8 @@ import type { SessionContextBreakdown } from 'claude-code'
 import { clockText, tokensText } from '../core/format'
 import type { Parts, SkillListing } from './types'
 import { assumedRuleEntry, isDrive, ruleEntry, slashed } from './rules'
+import { DRIVE_ROOT, PROJECT_RECORDS } from './constants'
+import { folderKey } from '../core/folders'
 import type { Line } from '../core/types'
 
 export const NO_PARTS: Parts = { breakdownAt: null, categories: [], plugins: [], memory: { files: 0, tokens: 0, top: [] } }
@@ -16,12 +18,12 @@ export const NO_PARTS: Parts = { breakdownAt: null, categories: [], plugins: [],
 // type and base name.
 export function memoryName(path: string, type: string, cwd: string): string {
   const file = slashed(path)
-  const root = slashed(cwd).replace(/\/+$/, '')
+  const root = folderKey(cwd)
   const fold = (filePath: string): string => (isDrive(file) ? filePath.toLowerCase() : filePath)
-  const isRoot = root === '' || /^[A-Za-z]:$/.test(root)
+  const isRoot = root === '' || DRIVE_ROOT.test(root)
   if (!isRoot && fold(file).startsWith(`${fold(root)}/`)) {
     const inside = file.slice(root.length + 1)
-    if (!/(^|\/)\.claude\/projects\//.test(inside)) return inside
+    if (!PROJECT_RECORDS.test(inside)) return inside
   }
   return `${type} ${file.split('/').pop() ?? ''}`
 }

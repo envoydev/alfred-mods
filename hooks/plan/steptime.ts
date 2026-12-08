@@ -20,7 +20,7 @@ export function targetsOf(name: string, plan: Plan, loop: NamedStep | null, isAg
   return isBegun && !plan.steps.every(isFinishedStep) ? 'overhead' : null
 }
 
-// A slice's working time: its age less the waits settled in it and the part of each open wait (`waits`, by call id,
+// A slice's working time: its age less the waits settled in it and the part of each open wait (`openWaits`, by call id,
 // with its start) that falls inside it
 export function sliceMs(slice: Slice, now: number): number {
   const open = Object.values(slice.openWaits ?? {}).reduce((total, start) => total + Math.max(0, now - Math.max(start, slice.openedAt)), 0)
@@ -145,7 +145,7 @@ export function closeTargetOf(loop: string, slice: Slice, lines: NamedStep | nul
   if (lines === undefined) return none
   if (lines !== null && lines.plan !== null && lines.task !== null) {
     const named = files.find(file => file.name === lines.plan)
-    if (named?.value != null && isPlanRunning(named, since) && named.value.steps.some(step => step.id === lines.task)) {
+    if (named !== undefined && named.value !== null && isPlanRunning(named, since) && named.value.steps.some(step => step.id === lines.task)) {
       return { loop, keys: [stepKey(named.name, lines.task, session)], isShared: false }
     }
   }

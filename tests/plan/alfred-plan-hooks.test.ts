@@ -5,7 +5,7 @@ import type { On } from 'claude-code'
 import { isPlanRunning, shownPlan } from '../../hooks/plan/plan'
 import { START, engine, stubAll, watchState } from '../kit'
 import type { FileStub } from '../kit'
-import { PLAN_JSON, SCORING_JSON, STATUS_JSON } from '../plans'
+import { MIN, PLAN_JSON, SCORING_JSON, STATUS_JSON } from '../plans'
 import type { Plans } from '../../hooks/plan/types'
 
 // The plan folder the Alfred Code status file names (alfred-code's plan folder contract, the user's ruling of
@@ -15,7 +15,6 @@ const FOLDER = '.alfred/docs/work/plans/waste-bin'
 const PLAN_STATUS = `${FOLDER}/status.json`
 const PLAN_SCORING = `${FOLDER}/scoring.json`
 const JSON_PLAN = '.claude/session-inspector/plans/token-refresh.json'
-const MIN = 60_000
 
 const session = (plan: string | null): FileStub => ({
   text: JSON.stringify({ schema: 1, session: 's1', fullContext: 'fresh-session', updatedAt: '2026-11-13T11:40:00Z', scorer: { on: true, level: 80, rounds: 3 }, plan }),

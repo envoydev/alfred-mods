@@ -5,6 +5,7 @@ import { wrapRows } from '../band/wrap'
 import { skillSegs } from '../band/detail'
 import { cacheWarning, workingLine } from '../band/working'
 import { REC_MARK } from '../band/band'
+import { REC_TEXT } from '../band/constants'
 import { IDLE_COMPACT_MS, billingOf, cacheLine, cacheView, selfCompacts, toastAt } from '../cache/cache'
 import { FAMILIES } from '../core/constants'
 import { clockText, durationText, fitLine, modelParts, modelText, printable, tokensText, usdText, whenText, effortText } from '../core/format'
@@ -24,6 +25,7 @@ import type { Line, Seg, Tone } from '../core/types'
 import type { Tab, TabInput } from './types'
 import type { Turn } from '../session/types'
 import type { Failure, ToolStat } from '../tools/types'
+import { SKILL_KEY_PREFIX } from '../tools/constants'
 
 
 
@@ -62,12 +64,12 @@ export function tabBar(tab: Tab, isLive: boolean, columns: number): Line[] {
 
 // 'skills fired: watch ×1 · plugin-authoring ×4', first fired first; null with no skill
 function skillsLine(stats: Record<string, ToolStat>): Line | null {
-  const skills = Object.entries(stats).filter(([key]) => key.startsWith('Skill: '))
+  const skills = Object.entries(stats).filter(([key]) => key.startsWith(SKILL_KEY_PREFIX))
   if (skills.length === 0) return null
   const line: Line = [{ text: 'skills fired: ', tone: 'dim' }]
   skills.forEach(([key, stat], i) => {
     if (i > 0) line.push({ text: ' · ', tone: 'dim' })
-    line.push({ text: `${key.slice(7)} ×${stat.calls}`, tone: 'skill' })
+    line.push({ text: `${key.slice(SKILL_KEY_PREFIX.length)} ×${stat.calls}`, tone: 'skill' })
   })
   return line
 }
@@ -198,9 +200,14 @@ function agentsSection(input: TabInput): Line[] {
 // The failures the newest first, each with the number '/inspect show <n>' and 'copy <n>' take (the user, 2026-11-12:
 // 'right now I need to count and order'), right-aligned to the widest
 function numberedFailures(input: TabInput): Line[] {
-  const listed = input.failures.map((failure, i) => ({ f: failure, n: failureNumberOf(failure, i) })).reverse()
-  const width = Math.max(0, ...listed.map(entry => String(entry.n).length))
-  return listed.flatMap(entry => failureRows(entry.f, input.view.expandedIds, entry.n, width))
+  const listed = numberedFailureList(input.failures).reverse()
+  const width = Math.max(0, ...listed.map(entry => String(entry.number).length))
+  return listed.flatMap(entry => failureRows(entry.failure, input.view.expandedIds, entry.number, width))
+}
+
+// Each failure with the number '/inspect show <n>' and 'copy <n>' take, in the list's order
+export function numberedFailureList(failures: Failure[]): { failure: Failure; number: number }[] {
+  return failures.map((failure, i) => ({ failure, number: failureNumberOf(failure, i) }))
 }
 
 // The finished agents with a report, in the Agents tab's order: report n is '/inspect report <n>'
@@ -215,10 +222,10 @@ export function paneCommands(failures: Failure[], agents: AgentRow[]): Record<st
     compact: '/compact', 'handoff-save': '/auto-handoff now', 'handoff-compact': '/auto-handoff compact',
     'handoff-dismiss': '/auto-handoff later', 'stack-fill': '/inspect fill',
   }
-  failures.forEach((failure, i) => {
-    out[`show-${failure.id}`] = `/inspect show ${failureNumberOf(failure, i)}`
-    out[`copy-${failure.id}`] = `/inspect copy ${failureNumberOf(failure, i)}`
-  })
+  for (const { failure, number } of numberedFailureList(failures)) {
+    out[`show-${failure.id}`] = `/inspect show ${number}`
+    out[`copy-${failure.id}`] = `/inspect copy ${number}`
+  }
   reportRows(agents).forEach((row, i) => {
     out[`report-${row.id}`] = `/inspect report ${i + 1}`
   })
@@ -259,14 +266,14 @@ function failureRows(failure: Failure, shown: string[], number: number, width: n
 export function nowLines(input: TabInput): Line[] {
   const out: Line[] = []
   // REC's status first while it is on
-  if (input.rec !== undefined && input.rec.level !== 'off') out.push([REC_MARK, { text: recStatus(input.rec.level, input.rec.words).slice('● REC'.length) }])
+  if (input.rec !== undefined && input.rec.level !== 'off') out.push([REC_MARK, { text: recStatus(input.rec.level, input.rec.words).slice(REC_TEXT.length) }])
   // The turn's line here; the plan has its own section
   if (input.isWorking) out.push(workingLine({ ...input, plan: null }, false))
   if (input.plan !== null) out.push(...planSection(input.plan, input.columns))
   if (input.handoff !== undefined) out.push(...handoffLines(input.handoff, input.columns))
   if (input.stack !== undefined) out.push(...stackLines(input.stack.view, { ...input.stack, columns: input.columns }))
   if (input.kit !== undefined) out.push(...kitLines(input.kit, input.columns))
-  if (input.plugins !== undefined) out.push(...pluginLines(input.plugins, input.columns))
+  if (input.plugins !== undefined) out.push(...pluginLines(input.plugins, input.columns, input.isConfigDirSet))
   out.push(...agentsSection(input))
   const fresh = input.failures.filter(failure => failure.isNew).length
   out.push([{ text: 'NEEDS A LOOK', bold: true }, ...(fresh > 0 ? [{ text: `  ${fresh} new`, tone: 'fail' as const }] : [])])
@@ -351,7 +358,7 @@ export function toolsLines(input: TabInput): Line[] {
   if (rows.length === 0) out.push([{ text: 'No tool calls yet.', tone: 'dim' }])
   for (const [key, stat] of rows) {
     const row = toolRow([key, ...[stat.calls, stat.ok, stat.failed, stat.stopped].map(String)], first, {})
-    out.push(key.startsWith('Skill:') ? [{ text: key, width: first, tone: 'skill' }, ...row.slice(1)] : row)
+    out.push(key.startsWith(SKILL_KEY_PREFIX) ? [{ text: key, width: first, tone: 'skill' }, ...row.slice(1)] : row)
   }
   // Which hook scripts blocked calls, most first, counted past the failure list's cap (spec C6)
   const named = Object.entries(input.blockers ?? {}).filter(([, count]) => count > 0)

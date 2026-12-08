@@ -106,7 +106,7 @@ export const leftInPlaceLine = (name: string): string => `left in place: ${name}
 export const notMovedLine = (name: string, root: string, kind: string): string =>
   `not moved: ${name} - its copy did not read back equal; check ${folderOf(`${root}/${kind}`)}`
 
-export const notMovedReasonLine = (name: string, reason: string): string => `not moved: ${name} - ${reason}`
+const notMovedReasonLine = (name: string, reason: string): string => `not moved: ${name} - ${reason}`
 
 export const notUtf8Line = (name: string): string => notMovedReasonLine(name, NOT_UTF8_REASON)
 
@@ -139,7 +139,7 @@ export const keptBothLine = (name: string): string => `kept both: ${name} (the n
 
 export const gitignoreLine = (root: string): string => `added ${folderOf(root)} to .gitignore`
 
-export const earlierChoicesLine = (fields: readonly string[]): string => `wrote your earlier choices to ${sourceFileName('user')}: ${fields.join(LIST_SEPARATOR)}`
+export const earlierChoicesLine = (fields: readonly string[], userFile: string): string => `wrote your earlier choices to ${userFile}: ${fields.join(LIST_SEPARATOR)}`
 
 export const oldInstallLine = (key: string): string => `an old session-inspector install is still on - claude plugin uninstall ${key}`
 

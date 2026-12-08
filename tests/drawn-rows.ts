@@ -54,16 +54,22 @@ export async function rows(ui: { drawn: () => Promise<RenderElement> }, o: { kee
   return o.keepOrg === true ? all : all.map(row => row.replace(UNKNOWN_ORG, '')).filter((row, i) => row !== '' || all[i] === '')
 }
 
-async function allRows(ui: { drawn: () => Promise<RenderElement> }): Promise<string[]> {
-  const tree = await ui.drawn()
-  const lines: El[] = []
-  const find = (n: unknown): void => {
-    if (typeof n !== 'object' || n === null) return
-    if (isLine(n)) lines.push(n as El)
-    else ((n as El).children ?? []).forEach(find)
+// The fitted lines of a drawn tree in order: each Box keyed `line-*`, with no line looked for inside one
+export function lineBoxes(tree: unknown): Drawn[] {
+  const lines: Drawn[] = []
+  const find = (node: unknown): void => {
+    if (!isDrawn(node)) return
+    if (isLine(node)) lines.push(node)
+    else (node.children ?? []).forEach(find)
   }
   find(tree)
-  if (lines.length > 0) return lines.map(l => (l.children ?? []).map(pieceOf).join(''))
+  return lines
+}
+
+async function allRows(ui: { drawn: () => Promise<RenderElement> }): Promise<string[]> {
+  const tree = await ui.drawn()
+  const lines = lineBoxes(tree)
+  if (lines.length > 0) return lines.map(line => (line.children ?? []).map(pieceOf).join(''))
   const out: string[] = []
   const walk = (n: unknown): void => {
     if (typeof n !== 'object' || n === null) return

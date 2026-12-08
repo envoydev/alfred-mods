@@ -7,6 +7,7 @@ import { LEVELS } from '../rec/rec'
 import { PLANS_FOLDERS, UNSET_PLANS_FOLDER } from '../plan/constants'
 import type { BandMode } from '../band/types'
 import type { RecLevel } from '../rec/types'
+import { USER_FILE, USER_FILE_IN_CONFIG_DIR } from './constants'
 import type { Field, From, ResolvedSettings, Skip, Source, SettingsValues } from './types'
 
 export const FIELDS: readonly Field[] = ['band', 'bandPlace', 'bandRows', 'quiet', 'rec', 'handoff', 'handoffAt', 'plansFolder']
@@ -31,12 +32,13 @@ const RULES: Record<Field, { isValid: (value: unknown) => boolean; takes: string
 }
 
 const NAMES: Record<From, string> = {
-  user: '~/.claude/settings.json', project: '.claude/settings.json', local: '.claude/settings.local.json',
+  user: USER_FILE, project: '.claude/settings.json', local: '.claude/settings.local.json',
   flag: '--settings', policy: 'managed settings', legacy: 'an earlier command', default: 'the default'
 }
 
-export function sourceFileName(from: From): string {
-  return NAMES[from]
+// The user file is named by the folder Claude Code reads it from: `isConfigDirSet` is true while CLAUDE_CONFIG_DIR is
+export function sourceFileName(from: From, isConfigDirSet = false): string {
+  return from === 'user' && isConfigDirSet ? USER_FILE_IN_CONFIG_DIR : NAMES[from]
 }
 
 // Each field walks the order down to its first valid value; a bad value on the way is skipped and listed, one under
@@ -73,9 +75,9 @@ export function resolveSettings(layers: Partial<Record<Source, unknown>>, legacy
 }
 
 // S3's toast for a skipped value: it names the file, the values the field takes and the value in use, never the bad one
-export function skippedToast(skip: Skip, resolved: ResolvedSettings): string {
+export function skippedToast(skip: Skip, resolved: ResolvedSettings, isConfigDirSet = false): string {
   const using = JSON.stringify(resolved.values[skip.field])
-  return `"${skip.field}" in ${sourceFileName(skip.source)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field])}`
+  return `"${skip.field}" in ${sourceFileName(skip.source, isConfigDirSet)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field], isConfigDirSet)}`
 }
 
 // The old commands' store keys as an earlier command's choices (S7): only the values those commands wrote, so a fresh
@@ -111,15 +113,15 @@ export function holdRec(inForce: { level: RecLevel; from: From } | null, next: {
 
 // S3's toast for a hold, once per hold. The toast box carries the mod's name and shows three 40-cell lines, so no
 // prefix and under 120 characters (the review's #1, Claude Code 2.1.322)
-export function holdToast(level: RecLevel, from: From): string {
-  return `REC stays ${level}: ${sourceFileName(from)} no longer gives "rec" - fix the file, or set "rec": "off" in it`
+export function holdToast(level: RecLevel, from: From, isConfigDirSet = false): string {
+  return `REC stays ${level}: ${sourceFileName(from, isConfigDirSet)} no longer gives "rec" - fix the file, or set "rec": "off" in it`
 }
 
 // S7's toast, once per machine: the earlier commands' choices still in force, as the line to paste, in S2's order. The
 // line comes first, so the box's three lines show it before the why (the review's #1)
-export function movedToast(kept: Partial<SettingsValues>): string {
+export function movedToast(kept: Partial<SettingsValues>, isConfigDirSet = false): string {
   const fields = FIELDS.filter(name => kept[name] !== undefined).map(field => `"${field}": ${JSON.stringify(kept[field])}`).join(', ')
-  return `Add "alfred-mods": { ${fields} } to ~/.claude/settings.json - the choices your earlier commands made`
+  return `Add "alfred-mods": { ${fields} } to ${sourceFileName('user', isConfigDirSet)} - the choices your earlier commands made`
 }
 
 // One field of "alfred-mods" set in a settings file's text, for /rec on|strict|off, /auto-handoff ask|auto|off|at and
@@ -152,4 +154,5 @@ export const LEGACY_KEYS: Partial<Record<Field, string>> = {
 }
 
 // A source's name in the commands' answers: an earlier command's choice is named for its command (S7)
-export const sourceLabel = (from: From, command: '/rec' | '/auto-handoff' | '/band'): string => (from === 'legacy' ? `an earlier ${command}` : sourceFileName(from))
+export const sourceLabel = (from: From, command: '/rec' | '/auto-handoff' | '/band', isConfigDirSet = false): string =>
+  (from === 'legacy' ? `an earlier ${command}` : sourceFileName(from, isConfigDirSet))

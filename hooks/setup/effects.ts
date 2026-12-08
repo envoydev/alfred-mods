@@ -3,10 +3,11 @@
 import type { EngineInterface } from 'claude-code'
 import type { MatchedInput, Pending } from '../core/types'
 import { drawLines } from '../core/draw'
-import { isNoColor } from '../core/effects'
+import { isNoColor, settlePresses } from '../core/effects'
 import type { PlansFolder } from '../plan/types'
-import { loadSettings, plansFolderInForce, writeProjectField } from '../settings/effects'
+import { isConfigDirSet, loadSettings, plansFolderInForce, writeProjectField } from '../settings/effects'
 import { sourceFileName } from '../settings/settings'
+import { loadAndApply } from '../apply/effects'
 import { runUpdate } from '../update/effects'
 import { queuePlanReload } from '../plan/effects'
 import { ASK_HEADER, ASK_QUESTION, BUTTON_KEY_PREFIX, CHOICE_ORDER, SETUP_PANE_ID, SETUP_PANE_TITLE, SETUP_USAGE } from './constants'
@@ -60,10 +61,18 @@ async function offerChoices($: EngineInterface): Promise<string> {
   return opened === undefined || opened.isPlaced ? text : `${text}\n${unplacedLine(opened.reason)}`
 }
 
+// An init or configure that resolves a folder answers in chat, so the pane an earlier no-answer init opened goes: on the
+// terminal's main screen nothing in it takes a press. A press never calls this.
+async function closeSetupPane($: EngineInterface): Promise<void> {
+  const panes = await $.ui.panes().catch(() => [])
+  if (panes.some(pane => pane.id === SETUP_PANE_ID)) await $.ui.close({ id: SETUP_PANE_ID }).catch(() => undefined)
+}
+
 // The two commands that take a folder differ in what they do with it: init also runs update, configure only writes
 async function writeFolder($: EngineInterface, verb: 'init' | 'configure', folder: PlansFolder, pending: Pending): Promise<string> {
   const chosen = await chooseFolder($, folder, pending)
   if (!chosen.ok) return chosen.why
+  await closeSetupPane($)
   if (verb === 'init') {
     const lines = [chosen.first, ...(await runUpdate($, chosen.folder))]
     // Read again once the update moved files into the folder
@@ -78,7 +87,8 @@ async function writeFolder($: EngineInterface, verb: 'init' | 'configure', folde
 async function keepFolder($: EngineInterface, verb: 'init' | 'configure'): Promise<string | null> {
   const inForce = plansFolderInForce()
   if (inForce.from === 'default') return null
-  const line = livesLine(inForce.folder, sourceFileName(inForce.from), verb === 'init')
+  await closeSetupPane($)
+  const line = livesLine(inForce.folder, sourceFileName(inForce.from, isConfigDirSet()), verb === 'init')
   return verb === 'init' ? [line, ...(await runUpdate($, inForce.folder))].join('\n') : line
 }
 
@@ -107,8 +117,8 @@ async function askFolder($: EngineInterface, verb: 'init' | 'configure', pending
 async function runFolderCommand($: EngineInterface, verb: 'init' | 'configure', args: string, pending: Pending): Promise<{ text: string }> {
   const value = parseFolderValue(args)
   if (!value.ok) return { text: SETUP_USAGE }
-  // The files are read first, so a session that has not polled answers from what they hold now
-  await loadSettings($)
+  // The files are read and applied first, so a session that has not polled answers from what they hold now
+  await loadAndApply($)
   return { text: value.folder === null ? await askFolder($, verb, pending) : await writeFolder($, verb, value.folder, pending) }
 }
 
@@ -128,8 +138,8 @@ export async function runUpdateCommand($: EngineInterface, e: MatchedInput<'comm
 
 export async function drawSetupPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'alfred-mods-setup' }>, pending: Pending) {
   const press: Record<string, () => unknown> = {}
-  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending).catch(() => undefined)
+  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending)
   // On the terminal's main screen nothing takes a press, as /inspect's pane finds: each choice draws as its command
   const isMain = e.surface === 'terminal' && e.viewport?.isFullscreen === false
-  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }

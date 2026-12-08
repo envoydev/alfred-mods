@@ -6,6 +6,7 @@ import { handoffLines } from '../../hooks/handoff/handoff'
 import { STACK_TOASTS } from '../../hooks/stack/constants'
 import { fillReady, fillToast, modelsAgree, parseStack, runwayOf } from '../../hooks/stack/stack'
 import { usageLines } from '../../hooks/inspect/tabs'
+import { lineText } from '../kit'
 import type { BandInput } from '../../hooks/band/types'
 import type { Line } from '../../hooks/core/types'
 import type { HandoffView } from '../../hooks/handoff/types'
@@ -148,7 +149,7 @@ const BASE: BandInput = {
 const turn = (n: number, contextPercent: number): Turn => ({
   turnNumber: n, turnId: `t${n}`, promptAt: null, replyAt: 0, durationMs: 1000, tokensIn: 0, tokensOut: 0, toolCalls: 0, toolFailures: 0, contextPercent, endReason: 'answer',
 })
-const text = (l: Line): string => l.map(s => ('text' in s ? s.text : '')).join('')
+const text = (l: Line): string => lineText(l)
 const RUNWAY = { percent: 62, resumeAt: 150000, at: 15 }
 
 test('resumeAt with no window reads under 10,000,000', () => {

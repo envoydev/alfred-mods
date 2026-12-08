@@ -1,6 +1,6 @@
 // The prompt cache's types
-import type { Billing, Cache, CacheConfig, CacheCounts, CacheTier } from '../../types'
-export type { Billing, Cache, CacheConfig, CacheCounts, CacheTier }
+import type { Billing, Cache, CacheConfig, CacheTier } from '../../types'
+export type { Billing, Cache, CacheConfig, CacheTier }
 
 export type TierOf = { tier: CacheTier; from: 'pin' | 'switch' | 'default'; isEstimate: boolean }
 

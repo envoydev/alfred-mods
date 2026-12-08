@@ -6,22 +6,19 @@ import type { EngineInterface } from 'claude-code'
 import type { Handoff, PlanPart, SaveTrigger, SaveInput, SaveResult, ScoresPart } from './types'
 import { chosenPlansDir, creditedPlan, scoresView } from '../plan/plan'
 import { FILE_PLANS_FOLDER } from '../plan/constants'
-import { FOREIGN, HANDOFF_PATH, HANDOFF_USAGE, MARKER, MODES, RESUME_WINDOW_MS, RESUME_PROMPT, TOASTS, gitPart, handoffPercent, handoffText, isThreshold, nextStep, parseStatus, percentOf, stepUnder, stepsOf } from './handoff'
+import { FOREIGN, HANDOFF_PATH, MARKER, RESUME_WINDOW_MS, RESUME_PROMPT, TOASTS, gitPart, handoffPercent, handoffText, nextStep, parseStatus, percentOf, stepUnder, stepsOf } from './handoff'
 import { readBreakdown } from '../context/effects'
 import { readLive, readSession, readUsage } from '../session/effects'
 import { readStack } from '../stack/effects'
 import { readStats } from '../tools/effects'
 import { readAgents } from '../agents/effects'
-import { mask, maskForFile } from '../rec/mask'
-import { compactNow } from '../cache/effects'
-import type { Pending, MatchedInput } from '../core/types'
+import { maskForFile } from '../rec/mask'
 import { planViewOf, readPlans, readTasks } from '../plan/effects'
 import { runwayOf } from '../stack/stack'
 import { clockText, tokensText } from '../core/format'
-import { loadSettings, resolvedSettings, writeUserField, settingsInForce } from '../settings/effects'
-import { readView } from '../inspect/effects'
+import { settingsInForce } from '../settings/effects'
+import { readView } from '../view/effects'
 import { toast } from '../core/effects'
-import { sourceLabel } from '../settings/settings'
 
 const INITIAL_HANDOFF: Handoff = {
   mode: 'ask', threshold: 80, compactPoint: null, handledStep: null, isAskUp: false, lastSave: null, stackStatus: { state: 'none', reason: null },
@@ -88,7 +85,7 @@ async function compactPointOf($: EngineInterface, window: number): Promise<numbe
 }
 
 // A save runs from a 0 ms timer, so no hook waits on git; a request while one runs joins it
-function startSave($: EngineInterface, by: SaveTrigger): Promise<SaveResult> {
+export function startSave($: EngineInterface, by: SaveTrigger): Promise<SaveResult> {
   if (handoffMemory.saving !== null) return handoffMemory.saving
   const saving = new Promise<SaveResult>(resolve => {
     $.clock.after(0, () => {
@@ -167,9 +164,9 @@ async function readSaveInput($: EngineInterface, at: number, git: string[]): Pro
       plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps }
       const own = plans.scoreFiles.find(scoreFile =>
         scoreFile.value !== null && scoreFile.value.subject.kind === 'plan' && scoreFile.value.subject.ref === credited.name)
-      const sv = own === undefined || own.value === null ? null : scoresView(own.value)
-      if (own !== undefined && sv !== null) {
-        scores = { name: own.name, totals: sv.totals, open: sv.open.map(finding => ({ id: finding.id, text: finding.text, severity: finding.severity })) }
+      const ownScores = own === undefined || own.value === null ? null : scoresView(own.value)
+      if (own !== undefined && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map(finding => ({ id: finding.id, text: finding.text, severity: finding.severity })) }
       }
     }
   }
@@ -195,17 +192,6 @@ export async function saveNow($: EngineInterface): Promise<void> {
 // r: the ask comes down until the next step
 export async function dismissAsk($: EngineInterface): Promise<void> {
   await updateHandoff($, current => (current.isAskUp ? { ...current, isAskUp: false } : current))
-}
-
-// c: a save first, unless one was made at this step, then Phase 2's compaction; a failed save compacts nothing, so
-// the context is never lost without its handoff
-export async function saveThenCompact($: EngineInterface, pending: Pending): Promise<void> {
-  const stored = await readHandoff($)
-  await dismissAsk($)
-  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
-    if (!(await startSave($, 'compact')).isOk) return
-  }
-  await compactNow($, pending)
 }
 
 // A /clear within 2 hours of the last save fills the resume prompt into an empty draft, once; a draft that is not
@@ -240,7 +226,7 @@ export async function stepHandoff($: EngineInterface, tokens: number | undefined
 
 // The state line a bare /auto-handoff prints: the mode, the threshold, F8's context percent and the last save; stood
 // down, the runway while it applies, as the HANDOFF row
-async function handoffStateLine($: EngineInterface): Promise<string> {
+export async function handoffStateLine($: EngineInterface): Promise<string> {
   const stored = await readHandoff($)
   const usage = await readUsage($)
   const percent = handoffPercent(stored, usage)
@@ -273,39 +259,9 @@ export async function followStatusFile($: EngineInterface, text: string | null, 
   if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow)
 }
 
-export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'auto-handoff' }>, pending: Pending) {
-  const args = e.args.trim().toLowerCase()
-  if (args === 'now') {
-    await saveNow($)
-    return { text: `Saving a handoff to ${HANDOFF_PATH}.` }
-  }
-  // The ask's c and r, for a screen where its keys and clicks do not reach the mod (the user, 2026-11-12)
-  if (args === 'compact') {
-    void saveThenCompact($, pending)
-    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` }
-  }
-  if (args === 'later') {
-    if (!(await readHandoff($)).isAskUp) return { text: 'No handoff ask is up.' }
-    await dismissAsk($)
-    return { text: 'The handoff ask is down until the next step.' }
-  }
-  const mode = MODES.find(mode => mode === args)
-  if (mode !== undefined) return { text: mask(await writeUserField($, 'handoff', mode)) }
-  // 'at 70', as 0.7 took it, or a bare '70'
-  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args)
-  if (at !== null) {
-    const word = at[1] ?? at[2] ?? ''
-    const percent = /^\d+$/.test(word) ? Number(word) : NaN
-    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.\n${HANDOFF_USAGE}` }
-    return { text: mask(await writeUserField($, 'handoffAt', percent)) }
-  }
-  await loadSettings($)
-  const state = await handoffStateLine($)
-  const from = resolvedSettings()?.from
-  const sources = (await readHandoff($)).stackStatus.state === 'stood-down' || from === undefined
-    ? ''
-    : ` · mode from ${sourceLabel(from.handoff, '/auto-handoff')} · first ask from ${sourceLabel(from.handoffAt, '/auto-handoff')}`
-  return { text: mask(`${state}${sources}\n${HANDOFF_USAGE}`) }
+// The step the last save was made at, which c does not save again
+export function savedStep(): number | null {
+  return handoffMemory.savedStep
 }
 
 // A compaction's pending re-arm and the step saved at belong to the conversation before

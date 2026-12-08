@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { mask } from '../rec/mask'
 import { printable } from './format'
+import { pressFailedText } from './press'
 
 export async function readTextFile($: EngineInterface, path: string): Promise<string | null> {
   try {
@@ -9,6 +10,11 @@ export async function readTextFile($: EngineInterface, path: string): Promise<st
   } catch {
     return null
   }
+}
+
+// The session's project root, else its working folder where the root is not known
+export function readRootOrCwd($: EngineInterface): Promise<string> {
+  return $.session.root().catch(() => $.session.cwd())
 }
 
 // '/inspect close' and '/rec words close': a pane closes from the prompt, as the main screen takes no click on its mark
@@ -29,4 +35,23 @@ export function toast($: EngineInterface, text: string, timeoutMs?: number): voi
   const shown = mask(printable(text))
   if (timeoutMs === undefined) $.ui.toast(shown)
   else $.ui.toast(shown, { timeoutMs })
+}
+
+// A press's work, settled: a failure of it, thrown or rejected, is told in a toast and never dropped
+export function settlePress($: EngineInterface, work: () => unknown): () => Promise<void> {
+  return async () => {
+    try {
+      await work()
+    } catch (error) {
+      try {
+        toast($, pressFailedText(error))
+      } catch {
+        // Nowhere left to tell it: the press must still settle, as draw.tsx drops what it returns
+      }
+    }
+  }
+}
+
+export function settlePresses($: EngineInterface, press: Readonly<Record<string, () => unknown>>): Record<string, () => Promise<void>> {
+  return Object.fromEntries(Object.entries(press).map(([key, work]) => [key, settlePress($, work)]))
 }

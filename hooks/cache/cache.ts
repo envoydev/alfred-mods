@@ -6,7 +6,7 @@ import type { ModelUsage, RenderSurface } from 'claude-code'
 import { barText, toneOf, tokensText, usdText } from '../core/format'
 import type { Billing, Cache, CacheConfig, CacheTier, CacheView, TierOf } from './types'
 import type { Line, Tone } from '../core/types'
-import { IDLE_COMPACT_SURFACES } from './constants'
+import { IDLE_COMPACT_DEFAULT_TOKENS, IDLE_COMPACT_FLOOR_TOKENS, IDLE_COMPACT_SURFACES } from './constants'
 import type { RateWindow } from '../session/types'
 
 const TTL_MS: Record<CacheTier, number> = { '5m': 300_000, '1h': 3_600_000 }
@@ -43,7 +43,7 @@ export function pinOf(sources: { force5m?: string; ttl?: string; setting?: unkno
 export function idleOf(sources: { idleCompaction?: unknown; autoCompactEnabled?: unknown; disableAutoCompact?: string; minTokens?: string }): Pick<CacheConfig, 'isIdleCompactOff' | 'idleMinTokens'> {
   const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? '') !== ''
   const minTokens = /^\d+$/.test(sources.minTokens ?? '') ? Number(sources.minTokens) : 0
-  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(100_000, minTokens) : 200_000 }
+  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS }
 }
 
 

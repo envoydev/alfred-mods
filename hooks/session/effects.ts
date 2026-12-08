@@ -7,28 +7,16 @@ import type { Live, Session, Pace, RunningCall, Totals, Turn, Usage, RateWindow 
 import type { Place } from '../place/types'
 import type { RuleEntry } from '../context/types'
 import { withPlace } from '../place/place'
-import { baseWrites, dayUsd, recordWrites } from './cost'
+import { baseWrites, dayUsd, recordWrites, staleKeys } from './cost'
 import type { TimeEntries } from '../plan/types'
 import { localDate } from '../core/forecast'
-import { staleKeys } from '../plan/steptime'
 import { fingerprint, whenText } from '../core/format'
 import { dropPassed, nextWindows, storedWindows, rateWindowsOf } from './windows'
-import { syncStatusLine } from '../band/effects'
 import { WINDOW_LABEL } from '../band/constants'
 import { resetAtOf } from '../band/gauges'
-import { trackAgentStep, finishLoop, readAgents, readLoops, updateAgentRow } from '../agents/effects'
-import { refreshAccount } from '../account/effects'
-import { refreshKit } from '../kit/effects'
-import { addStepMark, closeLoopSlices, openLoopSlice, schedulePlanReload } from '../plan/effects'
-import type { Pending, HookInput, HookNext } from '../core/types'
-import { addCacheRequest, armCacheToast, readCacheConfig } from '../cache/effects'
-import { stepMarkOf, statusAt } from '../agents/agents'
-import { stepHandoff } from '../handoff/effects'
+import type { HookInput } from '../core/types'
 import { toast } from '../core/effects'
-import { takeRecNote } from '../rec/effects'
-import { followConversation } from '../lifecycle/effects'
-import { startTurnRecord } from '../prompt/effects'
-import type { ToolCall } from '../tools/types'
+import { MID_TURN_READ_MS, MIN_TURN_SPEND_USD, PACE_POINTS_KEPT, TURNS_KEPT, WAITING_PROMPTS_KEPT, WINDOW_TOAST_MARKS } from './constants'
 
 const INITIAL_TURNS: Turn[] = []
 const turnsAtom = atom({ plugin: 'alfred-mods', key: 'turns' } as const, INITIAL_TURNS, { shape: 'turns-2' })
@@ -122,8 +110,6 @@ const storedWindowsMemory = { stored: null as string | null }
 // When the band's figures were last read mid-turn: the tick reads them at most this often while a turn runs or an
 // agent is live, since a foreground agent holds the main loop and no main step fires until it ends
 const midTurnMemory = { at: -Infinity }
-
-const MID_TURN_READ_MS = 5000
 
 // The session's cost at the main loop's turn.start, by turn id (spec C4); the main loop runs one turn at a time, so it
 // holds one. A /clear empties it: a turn across it has no start read in the new session.
@@ -303,7 +289,6 @@ export async function refreshUsageMidTurn($: EngineInterface): Promise<void> {
   const isToday = todayCost !== null && todayCost.date === localDate(midTurnMemory.at)
   const today = isToday && reading.cost !== undefined ? todayCost.today + Math.max(0, reading.cost.usd - todayCost.cost) : undefined
   await writeUsageReading($, reading, today)
-  await syncStatusLine($)
 }
 
 // A session first seen now takes its cost so far as the baseline: spend a /clear or a resume carries over
@@ -326,13 +311,13 @@ async function trackPace($: EngineInterface, windows: RateWindow[], now: number)
       const toasted = same ? prev.toastedMarks : []
       const last = points[points.length - 1]
       const marks = WINDOW_LABEL[rateWindow.kind] !== undefined && last !== undefined
-        ? [75, 90].filter(mark => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark))
+        ? WINDOW_TOAST_MARKS.filter(mark => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark))
         : []
       if (marks.length > 0) {
         const reset = resetAtOf(rateWindow)
         due.push(`${WINDOW_LABEL[rateWindow.kind]} limit at ${Math.max(...marks)}%, resets ${reset === null ? 'later' : whenText(reset)}`)
       }
-      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-20), toastedMarks: [...toasted, ...marks] }
+      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-PACE_POINTS_KEPT), toastedMarks: [...toasted, ...marks] }
     }
     return out
   })
@@ -340,7 +325,7 @@ async function trackPace($: EngineInterface, windows: RateWindow[], now: number)
 }
 
 // The main loop's turn ends: it joins the timeline, the live counts start over, and today's cost is brought up
-async function endMainTurn($: EngineInterface, turnId: string, durationMs: number, endReason: Turn['endReason'], used: { tokensIn: number; tokensOut: number }): Promise<void> {
+export async function endMainTurn($: EngineInterface, turnId: string, durationMs: number, endReason: Turn['endReason'], used: { tokensIn: number; tokensOut: number }): Promise<void> {
   const reading = await $.session.usage()
   const now = await $.clock.now()
   const before = await readSession($)
@@ -353,9 +338,9 @@ async function endMainTurn($: EngineInterface, turnId: string, durationMs: numbe
     const turn: Turn = {
       turnNumber: before.turnCount + 1, turnId, promptAt: counts.promptAt,
       replyAt: now, durationMs, ...used, toolCalls: counts.toolCalls, toolFailures: counts.toolFailures,
-      contextPercent: reading.context.percent ?? null, endReason, spendUsd: spend !== null && spend >= 0.005 ? spend : null,
+      contextPercent: reading.context.percent ?? null, endReason, spendUsd: spend !== null && spend >= MIN_TURN_SPEND_USD ? spend : null,
     }
-    return [...list, turn].slice(-50)
+    return [...list, turn].slice(-TURNS_KEPT)
   })
   await updateSession($, session => ({ ...session, lastReplyAt: now, turnCount: session.turnCount + 1 }))
   await resetLive($)
@@ -363,130 +348,70 @@ async function endMainTurn($: EngineInterface, turnId: string, durationMs: numbe
   await refreshUsage($, reading.cost !== undefined ? await readTodayUsd($, now) : undefined)
 }
 
-export async function trackTurnStart($: EngineInterface, e: HookInput<'turn.start'>, next: HookNext<'turn.start'>) {
-  const now = await $.clock.now()
-  // An agent's turn can start before its spawn resolves: its slice opens either way
-  await openLoopSlice($, e.agentId ?? 'main', now)
-  if (e.agentId !== undefined) {
-    await updateAgentRow($, e.agentId, agentRow => ({ ...agentRow, status: 'running', endedAt: null }))
-    const row = (await readAgents($)).find(agentRow => agentRow.id === e.agentId)
-    if (row !== undefined) await addStepMark($, stepMarkOf(row))
-  }
-  if (e.agentId === undefined) {
-    const startedAt = now
-    // The turn answers the waiting prompt with its text; the prompts waiting before it never started a turn
-    const key = fingerprint(e.text)
-    const waiting = (await readSession($)).waitingPrompts
-    const promptAt = waiting.find(prompt => prompt.fingerprint === key)?.at ?? null
-    if (promptAt !== null) {
-      await updateSession($, session => {
-        const i = session.waitingPrompts.findIndex(prompt => prompt.fingerprint === key)
-        return { ...session, lastPromptAt: promptAt, waitingPrompts: i < 0 ? session.waitingPrompts : session.waitingPrompts.slice(i + 1) }
-      })
-    }
-    await startTurnRecord($, e.text.length, now)
-    await updateLive($, () => ({ turnId: e.turnId, startedAt, toolCalls: 0, toolFailures: 0, runningCalls: [], promptAt }))
-    turnSpendMemory.clear()
-    try {
-      const cost = (await $.session.usage()).cost
-      if (cost !== undefined) turnSpendMemory.set(e.turnId, cost.usd)
-    } catch {
-      // No start read: the turn's spend is unknown
-    }
-  }
-  return next(e)
-}
-
-export async function* trackTurnStep($: EngineInterface, e: HookInput<'turn.step'>, next: HookNext<'turn.step'>, pending: Pending) {
-  if (e.agentId !== undefined) {
-    const step = yield* next(e)
-    try {
-      await trackAgentStep($, e, step)
-    } catch {
-      // The row's figures are lost; the step itself stands
-    }
-    return step
-  }
-  let startedAt: number | null = null
-  try {
-    startedAt = await $.clock.now()
-  } catch {
-    // A step with no start time streams with no timing
-  }
-  // Before the request goes, so the band names its model and effort while it runs
-  try {
-    await updateSession($, session => ({ ...session, model: e.model, effort: e.effort === undefined ? null : String(e.effort), effortFrom: 'step' }))
-  } catch {
-    // The band keeps the last model and effort; the step itself goes on
-  }
-  const step = yield* next(e)
-  try {
-    const output = step.usage?.output_tokens
-    if (output !== undefined && startedAt !== null) {
-      const ms = (await $.clock.now()) - startedAt
-      await updateTotals($, totals => ({ ...totals, stepOutput: totals.stepOutput + output, stepMs: totals.stepMs + ms }))
-    }
-    const stepUsage = step.usage
-    const at = startedAt
-    if (stepUsage !== null && at !== null && stepUsage.input_tokens + stepUsage.cache_read_input_tokens + stepUsage.cache_creation_input_tokens > 0) {
-      await addCacheRequest($, stepUsage, at)
-      await armCacheToast($, pending)
-    }
-  } catch {
-    // The step's figures are lost; the step itself stands
-  }
-  try {
-    await refreshUsageMidTurn($)
-  } catch {
-    // The band keeps its last figures; the step itself stands
-  }
-  return step
-}
-
-export async function trackTurnEnd($: EngineInterface, e: HookInput<'turn.complete'>, next: HookNext<'turn.complete'>, pending: Pending) {
-  const done = await next(e)
-  await closeLoopSlices($, pending, [e.agentId ?? 'main'], await $.clock.now(), false)
-  if (e.agentId !== undefined && !(await readAgents($)).some(agentRow => agentRow.id === e.agentId)) {
-    const id = e.agentId
-    if ((await readLoops($)).some(loop => loop.id === id)) await finishLoop($, id)
-    return done
-  }
-  if (e.agentId !== undefined) {
-    const now = await $.clock.now()
-    const reason = e.reason
-    const answer = e.answer
-    await updateAgentRow($, e.agentId, row => ({
-      ...row, status: statusAt(reason, row.isTeammate), endedAt: now, report: answer === '' ? row.report : answer.slice(0, 4000),
-    }))
-  }
-  const turnUsage = e.usage
-  if (turnUsage !== undefined) {
-    await updateTotals($, totals => ({
-      ...totals,
-      input: totals.input + turnUsage.input_tokens + turnUsage.cache_read_input_tokens + turnUsage.cache_creation_input_tokens,
-      output: totals.output + turnUsage.output_tokens,
-      cacheRead: totals.cacheRead + turnUsage.cache_read_input_tokens,
-      cacheWrite: totals.cacheWrite + turnUsage.cache_creation_input_tokens,
-    }))
-  }
-  if (e.agentId === undefined) {
-    const tokensIn = turnUsage === undefined ? 0 : turnUsage.input_tokens + turnUsage.cache_read_input_tokens + turnUsage.cache_creation_input_tokens
-    await endMainTurn($, e.turnId, e.durationMs, e.reason, { tokensIn, tokensOut: turnUsage?.output_tokens ?? 0 })
-    await readCacheConfig($)
-    await armCacheToast($, pending)
-    schedulePlanReload($, pending)
-    // Off the hook: the config and kit reads wait for the clock's next turn
-    $.clock.after(0, () => {
-      refreshAccount($, false).catch(() => undefined)
-      refreshKit($).catch(() => undefined)
+// The waiting prompt that this turn's text answers is taken: its time is the turn's prompt time, and the prompts waiting
+// before it, which never started a turn, go with it. Returns its time, or null when no waiting prompt matches.
+export async function takeWaitingPrompt($: EngineInterface, text: string): Promise<number | null> {
+  const key = fingerprint(text)
+  const waiting = (await readSession($)).waitingPrompts
+  const promptAt = waiting.find(prompt => prompt.fingerprint === key)?.at ?? null
+  if (promptAt !== null) {
+    await updateSession($, session => {
+      const i = session.waitingPrompts.findIndex(prompt => prompt.fingerprint === key)
+      return { ...session, lastPromptAt: promptAt, waitingPrompts: i < 0 ? session.waitingPrompts : session.waitingPrompts.slice(i + 1) }
     })
   }
-  return done
+  return promptAt
 }
 
-export async function trackMeasure($: EngineInterface, e: HookInput<'session.measure'>, next: HookNext<'session.measure'>) {
-  const measured = await next(e)
-  const at = await $.clock.now()
+// The main loop's turn starts: the live row, and the session's cost at that moment as the turn's spend baseline
+export async function startMainTurn($: EngineInterface, turnId: string, startedAt: number, promptAt: number | null): Promise<void> {
+  await updateLive($, () => ({ turnId, startedAt, toolCalls: 0, toolFailures: 0, runningCalls: [], promptAt }))
+  turnSpendMemory.clear()
+  try {
+    const cost = (await $.session.usage()).cost
+    if (cost !== undefined) turnSpendMemory.set(turnId, cost.usd)
+  } catch {
+    // No start read: the turn's spend is unknown
+  }
+}
+
+// The model and effort a main-loop step goes out with, before its request, so the band names them while it runs
+export async function setStepModel($: EngineInterface, model: string, effort: string | null): Promise<void> {
+  await updateSession($, session => ({ ...session, model, effort, effortFrom: 'step' }))
+}
+
+// A main-loop step's output tokens and the time it took
+export async function addStepTotals($: EngineInterface, output: number, ms: number): Promise<void> {
+  await updateTotals($, totals => ({ ...totals, stepOutput: totals.stepOutput + output, stepMs: totals.stepMs + ms }))
+}
+
+// A finished turn's token use, added to the session's totals
+export async function addTurnTotals($: EngineInterface, turnUsage: NonNullable<HookInput<'turn.complete'>['usage']>): Promise<void> {
+  await updateTotals($, totals => ({
+    ...totals,
+    input: totals.input + turnUsage.input_tokens + turnUsage.cache_read_input_tokens + turnUsage.cache_creation_input_tokens,
+    output: totals.output + turnUsage.output_tokens,
+    cacheRead: totals.cacheRead + turnUsage.cache_read_input_tokens,
+    cacheWrite: totals.cacheWrite + turnUsage.cache_creation_input_tokens,
+  }))
+}
+
+// A typed prompt waits for the turn that answers it, the oldest dropped past the limit
+export async function addWaitingPrompt($: EngineInterface, at: number, key: string): Promise<void> {
+  await updateSession($, current => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key }].slice(-WAITING_PROMPTS_KEPT) }))
+}
+
+// A waiting prompt a plugin beneath rewrote is re-keyed to the text that went on, or dropped when none did
+export async function settleWaitingPrompt($: EngineInterface, at: number, key: string, settled: string | null): Promise<void> {
+  await updateSession($, session => ({
+    ...session,
+    waitingPrompts: settled === null ? session.waitingPrompts.filter(prompt => prompt.at !== at || prompt.fingerprint !== key)
+      : session.waitingPrompts.map(prompt => (prompt.at === at && prompt.fingerprint === key ? { at, fingerprint: settled } : prompt)),
+  }))
+}
+
+// A main-loop measure: the usage reading, the windows stored for the next session, and the pace toasts due
+export async function recordMeasure($: EngineInterface, e: HookInput<'session.measure'>, at: number): Promise<void> {
   const fresh = rateWindowsOf(e.rateLimits)
   await updateUsage($, usage => {
     const { rateWindowsAt: _stored, ...rest } = usage
@@ -497,30 +422,6 @@ export async function trackMeasure($: EngineInterface, e: HookInput<'session.mea
   })
   await storeRateWindows($, fresh, at)
   for (const text of await trackPace($, fresh, at)) toast($, text)
-  await stepHandoff($, e.context.tokens, e.context.window)
-  await syncStatusLine($)
-  return measured
-}
-
-export async function trackPrompt($: EngineInterface, e: HookInput<'prompt.submit'>, next: HookNext<'prompt.submit'>, calls: Map<string, ToolCall>, pending: Pending) {
-  // A conversation no classic.SessionStart reported starts over before its first prompt, which carries REC's note
-  // even when the start-over fails
-  await followConversation($, 'prompt', calls, pending).catch(() => undefined)
-  if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return next(e)
-  const at = await $.clock.now()
-  const key = fingerprint(e.text)
-  await updateSession($, current => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key }].slice(-5) }))
-  const note = takeRecNote()
-  const entered = await next(note === null ? e : { ...e, context: [...(e.context ?? []), note] })
-  const settled = entered.drop === undefined ? fingerprint(entered.text) : null
-  if (settled !== key) {
-    await updateSession($, session => ({
-      ...session,
-      waitingPrompts: settled === null ? session.waitingPrompts.filter(prompt => prompt.at !== at || prompt.fingerprint !== key)
-        : session.waitingPrompts.map(prompt => (prompt.at === at && prompt.fingerprint === key ? { at, fingerprint: settled } : prompt)),
-    }))
-  }
-  return entered
 }
 
 // The model and Claude Code's version before the first step names them; a refused read leaves its value

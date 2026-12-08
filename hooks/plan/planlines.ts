@@ -2,10 +2,9 @@
 // styled segments. Every title, note and finding is file content: draw.tsx makes each printable and masks it.
 import { barText, fitLine, minutesText, widthOf } from '../core/format'
 import type { Line, Seg } from '../core/types'
-import { NO_PLAN_FILES_READ } from './constants'
+import { MINUTE_MS, NO_PLAN_FILES_READ } from './constants'
 import type { Finding, PlanView, Scores, ScoresView, StepRow, StepStatus } from './types'
 
-const MIN = 60_000
 const NOTE = '✎ your note integrated'
 
 const GLYPH: Record<StepStatus, Seg> = {
@@ -122,7 +121,7 @@ function timeOf(row: StepRow): string {
 function stepRows(rows: StepRow[], indent: string, withEstimate: boolean, columns: number): Line[] {
   const times = rows.map(timeOf)
   const timeWidth = Math.max(0, ...times.map(text => text.length))
-  const ests = rows.map(row => (withEstimate && row.step.estimateMin !== null ? `est ${minutesText(row.step.estimateMin * MIN)}` : ''))
+  const ests = rows.map(row => (withEstimate && row.step.estimateMin !== null ? `est ${minutesText(row.step.estimateMin * MINUTE_MS)}` : ''))
   const rights = rows.map((_, i) => (ests[i] === '' ? times[i] ?? '' : `${(times[i] ?? '').padEnd(timeWidth)}   ${ests[i] ?? ''}`))
   const rightWidth = Math.max(0, ...rights.map(text => text.length))
   const natural = rows.map(row => `${fitLine(row.step.id, 12)} ${fitLine(row.step.title, 60)}`.length + (row.notes.length > 0 ? NOTE.length + 3 : 0))

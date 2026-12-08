@@ -3,6 +3,7 @@
 import { reportLine } from '../agents/agents'
 import { durationText, fitLine, tokensText, widthOf } from '../core/format'
 import { isRecord } from '../core/guards'
+import { withoutTrailingSeparators } from '../core/folders'
 import type { Line, Seg } from '../core/types'
 import { RUNNING_STATUS, WAITING_STATUS } from './constants'
 import type { CompactCall, RowContext } from './types'
@@ -60,7 +61,7 @@ function todoCounts(todos: unknown): string {
 // A path as read from the project folder; outside it, the path as it is
 function fromProject(path: string, cwd: string | null | undefined): string {
   if (cwd === null || cwd === undefined || cwd === '') return path
-  const base = cwd.replace(/[\\/]+$/, '')
+  const base = withoutTrailingSeparators(cwd)
   return path.startsWith(`${base}/`) || path.startsWith(`${base}\\`) ? path.slice(base.length + 1) : path === base ? '.' : path
 }
 

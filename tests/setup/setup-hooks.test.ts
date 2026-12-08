@@ -295,3 +295,45 @@ test('a folder given with the command asks nothing', async ($, on) => {
   await alfred($, 'init', '.alfred')
   expect(asked).toEqual([])
 })
+
+// The no-answer init opens the pane; a later init or configure that resolves a folder answers in chat and takes the
+// pane down, as on the terminal's main screen nothing in it takes a press
+test('the pane a no-answer init opened closes after an init that writes a folder', async ($, on) => {
+  const { closed, panes } = await start($, on)
+  await alfred($, 'init')
+  expect(panes.map(p => p.id)).toEqual(['alfred-mods-setup'])
+  await alfred($, 'init', '.alfred')
+  expect(closed).toEqual(['alfred-mods-setup'])
+  expect(panes).toEqual([])
+})
+
+test('the pane a no-answer init opened closes after a configure that writes a folder', async ($, on) => {
+  const { closed } = await start($, on)
+  await alfred($, 'init')
+  await alfred($, 'configure', 'default')
+  expect(closed).toEqual(['alfred-mods-setup'])
+})
+
+test('the pane a no-answer init opened closes after an init that keeps the folder a file sets', async ($, on) => {
+  const { closed, sources } = await start($, on)
+  await alfred($, 'init')
+  sources.project['alfred-mods'] = { plansFolder: '.alfred' }
+  expect(await alfred($, 'init')).toContain(ALFRED_LINE)
+  expect(closed).toEqual(['alfred-mods-setup'])
+})
+
+test('an init that writes a folder closes no pane when none is open', async ($, on) => {
+  const { closed } = await start($, on)
+  await alfred($, 'init', '.alfred')
+  expect(closed).toEqual([])
+})
+
+test('a press in the pane leaves it open', async ($, on) => {
+  const { closed, clock, panes } = await start($, on)
+  await alfred($, 'init')
+  const ui = await setupPane($)
+  await ui.press({ key: 'choose-.alfred' })
+  await clock.settle()
+  expect(closed).toEqual([])
+  expect(panes.map(p => p.id)).toEqual(['alfred-mods-setup'])
+})

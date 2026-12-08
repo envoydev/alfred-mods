@@ -2,7 +2,7 @@
 // it - 'Personal' for a free, Pro or Max account, the company's name for any other
 import { expect, test } from 'claude-code/testing'
 
-import { configPathOf, kindOf, orgOf } from '../../hooks/account/account'
+import { configPathOf, homeFolderOf, kindOf, orgOf } from '../../hooks/account/account'
 
 const configWith = (account: unknown): string => JSON.stringify({ numStartups: 3, oauthAccount: account })
 
@@ -10,6 +10,15 @@ test('the config is in CLAUDE_CONFIG_DIR when it is set, else in the home folder
   expect(configPathOf({ configDir: '/cfg', home: '/home/u' })).toBe('/cfg/.claude.json')
   expect(configPathOf({ configDir: '', home: '/home/u' })).toBe('/home/u/.claude.json')
   expect(configPathOf({ configDir: '', home: '' })).toBeNull()
+})
+
+// Claude Code's home folder is os.homedir()'s: USERPROFILE on Windows, HOME elsewhere (nodejs.org/api/os.html)
+test('the home folder is USERPROFILE on Windows, HOME on any other platform, and USERPROFILE first with none known', () => {
+  expect(homeFolderOf('windows', 'C:/Users/u', '/c/msys64/home/u')).toBe('C:/Users/u')
+  expect(homeFolderOf('macos', '/mnt/c/Users/u', '/Users/u')).toBe('/Users/u')
+  expect(homeFolderOf('wsl', '/mnt/c/Users/u', '/home/u')).toBe('/home/u')
+  expect(homeFolderOf('linux', '/mnt/c/Users/u', '')).toBe('/mnt/c/Users/u')
+  expect(homeFolderOf(undefined, '/home/u', '/other')).toBe('/home/u')
 })
 
 test('trailing separators of the folder are dropped, a backslash one too', () => {
@@ -72,4 +81,8 @@ test('kindOf is null for any other type, none, no account or text that is no JSO
   for (const organizationType of ['claude_other', 7, null, undefined]) expect(kindOf(configWith({ organizationType, organizationName: 'Acme Inc' }))).toBeNull()
   expect(kindOf(JSON.stringify({ numStartups: 3 }))).toBeNull()
   for (const text of ['', '{ bad', '[]', 'null']) expect(kindOf(text)).toBeNull()
+})
+
+test('kindOf is null for an organization type that names a property every object has', () => {
+  for (const organizationType of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) expect(kindOf(configWith({ organizationType, organizationName: 'Acme Inc' }))).toBeNull()
 })

@@ -106,5 +106,9 @@ jobs:
       - name: npm install
         run: npm install --ignore-scripts --no-audit --no-fund
 
+      # The committed dist/ is what an install loads: it must be what the source builds to
+      - name: npm run build:check
+        run: npm run build:check
+
       - name: npm run typecheck
         run: npm run typecheck

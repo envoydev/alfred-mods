@@ -5,7 +5,7 @@ import type { Engine } from 'claude-code/testing'
 import type { RenderSurface, RenderViewport } from 'claude-code'
 
 import { underRows } from '../../hooks/band/band'
-import { START, engine, engineSites, failState, rows, stubAll } from '../kit'
+import { START, engine, engineSites, failState, measureAt as measure, rows, stubAll } from '../kit'
 
 const ABOVE = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 160, scroll: { offset: 0, bodyRows: 12 }, view: {} }
 const HINT = { isDraft: false, isWorking: false, hint: '? for shortcuts' }
@@ -16,8 +16,6 @@ const footer = ($: Engine, surface: RenderSurface = 'terminal', viewport: Render
   $.ui.mount({ plugin: 'alfred-mods', surface, component: 'PromptHint', props: HINT, viewport })
 const above = ($: Engine, surface: RenderSurface = 'terminal', props = ABOVE) =>
   $.ui.mount({ plugin: 'alfred-mods', surface, component: 'AbovePrompt', props, viewport: MAIN })
-const measure = ($: Engine, percent: number) =>
-  $.session.measure({ context: { tokens: percent * 2000, window: 200_000, percent }, rateLimits: [], changed: ['context'] })
 
 // The first child of the drawn tree, as text: Claude Code's own line, which the engineSites stub draws as its props
 const first = async (ui: { drawn: () => Promise<unknown> }): Promise<string> =>

@@ -13,7 +13,7 @@ export function stubTranscript(on: On, o: TranscriptOptions = {}): void {
 
 // The kit's stub of `$.tool.list()`, which the MCP state reads for the servers whose tools show: `names` is what the list
 // holds now, a test changes it mid-test; a name starting `mcp__` is an MCP server's tool; `refuse` makes the call fail
-export type ToolsStub = { names: string[]; calls: number; refuse: boolean }
+type ToolsStub = { names: string[]; calls: number; refuse: boolean }
 
 export function stubTools(on: On, names: string[] = []): ToolsStub {
   const tools: ToolsStub = { names, calls: 0, refuse: false }

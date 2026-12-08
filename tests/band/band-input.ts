@@ -3,6 +3,7 @@ import type { BandInput } from '../../hooks/band/types'
 import type { Cache } from '../../hooks/cache/types'
 import type { Line, Seg } from '../../hooks/core/types'
 import type { Usage } from '../../hooks/session/types'
+import { lineText } from '../kit'
 
 export const NOW = Date.parse('2026-10-28T14:00:00Z')
 export const CACHE: Cache = {
@@ -13,10 +14,10 @@ export const USAGE: Usage = {
   contextTokens: 60_000, contextWindow: 200_000, contextPercent: 30, startedAt: NOW - 59 * 60_000, costUsd: 1.29, todayUsd: 10.46, readingAt: NOW,
   rateWindows: [{ kind: 'five_hour', percentUsed: 15, resetsAt: '2026-10-28T17:00:00Z' }],
 }
-export const PLACE = { project: 'Example', folder: 'Frontend/src/app', branch: 'develop', sync: { ahead: 1, behind: 2 }, changes: { added: 12, removed: 3 } }
+const PLACE = { project: 'Example', folder: 'Frontend/src/app', branch: 'develop', sync: { ahead: 1, behind: 2 }, changes: { added: 12, removed: 3 } }
 export const REC = { level: 'on' as const, words: 0 }
 export const STRICT = { level: 'strict' as const, words: 0 }
-export const IDLE = { turnId: null, startedAt: null, toolCalls: 0, toolFailures: 0, runningCalls: [], promptAt: null }
+const IDLE = { turnId: null, startedAt: null, toolCalls: 0, toolFailures: 0, runningCalls: [], promptAt: null }
 
 // The full band's idle session with one reading, and an account unless a test says none
 export function input(o: Partial<BandInput> = {}): BandInput {
@@ -37,5 +38,5 @@ export function input(o: Partial<BandInput> = {}): BandInput {
 // Before any reading: no turn, no context percent and no model, so the band has no body
 export const NO_READING: Partial<BandInput> = { turns: [], usage: { ...USAGE, contextPercent: null, rateWindows: [] }, session: { ...input().session, model: null } }
 
-export const text = (line: readonly object[]): string => line.map(seg => ('text' in seg && typeof seg.text === 'string' ? seg.text : '')).join('')
+export const text = (line: readonly Seg[]): string => lineText(line)
 export const texts = (lines: Line[]): string[] => lines.map(text)

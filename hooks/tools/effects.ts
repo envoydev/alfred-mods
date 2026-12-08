@@ -6,11 +6,10 @@ import type { EngineInterface } from 'claude-code'
 import type { ToolCall, CompactCall, Failure, Outcome, Quiet, ToolStat } from './types'
 import { addRunningCall, addLoadedSkill, countMainCall, readLive, settleRunningCall } from '../session/effects'
 import { classifyCall, foldFailure, tallyOutcome, targetOf, toolKey } from './outcome'
-import { isInspectDrawn, readView } from '../inspect/effects'
+import { isInspectDrawn, readView } from '../view/effects'
 import { isTrackedLoop, updateAgentRow } from '../agents/effects'
 import { keepNewest } from '../core/collections'
 import { settingsInForce } from '../settings/effects'
-import { syncStatusLine } from '../band/effects'
 import { actionOf } from '../agents/agents'
 import { isAllWait, waitMsOf } from '../plan/steptime'
 import { mask } from '../rec/mask'
@@ -23,7 +22,7 @@ import { isNoColor } from '../core/effects'
 import { rememberCall } from './calls'
 import { addWaitTime, closeCallWait, followTaskTools, openCallWait, schedulePlanReload } from '../plan/effects'
 import { isRecOn } from '../rec/effects'
-import { DEFAULT_COLUMNS, EDIT_TOOLS, OWN_PLUGIN } from './constants'
+import { DEFAULT_COLUMNS, EDIT_TOOLS, OWN_PLUGIN, SKILL_KEY_PREFIX } from './constants'
 
 const INITIAL_STATS: Record<string, ToolStat> = {}
 const statsAtom = atom({ plugin: 'alfred-mods', key: 'stats' } as const, INITIAL_STATS, { shape: 'stats-1' })
@@ -169,10 +168,9 @@ async function settleToolCall($: EngineInterface, id: string, call: ToolCall): P
   await settleRunningCall($, id, { isMain, isFirstSettle: before === null, failuresDelta: failed(outcome) - failed(before) })
   if (isMain && before === null) await countMainCall($)
   // A Skill call that failed loaded nothing, and one whose skill ran forked loaded it into a subagent
-  if (isMain && before === null && outcome === 'ok' && call.isFork !== true && call.key.startsWith('Skill: ')) {
-    await addLoadedSkill($, call.key.slice('Skill: '.length))
+  if (isMain && before === null && outcome === 'ok' && call.isFork !== true && call.key.startsWith(SKILL_KEY_PREFIX)) {
+    await addLoadedSkill($, call.key.slice(SKILL_KEY_PREFIX.length))
   }
-  await syncStatusLine($)
 }
 
 function keepErrorText(id: string, text: string): void {
@@ -295,7 +293,7 @@ export async function notePermissionDenied($: EngineInterface, e: HookInput<'cla
 
 export async function trackSkillPrompt($: EngineInterface, e: HookInput<'skill.prompt'>, next: HookNext<'skill.prompt'>, calls: Map<string, ToolCall>) {
   const prompted = await next(e)
-  const key = `Skill: ${e.skill}`
+  const key = `${SKILL_KEY_PREFIX}${e.skill}`
   const isFork = e.frontmatter.context === 'fork'
   const pending = [...calls.values()].find(call => !call.isSettled && call.key === key)
   if (pending !== undefined) {

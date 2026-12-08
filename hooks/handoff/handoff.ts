@@ -64,7 +64,7 @@ export function parseStatus(text: string, session: string): { state: 'stood-down
 }
 
 export const HANDOFF_PATH = '.claude/session-inspector/HANDOFF.md'
-export const HANDOFF_USAGE = 'Usage: /auto-handoff [ask|auto|off|at <percent>|now|compact|later]. The mode is the "handoff" field of "alfred-mods" in a settings file ("ask", "auto" or "off"), the first ask "handoffAt" (10 to 95); ask, auto, off and at <percent> set them in ~/.claude/settings.json. now saves a handoff, compact saves one then compacts, later puts the ask off until the next step.'
+export const handoffUsage = (userFile: string): string => `Usage: /auto-handoff [ask|auto|off|at <percent>|now|compact|later]. The mode is the "handoff" field of "alfred-mods" in a settings file ("ask", "auto" or "off"), the first ask "handoffAt" (10 to 95); ask, auto, off and at <percent> set them in ${userFile}. now saves a handoff, compact saves one then compacts, later puts the ask off until the next step.`
 
 // Where the stack publishes the session's status file: under `.alfred/state/` from the release after alfred-code 3.12.1,
 // under `.claude/session-inspector/` through it (and, relative to each turn's cwd, from older stacks)

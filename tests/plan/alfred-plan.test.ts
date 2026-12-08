@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { parseAlfredScoring, parseAlfredStatus } from '../../hooks/plan/alfredplan'
 import { planView, isPlanRunning, scoresView } from '../../hooks/plan/plan'
 import { scoreSeg } from '../../hooks/plan/planlines'
+import { lineText } from '../kit'
 import { SCORING_JSON, STATUS_JSON } from '../plans'
 
 const status = (over: Record<string, unknown> = {}): string => JSON.stringify({ ...JSON.parse(STATUS_JSON), ...over })
@@ -83,7 +84,7 @@ test('a withheld plan shows its newest score marked withheld, never as grading',
   expect(s?.isWithheld).toBe(true)
   const view = s === null ? null : scoresView(s)
   expect(view).toMatchObject({ shown: { round: 3, total: 82 }, isGrading: false, isWithheld: true })
-  const text = view === null ? '' : scoreSeg(view).map(seg => ('text' in seg ? seg.text : '')).join('')
+  const text = view === null ? '' : lineText(scoreSeg(view))
   expect(text).toContain(' withheld')
   expect(text).not.toContain('grading')
   // Another status, or none, leaves the old reading

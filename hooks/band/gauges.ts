@@ -107,7 +107,7 @@ export function timesOf(input: BandInput, isLive = false): { you: string | null;
 }
 
 // The prompt's and the reply's times, the first `upTo` of them that are known
-export function timeParts(input: BandInput, upTo = 2, isLive = false): string[] {
+function timeParts(input: BandInput, upTo = 2, isLive = false): string[] {
   const { you, claude } = timesOf(input, isLive)
   return [you, claude].filter((part): part is string => part !== null).slice(0, upTo)
 }
@@ -115,5 +115,5 @@ export function timeParts(input: BandInput, upTo = 2, isLive = false): string[] 
 // ' │ you 14:02 · Claude 14:05'
 export function times(input: BandInput, upTo = 2): Line {
   const parts = timeParts(input, upTo)
-  return parts.length === 0 ? [] : [{ text: ` │ ${parts.join(' · ')}`, tone: 'dim' }]
+  return parts.length === 0 ? [] : [{ text: `${ROW_JOIN}${parts.join(' · ')}`, tone: 'dim' }]
 }

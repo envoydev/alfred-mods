@@ -24,7 +24,6 @@ export const TRAILING_CR = /\r$/
 export const NON_ALPHANUMERIC = /[^A-Za-z0-9]/g
 export const PROJECTS_FOLDER = 'projects'
 export const TRANSCRIPT_SUFFIX = '.jsonl'
-export const TRAILING_SLASHES = /[\\/]+$/
 
 // UTF-8 length steps by code point
 export const UTF8_ONE_BYTE_MAX = 0x7f

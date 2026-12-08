@@ -20,14 +20,20 @@ export function claude(args: string[], stdio: StdioOptions = 'pipe'): SpawnSyncR
     return spawnSync(['claude', ...args.map(quote)].join(' '), { encoding: 'utf8', shell: true, stdio });
 }
 
-export interface ShippedCopy
+interface ShippedCopy
 {
     readonly copy: string;
     readonly fileCount: number;
 }
 
-// Runs `use` on a fresh copy and removes it after. Exits 2 when git cannot list the files.
-export function withShippedCopy(label: string, use: (shipped: ShippedCopy) => number): number
+// Where the copy's hooks/hooks.json names the hooks module: the bundle the install loads, or the source (`./register.ts`),
+// which the tests and the per-file static checks read
+export type HooksModule = 'bundle' | 'source';
+const SOURCE_MODULE = './register.ts';
+
+// Runs `use` on a fresh copy and removes it after. Exits 2 when git cannot list the files. With `hooksModule` 'source'
+// the copy's hooks/hooks.json names hooks/register.ts, not dist/register.mjs.
+export function withShippedCopy(label: string, use: (shipped: ShippedCopy) => number, hooksModule: HooksModule = 'bundle'): number
 {
     const ls = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
     if (ls.error || ls.status !== 0)
@@ -46,7 +52,16 @@ export function withShippedCopy(label: string, use: (shipped: ShippedCopy) => nu
             fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true });
             fs.copyFileSync(path.join(root, f), path.join(copy, f));
         }
+        if (hooksModule === 'source') pointAtSource(copy);
         return use({ copy, fileCount: files.length });
     }
     finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+}
+
+function pointAtSource(copy: string): void
+{
+    const file = path.join(copy, 'hooks', 'hooks.json');
+    const hooks = JSON.parse(fs.readFileSync(file, 'utf8')) as { modules?: string[] };
+    hooks.modules = [SOURCE_MODULE];
+    fs.writeFileSync(file, `${JSON.stringify(hooks, null, 2)}\n`);
 }

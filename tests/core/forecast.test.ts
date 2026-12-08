@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { paceForecast, spark, turnsLeft } from '../../hooks/core/forecast'
+import { MIN } from '../plans'
 
 test('turns left to 80%', () => {
   expect(turnsLeft([10, 20, 30])).toBe(5)
@@ -9,8 +10,6 @@ test('turns left to 80%', () => {
   expect(turnsLeft([70, 75, 82])).toBeNull()
   expect(turnsLeft([0, 1, 2, 3, 4, 5, 30])).toBe(9) // last 5 deltas 1,1,1,1,25: mean 5.8, ceil(50 / 5.8)
 })
-
-const MIN = 60_000
 
 test('pace against the reset', () => {
   const pts = [{ at: 0, percent: 10 }, { at: 10 * MIN, percent: 20 }, { at: 20 * MIN, percent: 30 }]

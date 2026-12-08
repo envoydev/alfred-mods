@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { RenderSurface, SessionUsage } from 'claude-code'
 
-import { SPAWN, START, SWITCH, engine, seedState, step, stepEngine, stubAll, watchState } from '../kit'
+import { SPAWN, START, SWITCH, engine, near, seedState, step, stepEngine, stubAll, watchState } from '../kit'
 import type { Cache } from '../../hooks/cache/types'
 import type { Session } from '../../hooks/session/types'
 
@@ -44,7 +44,7 @@ test('a model switch reports the tier under its billing and prices the rewrite',
 
   const c = state.get('cache') as Cache
   expect(c).toMatchObject({ tier: '1h', tierBilling: 'plan', rateModel: 'claude-opus-5-5', lastRequestAt: null })
-  expect(Math.abs((c.ratePerToken ?? 0) - 0.000008) < 1e-12).toBe(true)
+  expect(near(c.ratePerToken, 0.000008, 1e-12)).toBe(true)
 })
 
 test('a switch declined after PreModelSwitch keeps the cache warm', { timeoutMs: 30_000 }, async ($, on) => {
@@ -370,5 +370,5 @@ test('a resumed session prices the rewrite from its start', async ($, on) => {
 
   const c = state.get('cache') as Cache
   expect(c.tier).toBe(null)
-  expect(Math.abs((c.ratePerToken ?? 0) - 0.000008) < 1e-12).toBe(true)
+  expect(near(c.ratePerToken, 0.000008, 1e-12)).toBe(true)
 })

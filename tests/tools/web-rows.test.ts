@@ -4,10 +4,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DROPS_RESULT, callLine, groupLines } from '../../hooks/tools/compact'
+import { lineText } from '../kit'
 import type { Line } from '../../hooks/core/types'
 import type { CompactCall } from '../../hooks/tools/types'
 
-const text = (lines: Line[]): string[] => lines.map(l => l.map(s => ('text' in s ? s.text : '')).join(''))
+const text = (lines: Line[]): string[] => lines.map(l => lineText(l))
 const CALL: CompactCall = { tool: 'WebFetch', input: {}, output: undefined, isErrored: false, isInterrupted: false, outcome: null, reason: null }
 const PAGE_URL = 'https://code.claude.com/docs/en/plugins/mods/overview'
 const fetched = (more: Record<string, unknown> = {}) => ({ bytes: 43_110, code: 200, codeText: 'OK', result: 'r', durationMs: 1_400, url: PAGE_URL, ...more })

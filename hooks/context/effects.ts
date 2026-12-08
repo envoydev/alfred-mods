@@ -5,11 +5,12 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, SessionContextBreakdown } from 'claude-code'
 import type { Parts } from './types'
 import { NO_PARTS, partsOf } from './parts'
-import { TRAILING_SLASHES } from './constants'
+import { folderKey } from '../core/folders'
 import { assumedRuleEntry, ruleEntry, ruleName, slashed } from './rules'
 import { baseName } from '../place/place'
 import type { HookInput, HookNext } from '../core/types'
 import { addPathRules } from '../session/effects'
+import { readRootOrCwd } from '../core/effects'
 
 const INITIAL_PARTS: Parts = NO_PARTS
 const partsAtom = atom({ plugin: 'alfred-mods', key: 'parts' } as const, INITIAL_PARTS, { shape: 'parts-3' })
@@ -33,11 +34,6 @@ export function linkEnds(): readonly string[] {
   return linkMemory.ends
 }
 
-// The project root, where nested rules are read from; the working folder where the root is not known
-async function rootOf($: EngineInterface): Promise<string> {
-  return $.session.root().catch(() => $.session.cwd())
-}
-
 // The memory files a link under the project's `.claude/rules/` reaches: the breakdown names such a rule by where the
 // link lands (live, 2026-11-11), so an import there looks the same until both sides are resolved. Asked only of a file
 // that is no CLAUDE.md, no rule by its folder and no auto memory, so a session with none lists no folder.
@@ -53,11 +49,11 @@ async function findLinkedRules($: EngineInterface, breakdown: SessionContextBrea
       const path = `${dir}/${entry.name}`
       if (entry.isLink) {
         const real = (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath
-        if (real !== undefined) ends.push(slashed(real).replace(TRAILING_SLASHES, ''))
+        if (real !== undefined) ends.push(folderKey(real))
       } else if (entry.kind === 'dir' && depth < 3) await walk(path, depth + 1)
     }
   }
-  await walk(`${slashed(root).replace(TRAILING_SLASHES, '')}/.claude/rules`, 0)
+  await walk(`${folderKey(root)}/.claude/rules`, 0)
   linkMemory.ends = ends
   const found = new Set<string>()
   if (ends.length === 0) return found
@@ -81,7 +77,7 @@ export async function readBreakdown($: EngineInterface): Promise<SessionContextB
   if (breakdown === undefined) return null
   const now = await $.clock.now()
   const cwd = await $.session.cwd()
-  const root = await rootOf($)
+  const root = await readRootOrCwd($)
   const linked = await findLinkedRules($, breakdown, root)
   const next = partsOf(breakdown, cwd, now, linked, root, linkEnds())
   breakdownMemory.lastAt = now
@@ -98,7 +94,7 @@ export function readBreakdownSoon($: EngineInterface): void {
 
 export async function trackRuleLoad($: EngineInterface, e: HookInput<'classic.InstructionsLoaded'>, next: HookNext<'classic.InstructionsLoaded'>) {
   if (e.agent_id === undefined && (e.load_reason === 'path_glob_match' || e.load_reason === 'nested_traversal')) {
-    const root = await rootOf($)
+    const root = await readRootOrCwd($)
     const entry = ruleEntry(e.file_path, e.memory_type, root, linkEnds())
       ?? (e.load_reason === 'path_glob_match' ? assumedRuleEntry(e.file_path, e.memory_type, root) : null)
     if (entry !== null) await addPathRules($, [entry])

@@ -6,6 +6,7 @@ import type { AgentRow, AgentStatus, LaneFit, Loop, TreeRow } from './types'
 import type { Lane, Line, Seg } from '../core/types'
 import type { TurnEnd } from '../session/types'
 import type { ToolStat } from '../tools/types'
+import { SKILL_KEY_PREFIX } from '../tools/constants'
 
 // The first word of a prompt's first `plan:` and `task:` lines; nothing else of the prompt is kept, the rest of either
 // line included, as a model may write its brief on it
@@ -186,7 +187,7 @@ export function toolSummary(tools: Record<string, ToolStat>): { tools: string[];
   for (const [key, stat] of Object.entries(tools)) {
     const count = (glyph: string, markCount: number): string => (markCount === 0 ? '' : markCount === stat.calls ? ` ${glyph}` : ` ${glyph}${markCount}`)
     const marks = stat.failed === 0 && stat.stopped === 0 ? ' ✓' : `${count('✗', stat.failed)}${count('⊘', stat.stopped)}`
-    if (key.startsWith('Skill: ')) out.skills.push(`${key.slice(7)} ×${stat.calls}`)
+    if (key.startsWith(SKILL_KEY_PREFIX)) out.skills.push(`${key.slice(SKILL_KEY_PREFIX.length)} ×${stat.calls}`)
     else out.tools.push(`${key} ×${stat.calls}${marks}`)
   }
   return out

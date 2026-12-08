@@ -8,6 +8,7 @@ import type {
 
 import type { FileStub } from './fs-stubs'
 import { stubFiles } from './fs-stubs'
+import type { Seg } from '../hooks/core/types'
 
 export type { FileStub } from './fs-stubs'
 export type { Drawn } from './drawn-rows'
@@ -15,6 +16,17 @@ export { isDrawn, rows } from './drawn-rows'
 export { emptyState, failState, seedState, watchState } from './state-stubs'
 
 export const NO_READING: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rateLimits: [] }
+
+// A drawn line as text: each segment's text, and with `buttons` a button as the terminal brackets it
+export const lineText = (line: readonly Seg[], buttons = false): string =>
+  line.map(seg => ('text' in seg ? seg.text : buttons && 'button' in seg ? `[ ${seg.button.label} ]` : '')).join('')
+
+// A context reading at `percent` of a 200,000-token window
+export const measureAt = ($: Engine, percent: number) =>
+  $.session.measure({ context: { tokens: percent * 2000, window: 200_000, percent }, rateLimits: [], changed: ['context'] })
+
+// The kit has no toBeCloseTo: `x` is a number within `within` of `y`, a billionth of `y` unless given
+export const near = (x: number | null | undefined, y: number, within = Math.abs(y) * 1e-9): boolean => x != null && Math.abs(x - y) <= within
 
 // `unplaced` is the reason a surface gives for leaving an opened pane undrawn; `store` is what earlier sessions kept
 export type Options = {

@@ -5,7 +5,7 @@ import type { On, RenderPropsOf } from 'claude-code'
 import { compile, maskHits } from '../../hooks/rec/rec'
 import { EMAILS, KEYS } from '../../hooks/rec/samples'
 import { maskDeep, maskDialog, maskResult, resultLines } from '../../hooks/rec/sites'
-import { SPINNER, START, engine, engineSites, rows, setUser, stubAll } from '../kit'
+import { SPINNER, START, engine, engineSites, lineText, rows, setUser, stubAll } from '../kit'
 
 const SURFACES = ['terminal', 'desktop'] as const
 const EMAIL = EMAILS[0]!.text
@@ -234,7 +234,7 @@ test("a tool on the refused list draws the mod's own masked text tree in place o
 
 // Live, Claude Code's own result gutter sits two columns in, under its row's ⏺ (main screen, Ctrl+O, 2026-10-28)
 test("the mod's own result block draws the terminal's gutter two columns in, as Claude Code's own does", () => {
-  const text = (lines: ReturnType<typeof resultLines>) => lines.map(l => l.map(s => ('text' in s ? s.text : '')).join(''))
+  const text = (lines: ReturnType<typeof resultLines>) => lines.map(l => lineText(l))
   expect(text(resultLines('Exit code 3\nTOKEN=‹key›', { isExpanded: false, isErrored: true, gutter: true }))).toEqual(['  ⎿  Exit code 3', '     TOKEN=‹key›'])
   expect(text(resultLines('a', { isExpanded: false, isErrored: false, gutter: false }))).toEqual(['a'])
 })

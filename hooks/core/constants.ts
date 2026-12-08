@@ -11,3 +11,7 @@ export const DIGIT_HOTKEY = /^\d$/
 
 // What marks an effort level as worked out here, not yet carried by a request
 export const EFFORT_GUESS_MARK = '≈'
+
+// A button press that failed: its toast opens with these words, then the failure's first line cut to this many cells
+export const PRESS_FAILED = 'A button failed:'
+export const PRESS_MESSAGE_CELLS = 120

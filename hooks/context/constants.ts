@@ -12,4 +12,5 @@ export const MD_SUFFIX = /\.md$/i
 export const DRIVE_PATH = /^[A-Za-z]:\//
 export const DRIVE_ROOT = /^[A-Za-z]:$/
 
-export const TRAILING_SLASHES = /\/+$/
+// Claude Code's own records under `.claude/projects/`, in a folder named after a path, which would keep the user name
+export const PROJECT_RECORDS = /(^|\/)\.claude\/projects\//
