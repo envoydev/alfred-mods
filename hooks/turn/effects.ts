@@ -1,5 +1,5 @@
 // The turn's flow: the handlers whose work reaches several features - the turn's start, step and end, a measure, a
-// prompt and an agent's spawn. Each keeps the order it had when the session folder held it. It owns no atom and no
+// prompt and an agent's spawn. Each keeps the order it had when session or agents held it. It owns no atom and no
 // module memory: session and agents keep the state and offer the writers this calls.
 import type { EngineInterface } from 'claude-code'
 import type { Pending, HookInput, HookNext } from '../core/types'

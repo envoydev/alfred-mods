@@ -22,7 +22,10 @@ export interface ValueImport
 }
 
 const STATEMENT = /\b(?:import|export)\s+(type\s+)?((?:(?!\b(?:import|export)\b)[\w\s,{}*$])*?)\s*from\s*(['"])([^'"\n]+)\3/g;
+const BARE_IMPORT = /\bimport\s*(['"])([^'"\n]+)\1/g;
 const EFFECTS_OF_FOLDER = /^\.\.\/([^/]+)\/effects$/;
+const EFFECTS_THROUGH_HOOKS = /^\.\.\/\.\.\/hooks\/([^/]+)\/effects$/;
+const OWN_EFFECTS = './effects';
 const ANY_EFFECTS = /(?:^|\/)effects$/;
 const FILE_FOLDER = /(?:^|\/)hooks\/([^/]+)\/[^/]+$/;
 const TYPE_NAME = /^type\s+\S/;
@@ -44,15 +47,72 @@ function isValueClause(clause: string): boolean
     return names.length === 0 || names.some((name) => !TYPE_NAME.test(name));
 }
 
-function statements(source: string): Statement[]
+function blankComments(source: string): string
 {
-    const found: Statement[] = [];
+    let result = '';
+    let quote = '';
+    let index = 0;
+    while (index < source.length)
+    {
+        const char = source.charAt(index);
+        const next = source.charAt(index + 1);
+        if (quote !== '')
+        {
+            const ends = char === quote || (char === '\n' && quote !== '`');
+            if (char === '\\' && next !== '\n')
+            {
+                result += char + next;
+                index += 2;
+                continue;
+            }
+            if (ends) quote = '';
+            result += char;
+            index += 1;
+        }
+        else if (char === '/' && next === '/')
+        {
+            const end = source.indexOf('\n', index);
+            const stop = end === -1 ? source.length : end;
+            result += ' '.repeat(stop - index);
+            index = stop;
+        }
+        else if (char === '/' && next === '*')
+        {
+            const end = source.indexOf('*/', index + 2);
+            const stop = end === -1 ? source.length : end + 2;
+            result += source.slice(index, stop).replace(/[^\n]/g, ' ');
+            index = stop;
+        }
+        else
+        {
+            if (char === '"' || char === "'" || char === '`') quote = char;
+            result += char;
+            index += 1;
+        }
+    }
+    return result;
+}
+
+function statements(rawSource: string): Statement[]
+{
+    const source = blankComments(rawSource);
+    const found: (Statement & { readonly offset: number })[] = [];
+    const lineAt = (offset: number): number => source.slice(0, offset).split('\n').length;
     for (const match of source.matchAll(STATEMENT))
     {
-        const line = source.slice(0, match.index).split('\n').length;
-        found.push({ line, isValue: match[1] === undefined && isValueClause(match[2] ?? ''), specifier: match[4] ?? '' });
+        found.push({ offset: match.index, line: lineAt(match.index), isValue: match[1] === undefined && isValueClause(match[2] ?? ''), specifier: match[4] ?? '' });
     }
-    return found;
+    for (const match of source.matchAll(BARE_IMPORT))
+    {
+        found.push({ offset: match.index, line: lineAt(match.index), isValue: true, specifier: match[2] ?? '' });
+    }
+    return found.sort((left, right) => left.offset - right.offset);
+}
+
+function placeEffects(specifier: string, fromFolder: string): string | undefined
+{
+    if (specifier === OWN_EFFECTS) return fromFolder;
+    return EFFECTS_OF_FOLDER.exec(specifier)?.[1] ?? EFFECTS_THROUGH_HOOKS.exec(specifier)?.[1];
 }
 
 export function effectsImports(file: string, source: string): ValueImport[]
@@ -62,8 +122,8 @@ export function effectsImports(file: string, source: string): ValueImport[]
     const imports: ValueImport[] = [];
     for (const statement of statements(source))
     {
-        const to = EFFECTS_OF_FOLDER.exec(statement.specifier)?.[1];
-        if (statement.isValue && to !== undefined) imports.push({ file, line: statement.line, from, to });
+        if (!statement.isValue || !ANY_EFFECTS.test(statement.specifier)) continue;
+        imports.push({ file, line: statement.line, from, to: placeEffects(statement.specifier, from) ?? statement.specifier });
     }
     return imports;
 }
