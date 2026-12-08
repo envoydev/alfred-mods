@@ -13,7 +13,6 @@ export interface KnownImport
 
 export const KNOWN: readonly KnownImport[] = [
     { from: 'agents', to: 'plan', task: 8 },
-    { from: 'cache', to: 'handoff', task: 5 },
     { from: 'session', to: 'statusline', task: 8 },
     { from: 'session', to: 'agents', task: 8 },
     { from: 'session', to: 'plan', task: 8 },

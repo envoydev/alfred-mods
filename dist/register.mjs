@@ -1151,7 +1151,7 @@ var storedMark = (windowsAt) => windowsAt === void 0 || windowsAt === null ? "" 
 var rateWindowsOf = (limits) => limits.map((limit) => ({ kind: limit.kind, percentUsed: limit.percentUsed, resetsAt: limit.resetsAt ?? null }));
 
 // hooks/stack/effects.ts
-import { atom as atom10, read as read10, update as update10 } from "claude-code";
+import { atom as atom7, read as read7, update as update7 } from "claude-code";
 
 // hooks/band/gauges.ts
 var ORDER = ["five_hour", "seven_day"];
@@ -1577,7 +1577,7 @@ function fillToast(result) {
 }
 
 // hooks/handoff/effects.ts
-import { atom as atom9, read as read9, update as update9 } from "claude-code";
+import { atom as atom6, read as read6, update as update6 } from "claude-code";
 
 // hooks/plan/constants.ts
 var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
@@ -3352,538 +3352,6 @@ async function refreshLiveAgents($, rows, now) {
   }
 }
 
-// hooks/cache/effects.ts
-import { atom as atom8, read as read8, update as update8 } from "claude-code";
-
-// hooks/cache/constants.ts
-var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
-var TOAST_HOP_MS = 5 * 6e4;
-var IDLE_COMPACT_DEFAULT_TOKENS = 2e5;
-var IDLE_COMPACT_FLOOR_TOKENS = 1e5;
-
-// hooks/cache/cache.ts
-var TTL_MS = { "5m": 3e5, "1h": 36e5 };
-var CLOSE_MS = { "5m": 6e4, "1h": 3e5 };
-var IDLE_COMPACT_MS = 324e4;
-var SELF_CLOSE_MS = 18e4;
-var WARN_MIN_TOKENS = 1e5;
-function billingOf(windows) {
-  const plan = windows.filter((rateWindow) => rateWindow.kind === "five_hour" || rateWindow.kind === "seven_day");
-  if (plan.length === 0) return "other";
-  return plan.some((rateWindow) => rateWindow.percentUsed >= 100) ? "credits" : "plan";
-}
-function pinOf(sources) {
-  const tier = (raw) => raw === "5m" || raw === "1h" ? raw : null;
-  if (sources.force5m === "1") return { tier: "5m", from: "FORCE_PROMPT_CACHING_5M" };
-  const ttl = tier(sources.ttl);
-  if (ttl !== null) return { tier: ttl, from: "CLAUDE_CODE_PROMPT_CACHE_TTL" };
-  const setting = tier(sources.setting);
-  if (setting !== null) return { tier: setting, from: "promptCacheTtl" };
-  if (sources.enable1h === "1") return { tier: "1h", from: "ENABLE_PROMPT_CACHING_1H" };
-  return null;
-}
-function idleOf(sources) {
-  const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? "") !== "";
-  const minTokens = /^\d+$/.test(sources.minTokens ?? "") ? Number(sources.minTokens) : 0;
-  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS };
-}
-function tierOf(cache2, billing) {
-  if (cache2.config.pin !== null) return { tier: cache2.config.pin.tier, from: "pin", isEstimate: false };
-  if (cache2.tier !== null && cache2.tierBilling === billing) return { tier: cache2.tier, from: "switch", isEstimate: false };
-  return { tier: billing === "plan" ? "1h" : "5m", from: "default", isEstimate: true };
-}
-function addRequest(cache2, usage, at) {
-  const last = { read: usage.cache_read_input_tokens, write: usage.cache_creation_input_tokens, input: usage.input_tokens };
-  if (last.read === 0 && last.write === 0 && last.input === 0) return cache2;
-  const counts = cache2.sessionCounts;
-  const lastAt = last.read + last.write > 0 ? at : cache2.lastRequestAt;
-  return {
-    ...cache2,
-    lastRequestAt: lastAt,
-    lastRequest: last,
-    sessionCounts: { read: counts.read + last.read, write: counts.write + last.write, input: counts.input + last.input }
-  };
-}
-var rateOf = (usdCost, contextTokens) => contextTokens > 0 ? usdCost / contextTokens : null;
-function takeSwitch(cache2, change, at, hasSwitched) {
-  const out = {
-    ...cache2,
-    tier: change.ttl,
-    tierAt: at,
-    tierBilling: change.billing,
-    rateModel: change.model,
-    ratePerToken: rateOf(change.usd, change.contextTokens)
-  };
-  return hasSwitched ? { ...out, lastRequestAt: null } : out;
-}
-function forfeitFor(cache2, model) {
-  return cache2.rateModel === model ? cache2 : { ...cache2, lastRequestAt: null, rateModel: model, ratePerToken: null };
-}
-function takeRate(cache2, usdCost, contextTokens, model) {
-  return { ...cache2, ratePerToken: rateOf(usdCost, contextTokens), rateModel: model };
-}
-function afterCompact(cache2) {
-  return { ...cache2, lastRequestAt: null, lastRequest: null };
-}
-var cachedOf = (cache2) => cache2.lastRequest === null ? 0 : cache2.lastRequest.read + cache2.lastRequest.write;
-var reuseOf = (counts) => {
-  const all = counts === null ? 0 : counts.read + counts.write + counts.input;
-  return counts === null || all === 0 ? null : counts.read / all * 100;
-};
-function cacheView(cache2, billing, now, contextTokens = null) {
-  const tier = tierOf(cache2, billing);
-  const endsAt = cache2.lastRequestAt === null ? null : cache2.lastRequestAt + TTL_MS[tier.tier];
-  const leftMs = endsAt === null || now >= endsAt ? null : endsAt - now;
-  const cached2 = cachedOf(cache2);
-  return {
-    tier,
-    state: leftMs === null ? "cold" : "warm",
-    leftMs,
-    reuseLast: reuseOf(cache2.lastRequest),
-    reuseSession: reuseOf(cache2.sessionCounts),
-    cached: cached2,
-    rewriteUsd: cache2.ratePerToken !== null && cached2 > 0 ? cached2 * cache2.ratePerToken : null,
-    isClosing: leftMs !== null && cached2 >= WARN_MIN_TOKENS && leftMs <= closeMs(cache2, billing, contextTokens)
-  };
-}
-function isIdleSurfaceOf(surfaces) {
-  return surfaces.some((surface) => IDLE_COMPACT_SURFACES.has(surface));
-}
-function selfCompacts(cache2, billing, contextTokens) {
-  return cache2.config.isIdleSurface && tierOf(cache2, billing).tier === "1h" && !cache2.config.isIdleCompactOff && contextTokens !== null && contextTokens >= cache2.config.idleMinTokens;
-}
-function closeMs(cache2, billing, contextTokens) {
-  const tier = tierOf(cache2, billing).tier;
-  return tier === "1h" && selfCompacts(cache2, billing, contextTokens) ? SELF_CLOSE_MS : CLOSE_MS[tier];
-}
-function toastAt(cache2, billing, contextTokens) {
-  return cache2.lastRequestAt !== null && tierOf(cache2, billing).tier === "1h" && cachedOf(cache2) >= WARN_MIN_TOKENS ? cache2.lastRequestAt + TTL_MS["1h"] - closeMs(cache2, billing, contextTokens) : null;
-}
-function needsTick(cache2, billing, now) {
-  if (cache2.lastRequestAt === null) return false;
-  const endsAt = cache2.lastRequestAt + TTL_MS[tierOf(cache2, billing).tier];
-  if (now >= endsAt) return now < endsAt + 1e3;
-  return (now - cache2.lastRequestAt) % 6e4 < 1e3 || endsAt - now <= CLOSE_MS[tierOf(cache2, billing).tier];
-}
-function minutesLeftText(ms) {
-  return `${Math.ceil(ms / 6e4)}m`;
-}
-function reuseTone(percent) {
-  return toneOf(100 - percent);
-}
-function cacheLine(cacheState) {
-  const line = cacheState.state === "warm" ? [{ text: `warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}`, tone: "ok" }] : [{ text: "cold", tone: "warn" }];
-  if (cacheState.reuseLast !== null) {
-    const [filled, empty] = barText(cacheState.reuseLast);
-    const tone = reuseTone(cacheState.reuseLast);
-    line.push({ text: " " }, { text: filled, tone }, { text: empty, tone: "dim" }, { text: ` ${Math.round(cacheState.reuseLast)}% reused`, tone });
-  }
-  if (cacheState.cached > 0) line.push({ text: ` \xB7 ${tokensText(cacheState.cached)} cached` });
-  if (cacheState.rewriteUsd !== null) line.push({ text: ` \xB7 rewrite \u2248 ${usdText(cacheState.rewriteUsd)}` });
-  return line;
-}
-
-// hooks/effort/effects.ts
-import { atom as atom6, read as read6, update as update6 } from "claude-code";
-
-// hooks/effort/constants.ts
-var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-var SAVED_LEVELS = ["low", "medium", "high", "xhigh"];
-var NO_LEVEL_WORDS = ["auto", "unset"];
-var CLEAR_PICK_WORD = "auto";
-var REREAD_WINDOW_MS = 3e4;
-var NO_XHIGH = ["low", "medium", "high", "max"];
-var newer = (fallback) => ({ fallback, levels: EFFORT_LEVELS, readsUserTop: false });
-var older = (fallback, levels = EFFORT_LEVELS) => ({ fallback, levels, readsUserTop: true });
-var EFFORT_MODELS = {
-  "fable 5.2": newer("medium"),
-  "opus 5.5": newer("medium"),
-  "sonnet 5.5": newer("medium"),
-  "haiku 5.5": newer("medium"),
-  "fable 5.1": older("high"),
-  "fable 5": older("high"),
-  "opus 5": older("high"),
-  "sonnet 5": older("high"),
-  "opus 4.8": older("high"),
-  "opus 4.7": older("xhigh"),
-  "opus 4.6": older("high", NO_XHIGH),
-  "sonnet 4.6": older("high", NO_XHIGH)
-};
-var MODEL_DATE = /-\d{8}/;
-
-// hooks/effort/effort.ts
-var nameOf = (model) => {
-  const parts = modelParts(model.replace(MODEL_DATE, ""));
-  return parts === null ? "" : `${parts.family} ${parts.version}`;
-};
-var levelIn = (levels, value) => levels.find((level2) => level2 === value);
-var rankOf = (level2) => EFFORT_LEVELS.indexOf(level2);
-function entryOf2(settings, name) {
-  const all = isRecord2(settings.modelSettings) ? settings.modelSettings : {};
-  const entry = Object.entries(all).find(([model]) => nameOf(model) === name)?.[1];
-  return isRecord2(entry) ? entry : {};
-}
-function savedLevel(layers, name, model) {
-  for (const source of SOURCES2) {
-    const settings = layers[source] ?? {};
-    const top = source !== "user" || model.readsUserTop ? settings.effortLevel : void 0;
-    const level2 = levelIn(SAVED_LEVELS, entryOf2(settings, name).effortLevel) ?? levelIn(SAVED_LEVELS, top);
-    if (level2 !== void 0) return level2;
-  }
-  return void 0;
-}
-function capOf(layers, name) {
-  const caps = SOURCES2.map((source) => {
-    const settings = layers[source] ?? {};
-    return levelIn(EFFORT_LEVELS, entryOf2(settings, name).maxEffortLevel) ?? levelIn(EFFORT_LEVELS, settings.maxEffortLevel) ?? "max";
-  });
-  return caps.reduce((lowest, cap) => rankOf(cap) < rankOf(lowest) ? cap : lowest, "max");
-}
-function pickOf(args) {
-  const word = args.trim().toLowerCase();
-  if (word === CLEAR_PICK_WORD) return { kind: "clear" };
-  const level2 = levelIn(EFFORT_LEVELS, word);
-  if (level2 === void 0) return { kind: "none" };
-  return { kind: SAVED_LEVELS.includes(level2) ? "saved" : "session", level: level2 };
-}
-function predictedEffort(input) {
-  const name = nameOf(input.model);
-  const model = EFFORT_MODELS[name];
-  if (model === void 0) return null;
-  const cap = capOf(input.layers, name);
-  const word = input.envLevel?.trim().toLowerCase() ?? "";
-  const isNoLevel = NO_LEVEL_WORDS.includes(word);
-  if (isNoLevel && cap === "max") return null;
-  const wanted = isNoLevel ? model.fallback : levelIn(EFFORT_LEVELS, word) ?? input.picked ?? savedLevel(input.layers, name, model) ?? model.fallback;
-  const highest = Math.min(rankOf(wanted), rankOf(cap));
-  return model.levels.filter((level2) => rankOf(level2) <= highest).at(-1) ?? null;
-}
-
-// hooks/effort/effects.ts
-var INITIAL_PICK = { sessionLevel: null };
-var pickAtom = atom6({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
-var effortMemory = {
-  lastModel: null,
-  generation: 0,
-  rereadUntil: 0,
-  pickerBase: void 0
-};
-async function predictFor($, model, typed) {
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
-  const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
-  const { sessionLevel } = await read6($, pickAtom);
-  return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
-}
-async function guessEffort($, typed) {
-  try {
-    const generation = effortMemory.generation;
-    const { model, effortFrom } = await readSession($);
-    if (model === null || effortFrom === "step") return;
-    await setEffortGuess($, model, await predictFor($, model, typed), () => effortMemory.generation === generation);
-  } catch {
-  }
-}
-async function followModel($) {
-  try {
-    const model = await $.session.model();
-    const last = effortMemory.lastModel;
-    effortMemory.lastModel = model;
-    if (last === null || last === model) return null;
-    await setModel($, model);
-    await guessEffort($);
-    return model;
-  } catch {
-    return null;
-  }
-}
-async function trackEffortCommand($, e, next) {
-  const done = await next(e);
-  try {
-    const pick = pickOf(e.args);
-    effortMemory.generation += 1;
-    effortMemory.rereadUntil = await $.clock.now() + REREAD_WINDOW_MS;
-    const { model } = await readSession($);
-    if (pick.kind === "none") {
-      effortMemory.pickerBase = model === null ? void 0 : await predictFor($, model);
-      await guessEffort($);
-      return done;
-    }
-    effortMemory.pickerBase = void 0;
-    const sessionLevel = pick.kind === "session" ? pick.level : null;
-    await update6($, pickAtom, () => ({ sessionLevel }));
-    await releaseEffort($);
-    await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
-  } catch {
-  }
-  return done;
-}
-async function rereadEffortIfDue($, now) {
-  if (now >= effortMemory.rereadUntil) return;
-  try {
-    const { model, effortFrom } = await readSession($);
-    const base = effortMemory.pickerBase;
-    if (model !== null && effortFrom === "step" && base !== void 0 && await predictFor($, model) !== base) {
-      effortMemory.pickerBase = void 0;
-      await releaseEffort($);
-    }
-  } catch {
-  }
-  await guessEffort($);
-}
-
-// hooks/rec/effects.ts
-import { atom as atom7, read as read7, update as update7 } from "claude-code";
-var INITIAL_REC = { level: "off", wordCount: 0, note: null };
-var recAtom = atom7({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
-function readRec($) {
-  return read7($, recAtom);
-}
-function updateRec($, change) {
-  return update7($, recAtom, change);
-}
-function resetRec($) {
-  return update7($, recAtom, () => INITIAL_REC);
-}
-var noteMemory = { told: "off" };
-var levelMemory = { noted: null };
-function noteRecLevel(level2, isStart) {
-  const before = levelMemory.noted;
-  levelMemory.noted = level2;
-  return !isStart && before !== null && before !== level2;
-}
-var wordsMemory = { words: [], home: null, compiled: JSON.stringify(["off", [], null]) };
-function retellRecNote() {
-  if (recLevel() !== "off") noteMemory.told = "off";
-}
-async function applyRec($, note = null) {
-  const level2 = recInForce()?.level ?? "off";
-  const words = await $.store.get(WORDS_KEY).then(parseWords, () => wordsMemory.words);
-  wordsMemory.words = words;
-  const compiled2 = JSON.stringify([level2, words, wordsMemory.home]);
-  if (compiled2 !== wordsMemory.compiled) {
-    wordsMemory.compiled = compiled2;
-    setRec(level2, words, wordsMemory.home);
-    $.ui.invalidate("ui.render");
-  }
-  await updateRec($, (current) => current.level === level2 && current.wordCount === words.length && current.note === note ? current : { level: level2, wordCount: words.length, note });
-}
-async function isRecOn($) {
-  await readRec($);
-  return recLevel() !== "off";
-}
-async function addRecWord($, raw) {
-  const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw);
-  if ("reason" in added) return applyRec($, added.reason);
-  await $.store.set(WORDS_KEY, added.words);
-  await applyRec($);
-}
-async function removeRecWord($, word) {
-  const words = parseWords(await $.store.get(WORDS_KEY));
-  await $.store.set(WORDS_KEY, words.filter((listed) => listed.toLowerCase() !== word.toLowerCase()));
-  await applyRec($);
-}
-async function maskedRowText($, text) {
-  if (!await isRecOn($)) return null;
-  const masked = mask(text);
-  return masked === text ? null : printable(masked);
-}
-async function maskUserMessage($, e, next) {
-  const text = await maskedRowText($, e.props.text);
-  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
-}
-async function maskAssistantMessage($, e, next) {
-  const text = await maskedRowText($, e.props.text);
-  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
-}
-async function maskCommandOutput($, e, next) {
-  const text = await maskedRowText($, e.props.text);
-  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
-}
-async function maskQuestions($, e, next) {
-  if (!await isRecOn($)) return next(e);
-  const questions = maskDialog(e.props.questions, maskSpans);
-  return questions === e.props.questions ? next(e) : next({ ...e, props: { ...e.props, questions } });
-}
-async function drawRecPane($, e) {
-  const rec = await readRec($);
-  const words = wordsMemory.words;
-  const press = {};
-  if (rec.level === "off") words.forEach((listed, i) => {
-    press[`remove-${i}`] = () => removeRecWord($, listed);
-  });
-  const note = rec.note === null ? [] : [[{ text: rec.note, tone: "warn" }]];
-  const input = { key: "word", label: "Add a word", submitLabel: "Add", onSubmit: (value) => {
-    void settlePress($, () => addRecWord($, value))();
-  } };
-  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
-}
-async function runRecCommand($, e) {
-  const word = e.args.trim().toLowerCase();
-  const target = LEVELS.find((level3) => level3 === word);
-  if (target !== void 0) return { text: mask(await writeUserField($, "rec", target)) };
-  if (/^words\s+close$/.test(word)) return { text: await closePane($, "rec", "REC words pane") };
-  if (word === "words") {
-    const opened = await $.ui.open({ id: "rec", title: "REC words", focus: true, closeOnEscape: true });
-    return { text: opened.isPlaced ? "Opened the REC words pane." : `The REC words pane is open but not drawn: ${opened.reason}.` };
-  }
-  await loadSettings($);
-  await applyRec($);
-  const level2 = recInForce()?.level ?? "off";
-  if (word === "test") return { text: mask(recTest(level2 === "off" ? "on" : level2, wordsMemory.words, wordsMemory.home)) };
-  const from = sourceLabel(recInForce()?.from ?? "default", "/rec", isConfigDirSet());
-  return { text: mask(`${recStatus(level2, wordsMemory.words.length)} - from ${from}
-${recHelp(sourceFileName("user", isConfigDirSet()))}`) };
-}
-function recWordCount() {
-  return wordsMemory.words.length;
-}
-function forgetRecNote() {
-  noteMemory.told = "off";
-}
-function takeRecNote() {
-  const level2 = recLevel();
-  const before = noteMemory.told;
-  const text = level2 === before ? null : recNote(level2);
-  noteMemory.told = level2;
-  return text === null ? null : { text, before, level: level2 };
-}
-function giveBackRecNote(taken) {
-  if (noteMemory.told === taken.level) noteMemory.told = taken.before;
-}
-async function readRecHome($) {
-  const { home } = await readConfigLocation($);
-  wordsMemory.home = home === "" ? null : home;
-}
-
-// hooks/cache/effects.ts
-var INITIAL_CACHE = {
-  tier: null,
-  tierAt: null,
-  tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
-  ratePerToken: null,
-  rateModel: null,
-  lastRequestAt: null,
-  lastRequest: null,
-  sessionCounts: { read: 0, write: 0, input: 0 },
-  toastedForRequestAt: null
-};
-var cacheAtom = atom8({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
-function readCache($) {
-  return read8($, cacheAtom);
-}
-function updateCache($, change) {
-  return update8($, cacheAtom, change);
-}
-function resetCache($) {
-  return update8($, cacheAtom, () => INITIAL_CACHE);
-}
-async function readCacheConfig($) {
-  const config = {
-    pin: pinOf({
-      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
-      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
-      setting: await $.settings.read({ key: "promptCacheTtl" }),
-      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
-    }),
-    ...idleOf({
-      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
-      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
-      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
-      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
-    }),
-    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
-  };
-  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
-}
-async function armCacheToast($, pending) {
-  pending.cacheToast?.cancel();
-  pending.cacheToast = null;
-  const cache2 = await readCache($);
-  const usage = await readUsage($);
-  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
-  if (at === null) return;
-  const wait = Math.max(0, at - await $.clock.now());
-  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
-    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
-  });
-}
-async function toastCacheClosing($) {
-  const stored = await readCache($);
-  const usage = await readUsage($);
-  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
-  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
-  if ((await readLive($)).turnId !== null) return;
-  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
-  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
-  const lastAt = stored.lastRequestAt;
-  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
-}
-async function countCompaction($, pending) {
-  pending.compactionsCounted++;
-  retellRecNote();
-  await rearmAfterCompaction($);
-  const at = await $.clock.now();
-  await noteCompaction($, at);
-  await updateCache($, afterCompact);
-  await armCacheToast($, pending);
-}
-async function compactNow($, pending) {
-  if (pending.isCompacting) {
-    toast($, "Compact is already running.");
-    return;
-  }
-  pending.isCompacting = true;
-  const seen = pending.compactionsCounted;
-  try {
-    const done = await $.session.compact();
-    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
-    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
-  } catch (err) {
-    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    pending.isCompacting = false;
-  }
-}
-async function trackCompaction($, e, next, pending) {
-  const compacted = await next(e);
-  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
-    await countCompaction($, pending);
-    readBreakdownSoon($);
-  }
-  return compacted;
-}
-async function takeSwitchReport($, e, hasSwitched, pending) {
-  const billing = billingOf((await readUsage($)).rateWindows);
-  const now = await $.clock.now();
-  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
-  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
-  await armCacheToast($, pending);
-}
-async function trackModelSwitch($, e, next, pending) {
-  const done = await next(e);
-  await setModel($, e.to_model);
-  await guessEffort($);
-  await takeSwitchReport($, e, true, pending);
-  return done;
-}
-async function trackModelSwitchAsk($, e, next, pending) {
-  const done = await next(e);
-  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
-  await takeSwitchReport($, e, false, pending);
-  return done;
-}
-async function forfeitCacheFor($, model) {
-  await updateCache($, (cache2) => forfeitFor(cache2, model));
-}
-async function addCacheRequest($, usage, at) {
-  await updateCache($, (cache2) => addRequest(cache2, usage, at));
-}
-async function takeResumeRate($, usd, tokens, model) {
-  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
-}
-
 // hooks/handoff/effects.ts
 var INITIAL_HANDOFF = {
   mode: "ask",
@@ -3894,15 +3362,15 @@ var INITIAL_HANDOFF = {
   lastSave: null,
   stackStatus: { state: "none", reason: null }
 };
-var handoffAtom = atom9({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
+var handoffAtom = atom6({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
 function readHandoff($) {
-  return read9($, handoffAtom);
+  return read6($, handoffAtom);
 }
 function updateHandoff($, change) {
-  return update9($, handoffAtom, change);
+  return update6($, handoffAtom, change);
 }
 function resetHandoff($) {
-  return update9($, handoffAtom, () => INITIAL_HANDOFF);
+  return update6($, handoffAtom, () => INITIAL_HANDOFF);
 }
 var handoffMemory = {
   stoodDown: false,
@@ -4048,14 +3516,6 @@ async function saveNow($) {
 async function dismissAsk($) {
   await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
 }
-async function saveThenCompact($, pending) {
-  const stored = await readHandoff($);
-  await dismissAsk($);
-  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
-    if (!(await startSave($, "compact")).isOk) return;
-  }
-  await compactNow($, pending);
-}
 async function fillResumePrompt($) {
   const at = handoffMemory.armedAt;
   handoffMemory.armedAt = null;
@@ -4108,38 +3568,8 @@ async function followStatusFile($, text, id, inWindow) {
   const usage = await readUsage($);
   if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
 }
-async function runHandoffCommand($, e, pending) {
-  const args = e.args.trim().toLowerCase();
-  if (args === "now") {
-    await saveNow($);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
-  }
-  if (args === "compact") {
-    void saveThenCompact($, pending);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
-  }
-  if (args === "later") {
-    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
-    await dismissAsk($);
-    return { text: "The handoff ask is down until the next step." };
-  }
-  const mode = MODES.find((mode2) => mode2 === args);
-  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
-  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
-  if (at !== null) {
-    const word = at[1] ?? at[2] ?? "";
-    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
-    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
-    return { text: mask(await writeUserField($, "handoffAt", percent)) };
-  }
-  await loadSettings($);
-  await applyHandoffSetting($);
-  const state = await handoffStateLine($);
-  const from = resolvedSettings()?.from;
-  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
-  return { text: mask(`${state}${sources}
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
+function savedStep() {
+  return handoffMemory.savedStep;
 }
 function forgetHandoffSteps() {
   handoffMemory.rearm = false;
@@ -4164,15 +3594,15 @@ var INITIAL_STACK = {
   readAt: null,
   ignoredFields: []
 };
-var stackAtom = atom10({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
+var stackAtom = atom7({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
 function readStack($) {
-  return read10($, stackAtom);
+  return read7($, stackAtom);
 }
 function updateStack($, change) {
-  return update10($, stackAtom, change);
+  return update7($, stackAtom, change);
 }
 function resetStack($) {
-  return update10($, stackAtom, () => INITIAL_STACK);
+  return update7($, stackAtom, () => INITIAL_STACK);
 }
 var stackMemory = {
   prompt: null,
@@ -4492,6 +3922,134 @@ function usageRow(input) {
   return text === void 0 ? [] : [[rowLabel("usage:"), { text, tone: "counts" }]];
 }
 
+// hooks/cache/constants.ts
+var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
+var TOAST_HOP_MS = 5 * 6e4;
+var IDLE_COMPACT_DEFAULT_TOKENS = 2e5;
+var IDLE_COMPACT_FLOOR_TOKENS = 1e5;
+
+// hooks/cache/cache.ts
+var TTL_MS = { "5m": 3e5, "1h": 36e5 };
+var CLOSE_MS = { "5m": 6e4, "1h": 3e5 };
+var IDLE_COMPACT_MS = 324e4;
+var SELF_CLOSE_MS = 18e4;
+var WARN_MIN_TOKENS = 1e5;
+function billingOf(windows) {
+  const plan = windows.filter((rateWindow) => rateWindow.kind === "five_hour" || rateWindow.kind === "seven_day");
+  if (plan.length === 0) return "other";
+  return plan.some((rateWindow) => rateWindow.percentUsed >= 100) ? "credits" : "plan";
+}
+function pinOf(sources) {
+  const tier = (raw) => raw === "5m" || raw === "1h" ? raw : null;
+  if (sources.force5m === "1") return { tier: "5m", from: "FORCE_PROMPT_CACHING_5M" };
+  const ttl = tier(sources.ttl);
+  if (ttl !== null) return { tier: ttl, from: "CLAUDE_CODE_PROMPT_CACHE_TTL" };
+  const setting = tier(sources.setting);
+  if (setting !== null) return { tier: setting, from: "promptCacheTtl" };
+  if (sources.enable1h === "1") return { tier: "1h", from: "ENABLE_PROMPT_CACHING_1H" };
+  return null;
+}
+function idleOf(sources) {
+  const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? "") !== "";
+  const minTokens = /^\d+$/.test(sources.minTokens ?? "") ? Number(sources.minTokens) : 0;
+  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS };
+}
+function tierOf(cache2, billing) {
+  if (cache2.config.pin !== null) return { tier: cache2.config.pin.tier, from: "pin", isEstimate: false };
+  if (cache2.tier !== null && cache2.tierBilling === billing) return { tier: cache2.tier, from: "switch", isEstimate: false };
+  return { tier: billing === "plan" ? "1h" : "5m", from: "default", isEstimate: true };
+}
+function addRequest(cache2, usage, at) {
+  const last = { read: usage.cache_read_input_tokens, write: usage.cache_creation_input_tokens, input: usage.input_tokens };
+  if (last.read === 0 && last.write === 0 && last.input === 0) return cache2;
+  const counts = cache2.sessionCounts;
+  const lastAt = last.read + last.write > 0 ? at : cache2.lastRequestAt;
+  return {
+    ...cache2,
+    lastRequestAt: lastAt,
+    lastRequest: last,
+    sessionCounts: { read: counts.read + last.read, write: counts.write + last.write, input: counts.input + last.input }
+  };
+}
+var rateOf = (usdCost, contextTokens) => contextTokens > 0 ? usdCost / contextTokens : null;
+function takeSwitch(cache2, change, at, hasSwitched) {
+  const out = {
+    ...cache2,
+    tier: change.ttl,
+    tierAt: at,
+    tierBilling: change.billing,
+    rateModel: change.model,
+    ratePerToken: rateOf(change.usd, change.contextTokens)
+  };
+  return hasSwitched ? { ...out, lastRequestAt: null } : out;
+}
+function forfeitFor(cache2, model) {
+  return cache2.rateModel === model ? cache2 : { ...cache2, lastRequestAt: null, rateModel: model, ratePerToken: null };
+}
+function takeRate(cache2, usdCost, contextTokens, model) {
+  return { ...cache2, ratePerToken: rateOf(usdCost, contextTokens), rateModel: model };
+}
+function afterCompact(cache2) {
+  return { ...cache2, lastRequestAt: null, lastRequest: null };
+}
+var cachedOf = (cache2) => cache2.lastRequest === null ? 0 : cache2.lastRequest.read + cache2.lastRequest.write;
+var reuseOf = (counts) => {
+  const all = counts === null ? 0 : counts.read + counts.write + counts.input;
+  return counts === null || all === 0 ? null : counts.read / all * 100;
+};
+function cacheView(cache2, billing, now, contextTokens = null) {
+  const tier = tierOf(cache2, billing);
+  const endsAt = cache2.lastRequestAt === null ? null : cache2.lastRequestAt + TTL_MS[tier.tier];
+  const leftMs = endsAt === null || now >= endsAt ? null : endsAt - now;
+  const cached2 = cachedOf(cache2);
+  return {
+    tier,
+    state: leftMs === null ? "cold" : "warm",
+    leftMs,
+    reuseLast: reuseOf(cache2.lastRequest),
+    reuseSession: reuseOf(cache2.sessionCounts),
+    cached: cached2,
+    rewriteUsd: cache2.ratePerToken !== null && cached2 > 0 ? cached2 * cache2.ratePerToken : null,
+    isClosing: leftMs !== null && cached2 >= WARN_MIN_TOKENS && leftMs <= closeMs(cache2, billing, contextTokens)
+  };
+}
+function isIdleSurfaceOf(surfaces) {
+  return surfaces.some((surface) => IDLE_COMPACT_SURFACES.has(surface));
+}
+function selfCompacts(cache2, billing, contextTokens) {
+  return cache2.config.isIdleSurface && tierOf(cache2, billing).tier === "1h" && !cache2.config.isIdleCompactOff && contextTokens !== null && contextTokens >= cache2.config.idleMinTokens;
+}
+function closeMs(cache2, billing, contextTokens) {
+  const tier = tierOf(cache2, billing).tier;
+  return tier === "1h" && selfCompacts(cache2, billing, contextTokens) ? SELF_CLOSE_MS : CLOSE_MS[tier];
+}
+function toastAt(cache2, billing, contextTokens) {
+  return cache2.lastRequestAt !== null && tierOf(cache2, billing).tier === "1h" && cachedOf(cache2) >= WARN_MIN_TOKENS ? cache2.lastRequestAt + TTL_MS["1h"] - closeMs(cache2, billing, contextTokens) : null;
+}
+function needsTick(cache2, billing, now) {
+  if (cache2.lastRequestAt === null) return false;
+  const endsAt = cache2.lastRequestAt + TTL_MS[tierOf(cache2, billing).tier];
+  if (now >= endsAt) return now < endsAt + 1e3;
+  return (now - cache2.lastRequestAt) % 6e4 < 1e3 || endsAt - now <= CLOSE_MS[tierOf(cache2, billing).tier];
+}
+function minutesLeftText(ms) {
+  return `${Math.ceil(ms / 6e4)}m`;
+}
+function reuseTone(percent) {
+  return toneOf(100 - percent);
+}
+function cacheLine(cacheState) {
+  const line = cacheState.state === "warm" ? [{ text: `warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}`, tone: "ok" }] : [{ text: "cold", tone: "warn" }];
+  if (cacheState.reuseLast !== null) {
+    const [filled, empty] = barText(cacheState.reuseLast);
+    const tone = reuseTone(cacheState.reuseLast);
+    line.push({ text: " " }, { text: filled, tone }, { text: empty, tone: "dim" }, { text: ` ${Math.round(cacheState.reuseLast)}% reused`, tone });
+  }
+  if (cacheState.cached > 0) line.push({ text: ` \xB7 ${tokensText(cacheState.cached)} cached` });
+  if (cacheState.rewriteUsd !== null) line.push({ text: ` \xB7 rewrite \u2248 ${usdText(cacheState.rewriteUsd)}` });
+  return line;
+}
+
 // hooks/band/info.ts
 var dimText = (text) => [{ text, tone: "dim" }];
 function infoItems(input) {
@@ -4800,6 +4358,130 @@ function bandBody(band, isNarrow, keep) {
   return band.under === void 0 ? { before: [], ...turn, rows: nonEmpty([...head, line2, ...sources, ...info, ...action]) } : { before: action, ...turn, rows: nonEmpty([...head, line2, ...sources, ...info]) };
 }
 
+// hooks/rec/effects.ts
+import { atom as atom8, read as read8, update as update8 } from "claude-code";
+var INITIAL_REC = { level: "off", wordCount: 0, note: null };
+var recAtom = atom8({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
+function readRec($) {
+  return read8($, recAtom);
+}
+function updateRec($, change) {
+  return update8($, recAtom, change);
+}
+function resetRec($) {
+  return update8($, recAtom, () => INITIAL_REC);
+}
+var noteMemory = { told: "off" };
+var levelMemory = { noted: null };
+function noteRecLevel(level2, isStart) {
+  const before = levelMemory.noted;
+  levelMemory.noted = level2;
+  return !isStart && before !== null && before !== level2;
+}
+var wordsMemory = { words: [], home: null, compiled: JSON.stringify(["off", [], null]) };
+function retellRecNote() {
+  if (recLevel() !== "off") noteMemory.told = "off";
+}
+async function applyRec($, note = null) {
+  const level2 = recInForce()?.level ?? "off";
+  const words = await $.store.get(WORDS_KEY).then(parseWords, () => wordsMemory.words);
+  wordsMemory.words = words;
+  const compiled2 = JSON.stringify([level2, words, wordsMemory.home]);
+  if (compiled2 !== wordsMemory.compiled) {
+    wordsMemory.compiled = compiled2;
+    setRec(level2, words, wordsMemory.home);
+    $.ui.invalidate("ui.render");
+  }
+  await updateRec($, (current) => current.level === level2 && current.wordCount === words.length && current.note === note ? current : { level: level2, wordCount: words.length, note });
+}
+async function isRecOn($) {
+  await readRec($);
+  return recLevel() !== "off";
+}
+async function addRecWord($, raw) {
+  const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw);
+  if ("reason" in added) return applyRec($, added.reason);
+  await $.store.set(WORDS_KEY, added.words);
+  await applyRec($);
+}
+async function removeRecWord($, word) {
+  const words = parseWords(await $.store.get(WORDS_KEY));
+  await $.store.set(WORDS_KEY, words.filter((listed) => listed.toLowerCase() !== word.toLowerCase()));
+  await applyRec($);
+}
+async function maskedRowText($, text) {
+  if (!await isRecOn($)) return null;
+  const masked = mask(text);
+  return masked === text ? null : printable(masked);
+}
+async function maskUserMessage($, e, next) {
+  const text = await maskedRowText($, e.props.text);
+  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
+}
+async function maskAssistantMessage($, e, next) {
+  const text = await maskedRowText($, e.props.text);
+  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
+}
+async function maskCommandOutput($, e, next) {
+  const text = await maskedRowText($, e.props.text);
+  return text === null ? next(e) : next({ ...e, props: { ...e.props, text } });
+}
+async function maskQuestions($, e, next) {
+  if (!await isRecOn($)) return next(e);
+  const questions = maskDialog(e.props.questions, maskSpans);
+  return questions === e.props.questions ? next(e) : next({ ...e, props: { ...e.props, questions } });
+}
+async function drawRecPane($, e) {
+  const rec = await readRec($);
+  const words = wordsMemory.words;
+  const press = {};
+  if (rec.level === "off") words.forEach((listed, i) => {
+    press[`remove-${i}`] = () => removeRecWord($, listed);
+  });
+  const note = rec.note === null ? [] : [[{ text: rec.note, tone: "warn" }]];
+  const input = { key: "word", label: "Add a word", submitLabel: "Add", onSubmit: (value) => {
+    void settlePress($, () => addRecWord($, value))();
+  } };
+  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
+}
+async function runRecCommand($, e) {
+  const word = e.args.trim().toLowerCase();
+  const target = LEVELS.find((level3) => level3 === word);
+  if (target !== void 0) return { text: mask(await writeUserField($, "rec", target)) };
+  if (/^words\s+close$/.test(word)) return { text: await closePane($, "rec", "REC words pane") };
+  if (word === "words") {
+    const opened = await $.ui.open({ id: "rec", title: "REC words", focus: true, closeOnEscape: true });
+    return { text: opened.isPlaced ? "Opened the REC words pane." : `The REC words pane is open but not drawn: ${opened.reason}.` };
+  }
+  await loadSettings($);
+  await applyRec($);
+  const level2 = recInForce()?.level ?? "off";
+  if (word === "test") return { text: mask(recTest(level2 === "off" ? "on" : level2, wordsMemory.words, wordsMemory.home)) };
+  const from = sourceLabel(recInForce()?.from ?? "default", "/rec", isConfigDirSet());
+  return { text: mask(`${recStatus(level2, wordsMemory.words.length)} - from ${from}
+${recHelp(sourceFileName("user", isConfigDirSet()))}`) };
+}
+function recWordCount() {
+  return wordsMemory.words.length;
+}
+function forgetRecNote() {
+  noteMemory.told = "off";
+}
+function takeRecNote() {
+  const level2 = recLevel();
+  const before = noteMemory.told;
+  const text = level2 === before ? null : recNote(level2);
+  noteMemory.told = level2;
+  return text === null ? null : { text, before, level: level2 };
+}
+function giveBackRecNote(taken) {
+  if (noteMemory.told === taken.level) noteMemory.told = taken.before;
+}
+async function readRecHome($) {
+  const { home } = await readConfigLocation($);
+  wordsMemory.home = home === "" ? null : home;
+}
+
 // hooks/statusline/effects.ts
 var statusLineMemory = { last: null, isBandShown: false };
 function setBandShown(isShown) {
@@ -4825,7 +4507,7 @@ async function syncStatusLine($) {
 }
 
 // hooks/kit/effects.ts
-import { atom as atom11, read as read11, update as update11 } from "claude-code";
+import { atom as atom9, read as read9, update as update9 } from "claude-code";
 
 // hooks/kit/constants.ts
 var KIT_FILE = ".claude/kit/settings.json";
@@ -4891,9 +4573,9 @@ function kitPassScore(values) {
 
 // hooks/kit/effects.ts
 var INITIAL_KIT = { values: null };
-var kitAtom = atom11({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+var kitAtom = atom9({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
 function readKit($) {
-  return read11($, kitAtom);
+  return read9($, kitAtom);
 }
 async function readKitScoreLevel($) {
   const { values } = await readKit($);
@@ -4907,7 +4589,256 @@ async function refreshKit($) {
   if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
   const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
   if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
-  await update11($, kitAtom, () => next).catch(() => void 0);
+  await update9($, kitAtom, () => next).catch(() => void 0);
+}
+
+// hooks/cache/effects.ts
+import { atom as atom11, read as read11, update as update11 } from "claude-code";
+
+// hooks/effort/effects.ts
+import { atom as atom10, read as read10, update as update10 } from "claude-code";
+
+// hooks/effort/constants.ts
+var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+var SAVED_LEVELS = ["low", "medium", "high", "xhigh"];
+var NO_LEVEL_WORDS = ["auto", "unset"];
+var CLEAR_PICK_WORD = "auto";
+var REREAD_WINDOW_MS = 3e4;
+var NO_XHIGH = ["low", "medium", "high", "max"];
+var newer = (fallback) => ({ fallback, levels: EFFORT_LEVELS, readsUserTop: false });
+var older = (fallback, levels = EFFORT_LEVELS) => ({ fallback, levels, readsUserTop: true });
+var EFFORT_MODELS = {
+  "fable 5.2": newer("medium"),
+  "opus 5.5": newer("medium"),
+  "sonnet 5.5": newer("medium"),
+  "haiku 5.5": newer("medium"),
+  "fable 5.1": older("high"),
+  "fable 5": older("high"),
+  "opus 5": older("high"),
+  "sonnet 5": older("high"),
+  "opus 4.8": older("high"),
+  "opus 4.7": older("xhigh"),
+  "opus 4.6": older("high", NO_XHIGH),
+  "sonnet 4.6": older("high", NO_XHIGH)
+};
+var MODEL_DATE = /-\d{8}/;
+
+// hooks/effort/effort.ts
+var nameOf = (model) => {
+  const parts = modelParts(model.replace(MODEL_DATE, ""));
+  return parts === null ? "" : `${parts.family} ${parts.version}`;
+};
+var levelIn = (levels, value) => levels.find((level2) => level2 === value);
+var rankOf = (level2) => EFFORT_LEVELS.indexOf(level2);
+function entryOf2(settings, name) {
+  const all = isRecord2(settings.modelSettings) ? settings.modelSettings : {};
+  const entry = Object.entries(all).find(([model]) => nameOf(model) === name)?.[1];
+  return isRecord2(entry) ? entry : {};
+}
+function savedLevel(layers, name, model) {
+  for (const source of SOURCES2) {
+    const settings = layers[source] ?? {};
+    const top = source !== "user" || model.readsUserTop ? settings.effortLevel : void 0;
+    const level2 = levelIn(SAVED_LEVELS, entryOf2(settings, name).effortLevel) ?? levelIn(SAVED_LEVELS, top);
+    if (level2 !== void 0) return level2;
+  }
+  return void 0;
+}
+function capOf(layers, name) {
+  const caps = SOURCES2.map((source) => {
+    const settings = layers[source] ?? {};
+    return levelIn(EFFORT_LEVELS, entryOf2(settings, name).maxEffortLevel) ?? levelIn(EFFORT_LEVELS, settings.maxEffortLevel) ?? "max";
+  });
+  return caps.reduce((lowest, cap) => rankOf(cap) < rankOf(lowest) ? cap : lowest, "max");
+}
+function pickOf(args) {
+  const word = args.trim().toLowerCase();
+  if (word === CLEAR_PICK_WORD) return { kind: "clear" };
+  const level2 = levelIn(EFFORT_LEVELS, word);
+  if (level2 === void 0) return { kind: "none" };
+  return { kind: SAVED_LEVELS.includes(level2) ? "saved" : "session", level: level2 };
+}
+function predictedEffort(input) {
+  const name = nameOf(input.model);
+  const model = EFFORT_MODELS[name];
+  if (model === void 0) return null;
+  const cap = capOf(input.layers, name);
+  const word = input.envLevel?.trim().toLowerCase() ?? "";
+  const isNoLevel = NO_LEVEL_WORDS.includes(word);
+  if (isNoLevel && cap === "max") return null;
+  const wanted = isNoLevel ? model.fallback : levelIn(EFFORT_LEVELS, word) ?? input.picked ?? savedLevel(input.layers, name, model) ?? model.fallback;
+  const highest = Math.min(rankOf(wanted), rankOf(cap));
+  return model.levels.filter((level2) => rankOf(level2) <= highest).at(-1) ?? null;
+}
+
+// hooks/effort/effects.ts
+var INITIAL_PICK = { sessionLevel: null };
+var pickAtom = atom10({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
+var effortMemory = {
+  lastModel: null,
+  generation: 0,
+  rereadUntil: 0,
+  pickerBase: void 0
+};
+async function predictFor($, model, typed) {
+  const layers = {};
+  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
+  const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
+  const { sessionLevel } = await read10($, pickAtom);
+  return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
+}
+async function guessEffort($, typed) {
+  try {
+    const generation = effortMemory.generation;
+    const { model, effortFrom } = await readSession($);
+    if (model === null || effortFrom === "step") return;
+    await setEffortGuess($, model, await predictFor($, model, typed), () => effortMemory.generation === generation);
+  } catch {
+  }
+}
+async function followModel($) {
+  try {
+    const model = await $.session.model();
+    const last = effortMemory.lastModel;
+    effortMemory.lastModel = model;
+    if (last === null || last === model) return null;
+    await setModel($, model);
+    await guessEffort($);
+    return model;
+  } catch {
+    return null;
+  }
+}
+async function trackEffortCommand($, e, next) {
+  const done = await next(e);
+  try {
+    const pick = pickOf(e.args);
+    effortMemory.generation += 1;
+    effortMemory.rereadUntil = await $.clock.now() + REREAD_WINDOW_MS;
+    const { model } = await readSession($);
+    if (pick.kind === "none") {
+      effortMemory.pickerBase = model === null ? void 0 : await predictFor($, model);
+      await guessEffort($);
+      return done;
+    }
+    effortMemory.pickerBase = void 0;
+    const sessionLevel = pick.kind === "session" ? pick.level : null;
+    await update10($, pickAtom, () => ({ sessionLevel }));
+    await releaseEffort($);
+    await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
+  } catch {
+  }
+  return done;
+}
+async function rereadEffortIfDue($, now) {
+  if (now >= effortMemory.rereadUntil) return;
+  try {
+    const { model, effortFrom } = await readSession($);
+    const base = effortMemory.pickerBase;
+    if (model !== null && effortFrom === "step" && base !== void 0 && await predictFor($, model) !== base) {
+      effortMemory.pickerBase = void 0;
+      await releaseEffort($);
+    }
+  } catch {
+  }
+  await guessEffort($);
+}
+
+// hooks/cache/effects.ts
+var INITIAL_CACHE = {
+  tier: null,
+  tierAt: null,
+  tierBilling: null,
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
+  ratePerToken: null,
+  rateModel: null,
+  lastRequestAt: null,
+  lastRequest: null,
+  sessionCounts: { read: 0, write: 0, input: 0 },
+  toastedForRequestAt: null
+};
+var cacheAtom = atom11({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
+function readCache($) {
+  return read11($, cacheAtom);
+}
+function updateCache($, change) {
+  return update11($, cacheAtom, change);
+}
+function resetCache($) {
+  return update11($, cacheAtom, () => INITIAL_CACHE);
+}
+async function readCacheConfig($) {
+  const config = {
+    pin: pinOf({
+      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
+      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
+      setting: await $.settings.read({ key: "promptCacheTtl" }),
+      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
+    }),
+    ...idleOf({
+      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
+      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
+      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
+      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
+    }),
+    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
+  };
+  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
+}
+async function armCacheToast($, pending) {
+  pending.cacheToast?.cancel();
+  pending.cacheToast = null;
+  const cache2 = await readCache($);
+  const usage = await readUsage($);
+  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
+  if (at === null) return;
+  const wait = Math.max(0, at - await $.clock.now());
+  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
+    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
+  });
+}
+async function toastCacheClosing($) {
+  const stored = await readCache($);
+  const usage = await readUsage($);
+  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
+  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
+  if ((await readLive($)).turnId !== null) return;
+  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
+  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
+  const lastAt = stored.lastRequestAt;
+  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
+}
+async function markCompacted($) {
+  await updateCache($, afterCompact);
+}
+async function takeSwitchReport($, e, hasSwitched, pending) {
+  const billing = billingOf((await readUsage($)).rateWindows);
+  const now = await $.clock.now();
+  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
+  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
+  await armCacheToast($, pending);
+}
+async function trackModelSwitch($, e, next, pending) {
+  const done = await next(e);
+  await setModel($, e.to_model);
+  await guessEffort($);
+  await takeSwitchReport($, e, true, pending);
+  return done;
+}
+async function trackModelSwitchAsk($, e, next, pending) {
+  const done = await next(e);
+  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
+  await takeSwitchReport($, e, false, pending);
+  return done;
+}
+async function forfeitCacheFor($, model) {
+  await updateCache($, (cache2) => forfeitFor(cache2, model));
+}
+async function addCacheRequest($, usage, at) {
+  await updateCache($, (cache2) => addRequest(cache2, usage, at));
+}
+async function takeResumeRate($, usd, tokens, model) {
+  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
 }
 
 // hooks/band/effects.ts
@@ -5464,6 +5395,83 @@ function timelineLines(turns, rows, isEstimate, columns) {
     out.push([...timelineRow(cells, widths, {}, spend), turn.toolFailures > 0 ? { text: String(turn.toolFailures), tone: "fail" } : { text: "0", tone: "dim" }]);
   }
   return out;
+}
+
+// hooks/compaction/effects.ts
+async function countCompaction($, pending) {
+  pending.compactionsCounted++;
+  retellRecNote();
+  await rearmAfterCompaction($);
+  const at = await $.clock.now();
+  await noteCompaction($, at);
+  await markCompacted($);
+  await armCacheToast($, pending);
+}
+async function compactNow($, pending) {
+  if (pending.isCompacting) {
+    toast($, "Compact is already running.");
+    return;
+  }
+  pending.isCompacting = true;
+  const seen = pending.compactionsCounted;
+  try {
+    const done = await $.session.compact();
+    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
+    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
+  } catch (err) {
+    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    pending.isCompacting = false;
+  }
+}
+async function trackCompaction($, e, next, pending) {
+  const compacted = await next(e);
+  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
+    await countCompaction($, pending);
+    readBreakdownSoon($);
+  }
+  return compacted;
+}
+async function saveThenCompact($, pending) {
+  const stored = await readHandoff($);
+  await dismissAsk($);
+  if (!(stored.lastSave?.isOk === true && savedStep() === stored.handledStep)) {
+    if (!(await startSave($, "compact")).isOk) return;
+  }
+  await compactNow($, pending);
+}
+async function runHandoffCommand($, e, pending) {
+  const args = e.args.trim().toLowerCase();
+  if (args === "now") {
+    await saveNow($);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
+  }
+  if (args === "compact") {
+    void saveThenCompact($, pending);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
+  }
+  if (args === "later") {
+    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
+    await dismissAsk($);
+    return { text: "The handoff ask is down until the next step." };
+  }
+  const mode = MODES.find((mode2) => mode2 === args);
+  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
+  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
+  if (at !== null) {
+    const word = at[1] ?? at[2] ?? "";
+    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
+    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
+    return { text: mask(await writeUserField($, "handoffAt", percent)) };
+  }
+  await loadSettings($);
+  await applyHandoffSetting($);
+  const state = await handoffStateLine($);
+  const from = resolvedSettings()?.from;
+  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
+  return { text: mask(`${state}${sources}
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
 }
 
 // hooks/prompt/constants.ts
