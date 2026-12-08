@@ -24,6 +24,7 @@ import { refreshKit } from '../kit/effects'
 import { readTranscriptIfDue, resetTranscript } from '../transcript/effects'
 import { watchSkipNotices } from '../skip/effects'
 import { keepMcp, pollMcpIfDue, seedMcp } from '../mcp/effects'
+import { FILE_POLL_MS, KEEP_WINDOW_MS, TICK_MS } from './constants'
 
 // The conversation the mod last started, by session id, and the start-over running. A /clear, a resume or a branch goes
 // on under a new id: classic.SessionStart starts it over, and where a managed plugin keeps that hook from the mod, the
@@ -129,10 +130,8 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
   const run = (conversationMemory.starting ?? Promise.resolve()).catch(() => undefined).then(async () => {
     conversationMemory.id = await $.session.id()
     const isClear = source === 'clear' || (source === null && (await $.session.turns()) <= 1)
-    // The new id's file may land after this read, from the stack's own SessionStart hook: for 10 s a read that finds
-    // no file keeps the last values (Phase 5 spec Choice 12). The window opens first, so a poll tick while the stores
-    // load is inside it
-    openKeepWindow((await $.clock.now()) + 10_000)
+    // The keep window opens first, so a poll tick while the stores load is inside it
+    openKeepWindow((await $.clock.now()) + KEEP_WINDOW_MS)
     pending.cacheToast?.cancel()
     pending.cacheToast = null
     calls.clear()
@@ -218,7 +217,7 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
   conversationMemory.id = await $.session.id()
   // Starts over a conversation no classic.SessionStart reported, moves the agent rows and redraws the running times,
   // once a second
-  $.clock.every(1000, () => {
+  $.clock.every(TICK_MS, () => {
     followConversation($, null, calls, pending).then(() => runTick($)).catch(() => undefined)
   })
   const now = await $.clock.now()
@@ -240,7 +239,7 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
     // A plan's file must be written after this to run; a reload keeps the first start's time. A refused store or usage
     // read above fails this hook after next, and the watch and the 30 s poll are still armed for the session
     await startPlanWatch($, now)
-    $.clock.every(30_000, () => {
+    $.clock.every(FILE_POLL_MS, () => {
       queuePlanReload($, pending)
       // The status file is read whatever the settings read did
       loadSettings($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)

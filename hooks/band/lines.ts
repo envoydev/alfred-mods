@@ -4,14 +4,9 @@
 import { fitLine, widthOf } from '../core/format'
 import { ORG_STRICT, PERSONAL } from '../account/constants'
 import type { Line, Seg } from '../core/types'
-import { CC_LABEL, MODES_JOIN, ORG_JOIN, ORG_LABEL, ORG_MAX_CELLS, ORG_UNKNOWN, ROW_JOIN, SOURCE_LABEL_CELLS, SOURCE_LABELS, TURN_ROOM_MIN } from './constants'
+import { CC_LABEL, DIM_JOIN, MARK_SEP, MODES_JOIN, ORG_JOIN, ORG_LABEL, ORG_MAX_CELLS, ORG_UNKNOWN, REC_MARK, ROW_JOIN, SOURCE_LABEL_CELLS, SOURCE_LABELS, TURN_ROOM_MIN } from './constants'
 import type { BandInput, ModesKeep, TurnOffer } from './types'
 import { cellsOf } from './wrap'
-
-export const REC_MARK: Seg = { text: '● REC', tone: 'fail', bold: true }
-
-const MARK_SEP: Seg = { text: ROW_JOIN, tone: 'dim' }
-const DIM_JOIN: Seg = { text: ORG_JOIN, tone: 'dim' }
 const joinItems = (items: Line[]): Line => items.filter(item => item.length > 0).flatMap((item, i) => (i === 0 ? item : [MARK_SEP, ...item]))
 
 // The signed-in account's mark: '<company name> | Team' (or Enterprise), 'Personal' with no label where there is no
@@ -28,7 +23,7 @@ function orgMark(input: BandInput): Line {
 }
 
 // The three forms of line 1, widest first: with the version, without it, and without the MCP item as well
-export function identityForms(input: BandInput, failures: Line = []): Line[] {
+function identityForms(input: BandInput, failures: Line = []): Line[] {
   const rec = input.rec !== undefined && input.rec.level !== 'off' ? [REC_MARK] : []
   const org = orgMark(input)
   const version = input.session.version
@@ -40,7 +35,7 @@ export function identityForms(input: BandInput, failures: Line = []): Line[] {
 // Line 1: REC while it is on, the account and Claude Code's version, the MCP item, then the new failures with their
 // button ('Acme | Team | CC 2.1.330 │ mcp ✗ 1 · ✓ 10 │ ✗ 6 new 1: Inspect', the user, 2026-11-24). Where it would pass
 // the band's width the version goes first, then the MCP item; REC, the account and the failures always stay.
-export function identityLine(input: BandInput, failures: Line = []): Line {
+function identityLine(input: BandInput, failures: Line = []): Line {
   const forms = identityForms(input, failures)
   return forms.find(form => cellsOf(form) <= input.columns) ?? forms[forms.length - 1] ?? []
 }

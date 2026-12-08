@@ -3,6 +3,7 @@ import type { Engine } from 'claude-code/testing'
 import type { On, RenderElement, RenderSurface, SessionUsage } from 'claude-code'
 
 import { PRESENTATION, SPAWN, START, engine, isDrawn, rows as rowsOf, setUser, spawns, step, stepEngine, stubAll } from '../kit'
+import { lineBoxes } from '../drawn-rows'
 import { drawLines } from '../../hooks/core/draw'
 import type { Drawn, FileStub } from '../kit'
 import { NOW, PLAN_JSON, SCORES_JSON } from '../plans'
@@ -198,17 +199,7 @@ function fitPane(on: On, lines: Line[]): void {
 }
 const mountFit = ($: Engine, surface: RenderSurface, columns: number) =>
   $.ui.mount({ plugin: 'alfred-mods', surface, component: 'Pane', requestId: 'fit', props: { ...FIT_PANE, bodyColumns: columns } })
-// The drawn line Boxes, in order
-const lineBoxes = (tree: RenderElement): Drawn[] => {
-  const out: Drawn[] = []
-  const find = (n: unknown): void => {
-    if (!isDrawn(n)) return
-    if (n.type === 'Box' && String(n.props?.['key'] ?? '').startsWith('line-')) out.push(n)
-    else (n.children ?? []).forEach(find)
-  }
-  find(tree)
-  return out
-}
+
 const pieces = (line: Drawn): Drawn[] => (line.children ?? []).filter(isDrawn)
 
 async function turns($: Engine, n: number): Promise<void> {

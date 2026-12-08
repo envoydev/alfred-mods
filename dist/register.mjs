@@ -74,9 +74,39 @@ function strictSamples(home) {
   ];
 }
 
+// hooks/band/constants.ts
+var ROW_LABEL = 9;
+var ORG_LABEL = "org";
+var ORG_JOIN = " | ";
+var ORG_MAX_CELLS = 40;
+var ORG_UNKNOWN = "unknown";
+var ROW_JOIN = " \u2502 ";
+var REC_TEXT = "\u25CF REC";
+var REC_MARK = { text: REC_TEXT, tone: "fail", bold: true };
+var MARK_SEP = { text: ROW_JOIN, tone: "dim" };
+var DIM_JOIN = { text: ORG_JOIN, tone: "dim" };
+var WINDOW_LABEL = { five_hour: "5h", seven_day: "7d" };
+var CC_LABEL = "CC";
+var TIMES_JOIN = " \xB7 ";
+var TRANSCRIPT_NOTE = { unread: "transcript unread", "not-found": "transcript not found" };
+var MODE_WORDS = { autoRun: "auto-run", autoCompact: "auto-compact", scoring: "scoring" };
+var MODES_JOIN = " \xB7 ";
+var SOURCE_LABELS = { alfredCode: "alfred-code:", kit: "claude-kit:" };
+var SOURCE_LABEL_CELLS = Math.max(SOURCE_LABELS.alfredCode.length, SOURCE_LABELS.kit.length) + 1;
+var MODELS_JOIN = " | ";
+var TURN_ROOM_MIN = 24;
+var FAILURES_RESERVE_COUNT = 99;
+
+// hooks/rec/constants.ts
+var WORDS_KEY = "rec:words";
+var WORD_MIN_CHARS = 3;
+var WORD_MAX_CHARS = 64;
+var WORDS_MAX = 100;
+var TOKEN_KINDS = ["key", "email", "phone", "private", "user"];
+
 // hooks/rec/rec.ts
 var whole2 = (token) => (match) => ({ start: match.index, end: match.index + match[0].length, text: token });
-var TOKENS = { re: /‹(?:key|email|phone|private|user)(?: \d+)?›/g, hit: (match) => whole2(match[0])(match) };
+var TOKENS = { re: new RegExp(String.raw`‹(?:${TOKEN_KINDS.join("|")})(?: \d+)?›`, "g"), hit: (match) => whole2(match[0])(match) };
 var either = (word) => [...word].map((char) => `[${char.toUpperCase()}${char.toLowerCase()}]`).join("");
 var NAMES = ["key", "token", "secret", "passwd", "password", "pwd"].map(either).join("|");
 var VALUE = String.raw`[^\s"'` + "`]{8,}";
@@ -196,7 +226,7 @@ function recStatus(level2, count2) {
   if (level2 === "off") return "REC off";
   const parts = ["keys", "emails", "phones", ...count2 > 0 ? [countText(count2)] : []];
   if (level2 === "strict") parts.push("account", "home paths", "$ amounts");
-  return `\u25CF REC ${level2} \xB7 hiding ${parts.join(" \xB7 ")}`;
+  return `${REC_TEXT} ${level2} \xB7 hiding ${parts.join(" \xB7 ")}`;
 }
 var REC_USAGE = "Usage: /rec [on|strict|off|test|words [close]]";
 var NOTE_ON = 'Screen recording is on (alfred-mods REC). Until told it is off, do not write secret values, API keys, tokens, passwords, email addresses or phone numbers in replies; refer to them by name, such as "the token in .env". Work on the task as usual.';
@@ -222,14 +252,14 @@ var REC_HELP = [
 ].join("\n");
 function addWord(words, raw) {
   const word = raw.trim();
-  if (word.length < 3 || word.length > 64) return { reason: "A word needs 3 to 64 characters." };
+  if (word.length < WORD_MIN_CHARS || word.length > WORD_MAX_CHARS) return { reason: `A word needs ${WORD_MIN_CHARS} to ${WORD_MAX_CHARS} characters.` };
   if (words.some((listed) => listed.toLowerCase() === word.toLowerCase())) return { reason: "That word is already in the list." };
-  if (words.length >= 100) return { reason: "The list holds 100 words at most." };
+  if (words.length >= WORDS_MAX) return { reason: `The list holds ${WORDS_MAX} words at most.` };
   return { words: [...words, word] };
 }
 function recPaneLines(level2, words) {
   if (level2 !== "off") return [[{ text: "Private words", bold: true }], [{ text: `${countText(words.length)} \xB7 turn REC off to see or remove them` }]];
-  const out = [[{ text: "Private words", bold: true }, { text: `  ${words.length} of 100`, tone: "dim" }]];
+  const out = [[{ text: "Private words", bold: true }, { text: `  ${words.length} of ${WORDS_MAX}`, tone: "dim" }]];
   if (words.length === 0) out.push([{ text: "No private words yet.", tone: "dim" }]);
   words.forEach((listed, i) => out.push([{ text: `${listed}  ` }, { button: { key: `remove-${i}`, label: "remove" } }]));
   out.push([{ text: "The field shows what you type: add words before recording starts.", tone: "dim" }]);
@@ -425,6 +455,14 @@ function maskForFile(text) {
 }
 setMasker(mask);
 
+// hooks/tools/constants.ts
+var DEFAULT_COLUMNS = 120;
+var EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
+var RUNNING_STATUS = "running\u2026";
+var WAITING_STATUS = "waiting\u2026";
+var OWN_PLUGIN = "alfred-mods";
+var SKILL_KEY_PREFIX = "Skill: ";
+
 // hooks/agents/agents.ts
 function promptLines(prompt) {
   const value = (name) => {
@@ -588,7 +626,7 @@ function toolSummary(tools) {
   for (const [key2, stat] of Object.entries(tools)) {
     const count2 = (glyph, markCount) => markCount === 0 ? "" : markCount === stat.calls ? ` ${glyph}` : ` ${glyph}${markCount}`;
     const marks = stat.failed === 0 && stat.stopped === 0 ? " \u2713" : `${count2("\u2717", stat.failed)}${count2("\u2298", stat.stopped)}`;
-    if (key2.startsWith("Skill: ")) out.skills.push(`${key2.slice(7)} \xD7${stat.calls}`);
+    if (key2.startsWith(SKILL_KEY_PREFIX)) out.skills.push(`${key2.slice(SKILL_KEY_PREFIX.length)} \xD7${stat.calls}`);
     else out.tools.push(`${key2} \xD7${stat.calls}${marks}`);
   }
   return out;
@@ -950,7 +988,7 @@ function resultLines(text, opts) {
   if (all.length > shown.length) lines.push([{ text: `${lead(1)}\u2026 +${all.length - shown.length} lines`, tone: "dim" }]);
   return lines;
 }
-var BARE = /^(:?)‹(key|email|phone|private|user)›$/;
+var BARE = new RegExp(String.raw`^(:?)‹(${TOKEN_KINDS.join("|")})›$`);
 var HEADER_MAX = 12;
 function maskDialog(questions, spans2) {
   const values = /* @__PURE__ */ new Map();
@@ -1016,6 +1054,15 @@ import { atom as atom18, read as read18, update as update18 } from "claude-code"
 // hooks/session/effects.ts
 import { atom as atom17, read as read17, update as update17 } from "claude-code";
 
+// hooks/core/folders.ts
+var withoutTrailingSeparators = (folder) => folder.replace(/[\\/]+$/, "");
+var folderKey = (folder) => withoutTrailingSeparators(folder.replace(/\\/g, "/"));
+function isFolderOf(folder, root) {
+  const key2 = folderKey(folder);
+  const at = folderKey(root);
+  return key2 === at || key2 !== "" && at.startsWith(`${key2}/`);
+}
+
 // hooks/place/place.ts
 function headBranch(text) {
   const trimmed = text.trim();
@@ -1029,18 +1076,17 @@ function gitDirOf(text, dir) {
   if (to === void 0 || to === "") return null;
   return /^([A-Za-z]:)?[\\/]/.test(to) ? to : `${dir}/${to}`;
 }
-var baseName = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+var baseName = (path) => withoutTrailingSeparators(path).split(/[\\/]/).pop() ?? "";
 function folderOf(cwd, root) {
-  const trim = (path) => path.replace(/\\/g, "/").replace(/\/+$/, "");
-  const cwdPath = trim(cwd);
-  const rootPath = trim(root);
+  const cwdPath = folderKey(cwd);
+  const rootPath = folderKey(root);
   const fold = (path) => /^[A-Za-z]:/.test(cwdPath) ? path.toLowerCase() : path;
   if (fold(cwdPath) === fold(rootPath)) return null;
   if (fold(cwdPath).startsWith(`${fold(rootPath)}/`)) return cwdPath.slice(rootPath.length + 1);
   return `\u2026/${baseName(cwd)}`;
 }
 function parentOf(path) {
-  const trimmed = path.replace(/[\\/]+$/, "");
+  const trimmed = withoutTrailingSeparators(path);
   const cut2 = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   if (cut2 < 0 || trimmed === "" || /^[A-Za-z]:$/.test(trimmed)) return null;
   return cut2 === 0 ? "/" : trimmed.slice(0, cut2);
@@ -1049,6 +1095,7 @@ var joinPath = (dir, name) => /[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}/${n
 var withPlace = (place) => (session) => session.place?.project === place.project && session.place.folder === place.folder && session.place.branch === place.branch ? session : { ...session, place: { ...place, ...session.place?.changes === void 0 ? {} : { changes: session.place.changes }, ...session.place?.sync === void 0 ? {} : { sync: session.place.sync } } };
 
 // hooks/session/cost.ts
+var DAY = 864e5;
 var lastOf = (entries, sessionId) => entries[`cost-last:${sessionId}`];
 function baseWrites(entries, sessionId, usd, now) {
   return lastOf(entries, sessionId) === void 0 ? { [`cost-last:${sessionId}`]: { micros: Math.round(usd * 1e6), at: now } } : {};
@@ -1066,428 +1113,9 @@ function dayUsd(entries, now) {
   const prefix = `cost:${localDate(now)}:`;
   return Object.entries(entries).reduce((sum, [key2, value]) => key2.startsWith(prefix) ? sum + Number(value ?? 0) : sum, 0) / 1e6;
 }
-
-// hooks/core/guards.ts
-var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-
-// hooks/plan/constants.ts
-var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
-var PLANS_ROOTS = {
-  default: ".claude/session-inspector",
-  ".alfred": ".alfred/alfred-mods",
-  ".alfred-mods": ".alfred-mods"
-};
-var UNSET_PLANS_FOLDER = ".alfred-mods";
-var FILE_PLANS_FOLDER = ".alfred-mods";
-var NO_PLAN_FILES_READ = 'plansFolder "default" reads no plan file.';
-var PLANS_SUBFOLDER = "plans";
-var SCORES_SUBFOLDER = "scores";
-var ALFRED_PLANS_DIR = ".alfred/docs/work/plans";
-var ALFRED_STATUS_FILE = "status.json";
-var ALFRED_SCORING_FILE = "scoring.json";
-var ALFRED_PLANS_READ = 20;
-var MAX_PLAN_BYTES = 4 * 1024 * 1024;
-
-// hooks/plan/plan.ts
-var STATUSES = ["pending", "in_progress", "done", "failed", "blocked", "skipped"];
-var KINDS = ["created", "step_added", "step_changed", "step_removed", "integrated"];
-var SOURCES = ["user", "claude"];
-var SUBJECTS = ["plan", "diagnosis", "reply"];
-var SEVERITIES = ["BLOCKER", "MATERIAL", "MINOR"];
-var FINDING_STATUSES = ["open", "fixed", "improved", "wontfix"];
-var NOTE_MAX = 200;
-var str = (value) => typeof value === "string" ? value : null;
-var time = (value) => {
-  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
-};
-var num = (value) => typeof value === "number" && Number.isFinite(value);
-function json(text) {
-  try {
-    const value = JSON.parse(text.replace(/^﻿/, ""));
-    return isRecord2(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-function stepOf(value) {
-  if (!isRecord2(value)) return null;
-  const id = str(value.id);
-  const title = str(value.title);
-  if (id === null || id === "" || title === null || typeof value.status !== "string" || !STATUSES.includes(value.status)) return null;
-  const estimate = num(value.estimateMin) && value.estimateMin >= 0 ? value.estimateMin : null;
-  return { id, title, status: value.status, estimateMin: estimate, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
-}
-function changeOf(value) {
-  if (!isRecord2(value) || typeof value.kind !== "string" || !KINDS.includes(value.kind) || typeof value.source !== "string" || !SOURCES.includes(value.source)) return null;
-  const note = str(value.note);
-  return {
-    at: time(value.at),
-    kind: value.kind,
-    source: value.source,
-    step: str(value.step),
-    note: note === null ? null : note.slice(0, NOTE_MAX)
-  };
-}
-function parsePlan(text) {
-  const value = json(text);
-  if (value === null || value.version !== 1 || str(value.title) === null || !Array.isArray(value.steps) || value.steps.length === 0) return null;
-  const steps = value.steps.map(stepOf);
-  if (steps.some((step) => step === null)) return null;
-  const changes = Array.isArray(value.changes) ? value.changes.map(changeOf).filter((change) => change !== null) : [];
-  return { title: value.title, updatedAt: time(value.updatedAt), steps, changes };
-}
-function findingOf(value) {
-  if (!isRecord2(value)) return null;
-  const text = str(value.text);
-  if (text === null) return null;
-  return {
-    id: str(value.id),
-    text,
-    severity: typeof value.severity === "string" && SEVERITIES.includes(value.severity) ? value.severity : null,
-    status: typeof value.status === "string" && FINDING_STATUSES.includes(value.status) ? value.status : null,
-    by: str(value.by)
-  };
-}
-function roundOf(value) {
-  if (!isRecord2(value) || !num(value.round) || !Number.isInteger(value.round) || !num(value.total)) return null;
-  const criteria = {};
-  if (isRecord2(value.criteria)) {
-    for (const [name, score] of Object.entries(value.criteria)) if (num(score)) criteria[name] = score;
-  }
-  const findings = Array.isArray(value.findings) ? value.findings.map(findingOf).filter((finding) => finding !== null) : [];
-  return { round: value.round, at: time(value.at), total: value.total, criteria, findings };
-}
-function parseScores(text) {
-  const value = json(text);
-  if (value === null || value.version !== 1 || !isRecord2(value.subject) || !num(value.scale) || value.scale <= 0 || !Array.isArray(value.rounds)) return null;
-  const { kind, ref } = value.subject;
-  if (typeof kind !== "string" || !SUBJECTS.includes(kind) || typeof ref !== "string") return null;
-  const rounds = value.rounds.map(roundOf);
-  if (rounds.some((round) => round === null)) return null;
-  return {
-    subject: { kind, ref },
-    updatedAt: time(value.updatedAt),
-    scale: value.scale,
-    rounds: rounds.sort((first, second) => first.round - second.round)
-  };
-}
-var MIN = 6e4;
-var STALE_MS = 20 * MIN;
-var isFinishedStep = (step) => step.status === "done" || step.status === "skipped";
-var isPlanDone = (plan) => typeof plan.completedAt === "number" || plan.steps.every(isFinishedStep);
-var isAlfredFile = (file) => file.path?.endsWith(`/${file.name}/${ALFRED_STATUS_FILE}`) === true;
-var isSamePlan = (before, after) => before.path === after.path || !isAlfredFile(before) && !isAlfredFile(after);
-function isPlanRunning(file, since) {
-  const plan = file.value;
-  if (plan === null || !plan.steps.some((step) => step.status !== "pending") || isPlanDone(plan)) return false;
-  return file.isNamed === true || since !== null && file.mtimeMs >= since;
-}
-function shownPlan(plans, pinned, hasTasks) {
-  const good = plans.planFiles.filter((file) => file.value !== null);
-  const newest = (list) => list.reduce((newestFile, file) => newestFile === null || file.mtimeMs > newestFile.mtimeMs ? file : newestFile, null);
-  const pin = pinned === null ? void 0 : good.find((file) => file.name === pinned);
-  if (pin !== void 0) return pin;
-  const named = plans.alfredFolder === null || plans.alfredFolder === void 0 ? void 0 : good.find((file) => file.name === plans.alfredFolder?.name);
-  if (named !== void 0) return named;
-  const running = newest(good.filter((file) => isPlanRunning(file, plans.watchedSince)));
-  if (running !== null) return running;
-  if (hasTasks) return "tasks";
-  return newest(good);
-}
-function creditedPlan(plans, pinned, hasTasks) {
-  const pin = shownPlan(plans, pinned, hasTasks);
-  return pinned === null || pin !== null && pin !== "tasks" && pin.name === pinned && isPlanRunning(pin, plans.watchedSince) ? pin : shownPlan(plans, null, hasTasks);
-}
-function planView(plan, times2, overheadMs, liveMs, now) {
-  const notes = (step) => plan.changes.filter((planChange) => planChange.kind === "integrated" && planChange.source === "user" && planChange.note !== null && planChange.step === step).map((change) => change.note);
-  const actual = (step) => (times2[step.id]?.ms ?? 0) + (liveMs[step.id] ?? 0);
-  const calibrating = plan.steps.filter((step) => step.status === "done" && step.estimateMin !== null && actual(step) > 0);
-  const isCalibrated = calibrating.length >= 2;
-  const ratio = isCalibrated ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + step.estimateMin * MIN, 0) : 1;
-  const rows = plan.steps.map((step) => ({
-    step,
-    actualMs: actual(step),
-    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MIN * ratio),
-    isShared: times2[step.id]?.isShared ?? false,
-    notes: notes(step.id)
-  }));
-  const open = rows.filter((row2) => !isFinishedStep(row2.step));
-  const finishedRows = rows.filter((row2) => isFinishedStep(row2.step));
-  const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
-  const isRunning = rows.some((row2) => row2.step.status === "in_progress");
-  const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
-  return {
-    title: plan.title,
-    finished: finishedRows.length,
-    total: rows.length,
-    percent: Math.round(finishedRows.length / rows.length * 100),
-    running: rows.filter((row2) => row2.step.status === "in_progress"),
-    next: rows.find((row2) => row2.step.status === "pending") ?? null,
-    lastFinished,
-    rows,
-    workedMs: rows.reduce((total, row2) => total + row2.actualMs, 0) + overheadMs,
-    overheadMs,
-    leftMs: open.reduce((total, row2) => total + Math.max(0, (row2.forecastMs ?? 0) - row2.actualMs), 0),
-    totalMs: finishedRows.reduce((total, row2) => total + row2.actualMs, 0) + open.reduce((total, row2) => total + Math.max(row2.forecastMs ?? 0, row2.actualMs), 0) + overheadMs,
-    ratio,
-    isCalibrated,
-    unestimated: open.filter((row2) => row2.step.estimateMin === null).length,
-    isFinished: open.length === 0 || typeof plan.completedAt === "number",
-    isAwaiting: plan.approvedAt === null,
-    staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
-    planNotes: notes(null)
-  };
-}
-var SEVERITY_ORDER = ["BLOCKER", "MATERIAL", "MINOR"];
-function scoresView(scores) {
-  const at = typeof scores.released === "number" ? scores.rounds.findIndex((round) => round.round === scores.released) : -1;
-  const shownIndex = at >= 0 ? at : scores.rounds.length - 1;
-  const last = scores.rounds[shownIndex];
-  if (last === void 0) return null;
-  const prev = scores.rounds[shownIndex - 1] ?? null;
-  const count2 = (round, severity) => round === null ? 0 : round.counts !== void 0 ? round.counts[severity] ?? 0 : round.findings.filter((finding) => finding.severity === severity && finding.status !== "fixed").length;
-  const present = (round, severity) => round !== null && (round.counts !== void 0 ? round.counts[severity] !== void 0 : round.findings.some((finding) => finding.severity === severity));
-  return {
-    scale: scores.scale,
-    totals: scores.rounds.slice(-4).map((round) => ({ round: round.round, total: round.total })),
-    shown: { round: last.round, total: last.total },
-    isGrading: scores.released === null && scores.isWithheld !== true,
-    isWithheld: scores.isWithheld === true,
-    delta: prev === null ? null : last.total - prev.total,
-    criteria: Object.entries(last.criteria).map(([name, score]) => ({ name, prev: prev?.criteria[name] ?? null, last: score })),
-    severities: SEVERITY_ORDER.filter((severity) => present(prev, severity) || present(last, severity)).map((value) => ({ severity: value, prev: count2(prev, value), last: count2(last, value) })),
-    fixed: last.findings.filter((finding) => finding.status === "fixed"),
-    improved: last.findings.filter((finding) => finding.status === "improved"),
-    open: last.findings.filter((finding) => finding.status === null || finding.status === "open"),
-    hasStatus: last.findings.some((finding) => finding.status !== null)
-  };
-}
-var TASK_STATUSES = ["pending", "in_progress", "completed"];
-function tasksAfter(items, tool, input, result) {
-  if (tool === "TaskCreate") {
-    const task = isRecord2(result) && isRecord2(result.task) ? result.task : null;
-    const id = task === null ? null : str(task.id);
-    const subject = str(task?.subject) ?? str(input.subject);
-    return id === null || subject === null ? items : [...items, { id, subject, status: "pending", workedMs: 0 }];
-  }
-  if (tool === "TaskUpdate") {
-    const id = str(input.taskId);
-    if (input.status === "deleted") return items.filter((task) => task.id !== id);
-    const status2 = typeof input.status === "string" && TASK_STATUSES.includes(input.status) ? input.status : null;
-    const subject = str(input.subject);
-    return items.map((task) => task.id === id ? { ...task, status: status2 ?? task.status, subject: subject ?? task.subject } : task);
-  }
-  if (tool === "TodoWrite") {
-    if (!Array.isArray(input.todos)) return items;
-    return input.todos.filter(isRecord2).map((todo, i) => {
-      const subject = str(todo.content) ?? "";
-      const status2 = typeof todo.status === "string" && TASK_STATUSES.includes(todo.status) ? todo.status : "pending";
-      return { id: String(i), subject, status: status2, workedMs: items.find((listed) => listed.subject === subject)?.workedMs ?? 0 };
-    });
-  }
-  return null;
-}
-function taskView(items, liveMs) {
-  const rows = items.map((task) => ({
-    step: { id: task.id, title: task.subject, status: task.status === "completed" ? "done" : task.status, estimateMin: null, startedAt: null, doneAt: null },
-    actualMs: task.workedMs + (liveMs[task.id] ?? 0),
-    forecastMs: null,
-    isShared: false,
-    notes: []
-  }));
-  const done = rows.filter((row2) => row2.step.status === "done");
-  const open = rows.filter((row2) => row2.step.status !== "done");
-  const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
-  const leftMs = done.length >= 3 ? Math.round(done.reduce((total, row2) => total + row2.actualMs, 0) / done.length * open.length) : 0;
-  return {
-    title: "Tasks",
-    finished: done.length,
-    total: rows.length,
-    percent: rows.length === 0 ? 0 : Math.round(done.length / rows.length * 100),
-    running: rows.filter((row2) => row2.step.status === "in_progress"),
-    next: rows.find((row2) => row2.step.status === "pending") ?? null,
-    lastFinished: done[done.length - 1] ?? null,
-    rows,
-    workedMs,
-    overheadMs: 0,
-    leftMs,
-    totalMs: workedMs + leftMs,
-    ratio: 1,
-    isCalibrated: true,
-    unestimated: done.length >= 3 ? 0 : open.length,
-    isFinished: rows.length > 0 && open.length === 0,
-    staleMs: null,
-    planNotes: [],
-    isAwaiting: false
-  };
-}
-var taskStatusKey = (items) => JSON.stringify(items.map((task) => [task.id, task.status]));
-var stepStatusKey = (files) => JSON.stringify(files.map((file) => [file.name, file.value?.steps.map((step) => [step.id, step.status]) ?? null]));
-var FINISH_SHOWN_MS = 10 * 6e4;
-function newUserNotes(before, after) {
-  const idOf = (note) => JSON.stringify([note.at, note.step, note.note]);
-  const isNote = (note) => note.kind === "integrated" && note.source === "user" && note.note !== null;
-  const left = /* @__PURE__ */ new Map();
-  for (const note of before.filter(isNote)) left.set(idOf(note), (left.get(idOf(note)) ?? 0) + 1);
-  return after.filter(isNote).filter((change) => {
-    const count2 = left.get(idOf(change)) ?? 0;
-    if (count2 > 0) left.set(idOf(change), count2 - 1);
-    return count2 === 0;
-  });
-}
-function plansRoots(chosen) {
-  return [chosen, ...PLANS_FOLDERS.filter((folder) => folder !== chosen)].map((folder) => PLANS_ROOTS[folder]);
-}
-var chosenPlansDir = (chosen) => `${PLANS_ROOTS[chosen]}/${PLANS_SUBFOLDER}`;
-function planSources(chosen, isSet) {
-  if (!isSet) return { fileRoots: plansRoots(chosen), isEveryAlfredPlan: false, isAlfredNamed: true };
-  const isAlfred = chosen === ".alfred";
-  return { fileRoots: chosen === FILE_PLANS_FOLDER ? [PLANS_ROOTS[chosen]] : [], isEveryAlfredPlan: isAlfred, isAlfredNamed: isAlfred };
-}
-function plansPlaces(sources) {
-  if (sources.isEveryAlfredPlan) return ALFRED_PLANS_DIR;
-  const first = sources.fileRoots[0];
-  return first === void 0 ? null : `${first}/${PLANS_SUBFOLDER}`;
-}
-function noPlanFileText(sources) {
-  const places = plansPlaces(sources);
-  return places === null ? NO_PLAN_FILES_READ : `No plan file in ${places}/.`;
-}
-var plansDirs = (roots) => roots.map((root) => `${root}/${PLANS_SUBFOLDER}`);
-var scoresDirs = (roots) => roots.map((root) => `${root}/${SCORES_SUBFOLDER}`);
-function candidatesByName(byFolder) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const file of byFolder.flat()) groups.set(file.name, [...groups.get(file.name) ?? [], file]);
-  return [...groups.values()].map((group) => group.sort((first, second) => second.mtimeMs - first.mtimeMs));
-}
-
-// hooks/plan/steptime.ts
-var KEPT_MS = 30 * 864e5;
-function targetsOf(name, plan, loop, isAgentBuilt) {
-  if (loop !== null && loop.plan === name && plan.steps.some((step) => step.id === loop.task)) return { steps: [loop.task], isShared: false };
-  if (isAgentBuilt) return "overhead";
-  const running = plan.steps.filter((step) => step.status === "in_progress").map((step) => step.id);
-  if (running.length > 0) return { steps: running, isShared: running.length > 1 };
-  const isBegun = plan.steps.some((step) => step.status !== "pending");
-  return isBegun && !plan.steps.every(isFinishedStep) ? "overhead" : null;
-}
-function sliceMs(slice, now) {
-  const open = Object.values(slice.openWaits ?? {}).reduce((total, start) => total + Math.max(0, now - Math.max(start, slice.openedAt)), 0);
-  return Math.max(0, now - slice.openedAt - slice.waitMs - open);
-}
-var isAllWait = (tool, isMain) => tool === "AskUserQuestion" || isMain && tool === "Agent";
-function openWait(credit, loop, id, at) {
-  const slice = credit.slices[loop];
-  return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: { ...slice.openWaits, [id]: at } } } };
-}
-function closeWait(credit, loop, id, now) {
-  const slice = credit.slices[loop];
-  const start = slice?.openWaits?.[id];
-  if (slice === void 0 || start === void 0) return null;
-  const waits = Object.fromEntries(Object.entries(slice.openWaits ?? {}).filter(([key2]) => key2 !== id));
-  return { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: waits, waitMs: slice.waitMs + Math.max(0, now - Math.max(start, slice.openedAt)) } } };
-}
-var stepKey = (name, step, session) => `step:${name}:${step}:${session}`;
-var overheadKey = (name, session) => `overhead:${name}:${session}`;
-var msOf = (value) => typeof value === "object" && value !== null && typeof value.ms === "number" && Number.isFinite(value.ms) ? value.ms : null;
-function sumTimes(entries, name) {
-  const times2 = {};
-  let overhead = 0;
-  for (const [key2, value] of Object.entries(entries)) {
-    const ms = msOf(value);
-    if (ms === null) continue;
-    if (key2.startsWith(`overhead:${name}:`)) overhead += ms;
-    else if (key2.startsWith(`step:${name}:`)) {
-      const rest = key2.slice(`step:${name}:`.length);
-      const step = rest.slice(0, rest.lastIndexOf(":"));
-      if (step === "") continue;
-      const isShared = value.isShared === true;
-      times2[step] = { ms: (times2[step]?.ms ?? 0) + ms, isShared: (times2[step]?.isShared ?? false) || isShared };
-    }
-  }
-  return { times: times2, overhead };
-}
 function staleKeys(entries, now) {
-  return Object.entries(entries).filter(([key2, value]) => (key2.startsWith("step:") || key2.startsWith("overhead:")) && typeof value?.at === "number" && value.at < now - KEPT_MS).map(([key2]) => key2);
-}
-function closeSlices(before, closes, now, reopen) {
-  const slices = { ...before.slices };
-  const mine = { ...before.sessionTimes };
-  const spans2 = {};
-  for (const close of closes) {
-    const slice = slices[close.loop];
-    if (slice === void 0) continue;
-    const ms = sliceMs(slice, now);
-    spans2[close.loop] = (spans2[close.loop] ?? 0) + ms;
-    for (const key2 of close.keys) {
-      const had = mine[key2];
-      mine[key2] = { ms: (had?.ms ?? 0) + ms / close.keys.length, isShared: (had?.isShared ?? false) || close.isShared };
-    }
-    if (reopen) slices[close.loop] = { openedAt: now, waitMs: 0, namedSteps: slice.namedSteps, ...slice.openWaits === void 0 ? {} : { openWaits: slice.openWaits } };
-    else delete slices[close.loop];
-  }
-  return { credit: { slices, sessionTimes: mine }, spans: spans2 };
-}
-function liveSpans(credit, closes, now) {
-  const spans2 = {};
-  for (const close of closes) {
-    const slice = credit.slices[close.loop];
-    if (slice === void 0) continue;
-    const ms = sliceMs(slice, now);
-    for (const key2 of close.keys) spans2[key2] = (spans2[key2] ?? 0) + ms / close.keys.length;
-  }
-  return spans2;
-}
-function waitMsOf(call) {
-  if (isAllWait(call.tool, call.isMain)) return call.ms;
-  if (!call.isAsked) return 0;
-  if (call.outcome === "denied") return call.ms;
-  return call.durationMs === null ? null : Math.max(0, call.ms - call.durationMs);
-}
-function sessionTimesOf(entries, session) {
-  const mine = {};
-  for (const [key2, value] of Object.entries(entries)) {
-    const ms = msOf(value);
-    if (ms === null || !key2.endsWith(`:${session}`) || !(key2.startsWith("step:") || key2.startsWith("overhead:"))) continue;
-    mine[key2] = { ms, isShared: value.isShared === true };
-  }
-  return mine;
-}
-function closeTargetOf(loop, slice, lines, files, since, shown, session) {
-  const none = { loop, keys: [], isShared: false };
-  if (lines === void 0) return none;
-  if (lines !== null && lines.plan !== null && lines.task !== null) {
-    const named = files.find((file) => file.name === lines.plan);
-    if (named?.value != null && isPlanRunning(named, since) && named.value.steps.some((step) => step.id === lines.task)) {
-      return { loop, keys: [stepKey(named.name, lines.task, session)], isShared: false };
-    }
-  }
-  if (shown === null || shown.value === null || !isPlanRunning(shown, since)) return none;
-  const plan = shown.value;
-  const isAgentBuilt = slice.namedSteps.some((mark) => plan.steps.some((step) => mark === `${shown.name}:${step.id}`));
-  const target = targetsOf(shown.name, plan, lines, isAgentBuilt);
-  if (target === null) return none;
-  if (target === "overhead") return { loop, keys: [overheadKey(shown.name, session)], isShared: false };
-  return { loop, keys: target.steps.map((step) => stepKey(shown.name, step, session)), isShared: target.isShared };
-}
-function taskListMs(spans2, agentIds) {
-  return Object.entries(spans2).filter(([loop]) => loop === "main" || agentIds.includes(loop)).reduce((total, [, span]) => total + span, 0);
-}
-function creditRunningTasks(list, ms) {
-  const runningCount = list.filter((task) => task.status === "in_progress").length;
-  return runningCount === 0 ? list : list.map((task) => task.status === "in_progress" ? { ...task, workedMs: task.workedMs + ms / runningCount } : task);
-}
-function storedTimeOf(key2, time2, now) {
-  return key2.startsWith("overhead:") ? { ms: time2.ms, at: now } : { ms: time2.ms, isShared: time2.isShared, at: now };
-}
-function shownStepTimes(shown, spans2, session) {
-  const steps = {};
-  for (const step of shown.value?.steps ?? []) {
-    const ms = spans2[stepKey(shown.name, step.id, session)];
-    if (ms !== void 0) steps[step.id] = ms;
-  }
-  return { steps, overhead: spans2[overheadKey(shown.name, session)] ?? 0 };
+  const oldest = localDate(now - 7 * DAY);
+  return Object.entries(entries).filter(([key2, value]) => key2.startsWith("cost:") ? (key2.split(":")[1] ?? "") < oldest : key2.startsWith("cost-last:") && (value?.at ?? 0) < now - 7 * DAY).map(([key2]) => key2);
 }
 
 // hooks/session/windows.ts
@@ -1526,6 +1154,9 @@ import { atom as atom16, read as read16, update as update16 } from "claude-code"
 // hooks/account/effects.ts
 import { atom, read, update } from "claude-code";
 
+// hooks/core/guards.ts
+var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
 // hooks/account/constants.ts
 var CONFIG_FILE_NAME = ".claude.json";
 var READ_EVERY_MS = 3e5;
@@ -1536,7 +1167,6 @@ var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
 var ORG_STRICT = "\u2039org\u203A";
 
 // hooks/account/account.ts
-var withoutTrailingSeparators = (folder) => folder.replace(/[\\/]+$/, "");
 function configPathOf(location) {
   const folder = location.configDir === "" ? location.home : location.configDir;
   return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
@@ -1568,7 +1198,7 @@ function kindOf(text) {
   const type = oauthAccountOf(text)?.organizationType;
   if (typeof type !== "string") return null;
   if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL;
-  return TEAM_TYPES[type] ?? null;
+  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null;
 }
 
 // hooks/account/effects.ts
@@ -1624,25 +1254,6 @@ async function refreshAccount($, isForced) {
 
 // hooks/stack/effects.ts
 import { atom as atom14, read as read14, update as update14 } from "claude-code";
-
-// hooks/band/constants.ts
-var ROW_LABEL = 9;
-var ORG_LABEL = "org";
-var ORG_JOIN = " | ";
-var ORG_MAX_CELLS = 40;
-var ORG_UNKNOWN = "unknown";
-var ROW_JOIN = " \u2502 ";
-var WINDOW_LABEL = { five_hour: "5h", seven_day: "7d" };
-var CC_LABEL = "CC";
-var TIMES_JOIN = " \xB7 ";
-var TRANSCRIPT_NOTE = { unread: "transcript unread", "not-found": "transcript not found" };
-var MODE_WORDS = { autoRun: "auto-run", autoCompact: "auto-compact", scoring: "scoring" };
-var MODES_JOIN = " \xB7 ";
-var SOURCE_LABELS = { alfredCode: "alfred-code:", kit: "claude-kit:" };
-var SOURCE_LABEL_CELLS = Math.max(SOURCE_LABELS.alfredCode.length, SOURCE_LABELS.kit.length) + 1;
-var MODELS_JOIN = " | ";
-var TURN_ROOM_MIN = 24;
-var FAILURES_RESERVE_COUNT = 99;
 
 // hooks/band/gauges.ts
 var ORDER = ["five_hour", "seven_day"];
@@ -1728,7 +1339,7 @@ function timeParts(input, upTo = 2, isLive2 = false) {
 }
 function times(input, upTo = 2) {
   const parts = timeParts(input, upTo);
-  return parts.length === 0 ? [] : [{ text: ` \u2502 ${parts.join(" \xB7 ")}`, tone: "dim" }];
+  return parts.length === 0 ? [] : [{ text: `${ROW_JOIN}${parts.join(" \xB7 ")}`, tone: "dim" }];
 }
 
 // hooks/handoff/handoff.ts
@@ -1934,6 +1545,7 @@ function forecastTargetOf(handoff, usage, runway) {
 // hooks/stack/constants.ts
 var MAX_TOKENS = 1e7;
 var MIN_WINDOW = 1e3;
+var REREAD_AFTER_START_OVER_MS = 2e3;
 var STACK_TOASTS = {
   filled: "Alfred Code's resume prompt filled - Enter in the prompt box sends it",
   notEmpty: "Prompt not empty: clear it, then press f to fill Alfred Code's resume prompt",
@@ -2066,6 +1678,298 @@ function fillToast(result) {
 // hooks/handoff/effects.ts
 import { atom as atom13, read as read13, update as update13 } from "claude-code";
 
+// hooks/plan/constants.ts
+var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
+var PLANS_ROOTS = {
+  default: ".claude/session-inspector",
+  ".alfred": ".alfred/alfred-mods",
+  ".alfred-mods": ".alfred-mods"
+};
+var UNSET_PLANS_FOLDER = ".alfred-mods";
+var FILE_PLANS_FOLDER = ".alfred-mods";
+var NO_PLAN_FILES_READ = 'plansFolder "default" reads no plan file.';
+var PLANS_SUBFOLDER = "plans";
+var SCORES_SUBFOLDER = "scores";
+var ALFRED_PLANS_DIR = ".alfred/docs/work/plans";
+var ALFRED_STATUS_FILE = "status.json";
+var ALFRED_SCORING_FILE = "scoring.json";
+var ALFRED_PLANS_READ = 20;
+var MAX_PLAN_BYTES = 4 * 1024 * 1024;
+var SEVERITIES = ["BLOCKER", "MATERIAL", "MINOR"];
+var MINUTE_MS = 6e4;
+
+// hooks/plan/plan.ts
+var STATUSES = ["pending", "in_progress", "done", "failed", "blocked", "skipped"];
+var KINDS = ["created", "step_added", "step_changed", "step_removed", "integrated"];
+var SOURCES = ["user", "claude"];
+var SUBJECTS = ["plan", "diagnosis", "reply"];
+var FINDING_STATUSES = ["open", "fixed", "improved", "wontfix"];
+var NOTE_MAX = 200;
+var str = (value) => typeof value === "string" ? value : null;
+var time = (value) => {
+  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+};
+var num = (value) => typeof value === "number" && Number.isFinite(value);
+var isSeverity = (value) => typeof value === "string" && SEVERITIES.includes(value);
+function json(text) {
+  try {
+    const value = JSON.parse(text.replace(/^﻿/, ""));
+    return isRecord2(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function stepOf(value) {
+  if (!isRecord2(value)) return null;
+  const id = str(value.id);
+  const title = str(value.title);
+  if (id === null || id === "" || title === null || typeof value.status !== "string" || !STATUSES.includes(value.status)) return null;
+  const estimate = num(value.estimateMin) && value.estimateMin >= 0 ? value.estimateMin : null;
+  return { id, title, status: value.status, estimateMin: estimate, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
+}
+function changeOf(value) {
+  if (!isRecord2(value) || typeof value.kind !== "string" || !KINDS.includes(value.kind) || typeof value.source !== "string" || !SOURCES.includes(value.source)) return null;
+  const note = str(value.note);
+  return {
+    at: time(value.at),
+    kind: value.kind,
+    source: value.source,
+    step: str(value.step),
+    note: note === null ? null : note.slice(0, NOTE_MAX)
+  };
+}
+function parsePlan(text) {
+  const value = json(text);
+  if (value === null || value.version !== 1 || str(value.title) === null || !Array.isArray(value.steps) || value.steps.length === 0) return null;
+  const steps = value.steps.map(stepOf);
+  if (steps.some((step) => step === null)) return null;
+  const changes = Array.isArray(value.changes) ? value.changes.map(changeOf).filter((change) => change !== null) : [];
+  return { title: value.title, updatedAt: time(value.updatedAt), steps, changes };
+}
+function findingOf(value) {
+  if (!isRecord2(value)) return null;
+  const text = str(value.text);
+  if (text === null) return null;
+  return {
+    id: str(value.id),
+    text,
+    severity: isSeverity(value.severity) ? value.severity : null,
+    status: typeof value.status === "string" && FINDING_STATUSES.includes(value.status) ? value.status : null,
+    by: str(value.by)
+  };
+}
+function roundOf(value) {
+  if (!isRecord2(value) || !num(value.round) || !Number.isInteger(value.round) || !num(value.total)) return null;
+  const criteria = {};
+  if (isRecord2(value.criteria)) {
+    for (const [name, score] of Object.entries(value.criteria)) if (num(score)) criteria[name] = score;
+  }
+  const findings = Array.isArray(value.findings) ? value.findings.map(findingOf).filter((finding) => finding !== null) : [];
+  return { round: value.round, at: time(value.at), total: value.total, criteria, findings };
+}
+function parseScores(text) {
+  const value = json(text);
+  if (value === null || value.version !== 1 || !isRecord2(value.subject) || !num(value.scale) || value.scale <= 0 || !Array.isArray(value.rounds)) return null;
+  const { kind, ref } = value.subject;
+  if (typeof kind !== "string" || !SUBJECTS.includes(kind) || typeof ref !== "string") return null;
+  const rounds = value.rounds.map(roundOf);
+  if (rounds.some((round) => round === null)) return null;
+  return {
+    subject: { kind, ref },
+    updatedAt: time(value.updatedAt),
+    scale: value.scale,
+    rounds: rounds.sort((first, second) => first.round - second.round)
+  };
+}
+var STALE_MS = 20 * MINUTE_MS;
+var isFinishedStep = (step) => step.status === "done" || step.status === "skipped";
+var isPlanDone = (plan) => typeof plan.completedAt === "number" || plan.steps.every(isFinishedStep);
+var isAlfredFile = (file) => file.path?.endsWith(`/${file.name}/${ALFRED_STATUS_FILE}`) === true;
+var isSamePlan = (before, after) => before.path === after.path || !isAlfredFile(before) && !isAlfredFile(after);
+function isPlanRunning(file, since) {
+  const plan = file.value;
+  if (plan === null || !plan.steps.some((step) => step.status !== "pending") || isPlanDone(plan)) return false;
+  return file.isNamed === true || since !== null && file.mtimeMs >= since;
+}
+function shownPlan(plans, pinned, hasTasks) {
+  const good = plans.planFiles.filter((file) => file.value !== null);
+  const newest = (list) => list.reduce((newestFile, file) => newestFile === null || file.mtimeMs > newestFile.mtimeMs ? file : newestFile, null);
+  const pin = pinned === null ? void 0 : good.find((file) => file.name === pinned);
+  if (pin !== void 0) return pin;
+  const named = plans.alfredFolder === null || plans.alfredFolder === void 0 ? void 0 : good.find((file) => file.name === plans.alfredFolder?.name);
+  if (named !== void 0) return named;
+  const running = newest(good.filter((file) => isPlanRunning(file, plans.watchedSince)));
+  if (running !== null) return running;
+  if (hasTasks) return "tasks";
+  return newest(good);
+}
+function creditedPlan(plans, pinned, hasTasks) {
+  const pin = shownPlan(plans, pinned, hasTasks);
+  return pinned === null || pin !== null && pin !== "tasks" && pin.name === pinned && isPlanRunning(pin, plans.watchedSince) ? pin : shownPlan(plans, null, hasTasks);
+}
+function planView(plan, times2, overheadMs, liveMs, now) {
+  const notes = (step) => plan.changes.filter((planChange) => planChange.kind === "integrated" && planChange.source === "user" && planChange.note !== null && planChange.step === step).map((change) => change.note);
+  const actual = (step) => (times2[step.id]?.ms ?? 0) + (liveMs[step.id] ?? 0);
+  const calibrating = plan.steps.filter((step) => step.status === "done" && step.estimateMin !== null && actual(step) > 0);
+  const isCalibrated = calibrating.length >= 2;
+  const ratio = isCalibrated ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + step.estimateMin * MINUTE_MS, 0) : 1;
+  const rows = plan.steps.map((step) => ({
+    step,
+    actualMs: actual(step),
+    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MINUTE_MS * ratio),
+    isShared: times2[step.id]?.isShared ?? false,
+    notes: notes(step.id)
+  }));
+  const open = rows.filter((row2) => !isFinishedStep(row2.step));
+  const finishedRows = rows.filter((row2) => isFinishedStep(row2.step));
+  const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
+  const isRunning = rows.some((row2) => row2.step.status === "in_progress");
+  const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
+  return {
+    title: plan.title,
+    finished: finishedRows.length,
+    total: rows.length,
+    percent: Math.round(finishedRows.length / rows.length * 100),
+    running: rows.filter((row2) => row2.step.status === "in_progress"),
+    next: rows.find((row2) => row2.step.status === "pending") ?? null,
+    lastFinished,
+    rows,
+    workedMs: rows.reduce((total, row2) => total + row2.actualMs, 0) + overheadMs,
+    overheadMs,
+    leftMs: open.reduce((total, row2) => total + Math.max(0, (row2.forecastMs ?? 0) - row2.actualMs), 0),
+    totalMs: finishedRows.reduce((total, row2) => total + row2.actualMs, 0) + open.reduce((total, row2) => total + Math.max(row2.forecastMs ?? 0, row2.actualMs), 0) + overheadMs,
+    ratio,
+    isCalibrated,
+    unestimated: open.filter((row2) => row2.step.estimateMin === null).length,
+    isFinished: open.length === 0 || typeof plan.completedAt === "number",
+    isAwaiting: plan.approvedAt === null,
+    staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
+    planNotes: notes(null)
+  };
+}
+function scoresView(scores) {
+  const at = typeof scores.released === "number" ? scores.rounds.findIndex((round) => round.round === scores.released) : -1;
+  const shownIndex = at >= 0 ? at : scores.rounds.length - 1;
+  const last = scores.rounds[shownIndex];
+  if (last === void 0) return null;
+  const prev = scores.rounds[shownIndex - 1] ?? null;
+  const count2 = (round, severity) => round === null ? 0 : round.counts !== void 0 ? round.counts[severity] ?? 0 : round.findings.filter((finding) => finding.severity === severity && finding.status !== "fixed").length;
+  const present = (round, severity) => round !== null && (round.counts !== void 0 ? round.counts[severity] !== void 0 : round.findings.some((finding) => finding.severity === severity));
+  return {
+    scale: scores.scale,
+    totals: scores.rounds.slice(-4).map((round) => ({ round: round.round, total: round.total })),
+    shown: { round: last.round, total: last.total },
+    isGrading: scores.released === null && scores.isWithheld !== true,
+    isWithheld: scores.isWithheld === true,
+    delta: prev === null ? null : last.total - prev.total,
+    criteria: Object.entries(last.criteria).map(([name, score]) => ({ name, prev: prev?.criteria[name] ?? null, last: score })),
+    severities: SEVERITIES.filter((severity) => present(prev, severity) || present(last, severity)).map((value) => ({ severity: value, prev: count2(prev, value), last: count2(last, value) })),
+    fixed: last.findings.filter((finding) => finding.status === "fixed"),
+    improved: last.findings.filter((finding) => finding.status === "improved"),
+    open: last.findings.filter((finding) => finding.status === null || finding.status === "open"),
+    hasStatus: last.findings.some((finding) => finding.status !== null)
+  };
+}
+var TASK_STATUSES = ["pending", "in_progress", "completed"];
+function tasksAfter(items, tool, input, result) {
+  if (tool === "TaskCreate") {
+    const task = isRecord2(result) && isRecord2(result.task) ? result.task : null;
+    const id = task === null ? null : str(task.id);
+    const subject = str(task?.subject) ?? str(input.subject);
+    return id === null || subject === null ? items : [...items, { id, subject, status: "pending", workedMs: 0 }];
+  }
+  if (tool === "TaskUpdate") {
+    const id = str(input.taskId);
+    if (input.status === "deleted") return items.filter((task) => task.id !== id);
+    const status2 = typeof input.status === "string" && TASK_STATUSES.includes(input.status) ? input.status : null;
+    const subject = str(input.subject);
+    return items.map((task) => task.id === id ? { ...task, status: status2 ?? task.status, subject: subject ?? task.subject } : task);
+  }
+  if (tool === "TodoWrite") {
+    if (!Array.isArray(input.todos)) return items;
+    return input.todos.filter(isRecord2).map((todo, i) => {
+      const subject = str(todo.content) ?? "";
+      const status2 = typeof todo.status === "string" && TASK_STATUSES.includes(todo.status) ? todo.status : "pending";
+      return { id: String(i), subject, status: status2, workedMs: items.find((listed) => listed.subject === subject)?.workedMs ?? 0 };
+    });
+  }
+  return null;
+}
+function taskView(items, liveMs) {
+  const rows = items.map((task) => ({
+    step: { id: task.id, title: task.subject, status: task.status === "completed" ? "done" : task.status, estimateMin: null, startedAt: null, doneAt: null },
+    actualMs: task.workedMs + (liveMs[task.id] ?? 0),
+    forecastMs: null,
+    isShared: false,
+    notes: []
+  }));
+  const done = rows.filter((row2) => row2.step.status === "done");
+  const open = rows.filter((row2) => row2.step.status !== "done");
+  const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
+  const leftMs = done.length >= 3 ? Math.round(done.reduce((total, row2) => total + row2.actualMs, 0) / done.length * open.length) : 0;
+  return {
+    title: "Tasks",
+    finished: done.length,
+    total: rows.length,
+    percent: rows.length === 0 ? 0 : Math.round(done.length / rows.length * 100),
+    running: rows.filter((row2) => row2.step.status === "in_progress"),
+    next: rows.find((row2) => row2.step.status === "pending") ?? null,
+    lastFinished: done[done.length - 1] ?? null,
+    rows,
+    workedMs,
+    overheadMs: 0,
+    leftMs,
+    totalMs: workedMs + leftMs,
+    ratio: 1,
+    isCalibrated: true,
+    unestimated: done.length >= 3 ? 0 : open.length,
+    isFinished: rows.length > 0 && open.length === 0,
+    staleMs: null,
+    planNotes: [],
+    isAwaiting: false
+  };
+}
+var taskStatusKey = (items) => JSON.stringify(items.map((task) => [task.id, task.status]));
+var stepStatusKey = (files) => JSON.stringify(files.map((file) => [file.name, file.value?.steps.map((step) => [step.id, step.status]) ?? null]));
+var FINISH_SHOWN_MS = 10 * MINUTE_MS;
+function newUserNotes(before, after) {
+  const idOf = (note) => JSON.stringify([note.at, note.step, note.note]);
+  const isNote = (note) => note.kind === "integrated" && note.source === "user" && note.note !== null;
+  const left = /* @__PURE__ */ new Map();
+  for (const note of before.filter(isNote)) left.set(idOf(note), (left.get(idOf(note)) ?? 0) + 1);
+  return after.filter(isNote).filter((change) => {
+    const count2 = left.get(idOf(change)) ?? 0;
+    if (count2 > 0) left.set(idOf(change), count2 - 1);
+    return count2 === 0;
+  });
+}
+function plansRoots(chosen) {
+  return [chosen, ...PLANS_FOLDERS.filter((folder) => folder !== chosen)].map((folder) => PLANS_ROOTS[folder]);
+}
+var chosenPlansDir = (chosen) => `${PLANS_ROOTS[chosen]}/${PLANS_SUBFOLDER}`;
+function planSources(chosen, isSet) {
+  if (!isSet) return { fileRoots: plansRoots(chosen), isEveryAlfredPlan: false, isAlfredNamed: true };
+  const isAlfred = chosen === ".alfred";
+  return { fileRoots: chosen === FILE_PLANS_FOLDER ? [PLANS_ROOTS[chosen]] : [], isEveryAlfredPlan: isAlfred, isAlfredNamed: isAlfred };
+}
+function plansPlaces(sources) {
+  if (sources.isEveryAlfredPlan) return ALFRED_PLANS_DIR;
+  const first = sources.fileRoots[0];
+  return first === void 0 ? null : `${first}/${PLANS_SUBFOLDER}`;
+}
+function noPlanFileText(sources) {
+  const places = plansPlaces(sources);
+  return places === null ? NO_PLAN_FILES_READ : `No plan file in ${places}/.`;
+}
+var plansDirs = (roots) => roots.map((root) => `${root}/${PLANS_SUBFOLDER}`);
+var scoresDirs = (roots) => roots.map((root) => `${root}/${SCORES_SUBFOLDER}`);
+function candidatesByName(byFolder) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const file of byFolder.flat()) groups.set(file.name, [...groups.get(file.name) ?? [], file]);
+  return [...groups.values()].map((group) => group.sort((first, second) => second.mtimeMs - first.mtimeMs));
+}
+
 // hooks/context/effects.ts
 import { atom as atom2, read as read2, update as update2 } from "claude-code";
 
@@ -2075,7 +1979,7 @@ var ANY_RULES_DIR = "/rules/";
 var MD_SUFFIX = /\.md$/i;
 var DRIVE_PATH = /^[A-Za-z]:\//;
 var DRIVE_ROOT = /^[A-Za-z]:$/;
-var TRAILING_SLASHES = /\/+$/;
+var PROJECT_RECORDS = /(^|\/)\.claude\/projects\//;
 
 // hooks/context/rules.ts
 var slashed = (filePath) => filePath.replace(/\\/g, "/");
@@ -2087,7 +1991,7 @@ function ruleName(path, type) {
 }
 function placed(path, root) {
   const file = slashed(path);
-  const base = slashed(root).replace(TRAILING_SLASHES, "");
+  const base = folderKey(root);
   const fold = (text) => isDrive(file) || isDrive(`${base}/`) ? text.toLowerCase() : text;
   return { file, base, fold, isRootless: base === "" || DRIVE_ROOT.test(base) };
 }
@@ -2121,12 +2025,12 @@ function assumedRuleEntry(path, type, root) {
 var NO_PARTS = { breakdownAt: null, categories: [], plugins: [], memory: { files: 0, tokens: 0, top: [] } };
 function memoryName(path, type, cwd) {
   const file = slashed(path);
-  const root = slashed(cwd).replace(/\/+$/, "");
+  const root = folderKey(cwd);
   const fold = (filePath) => isDrive(file) ? filePath.toLowerCase() : filePath;
-  const isRoot = root === "" || /^[A-Za-z]:$/.test(root);
+  const isRoot = root === "" || DRIVE_ROOT.test(root);
   if (!isRoot && fold(file).startsWith(`${fold(root)}/`)) {
     const inside = file.slice(root.length + 1);
-    if (!/(^|\/)\.claude\/projects\//.test(inside)) return inside;
+    if (!PROJECT_RECORDS.test(inside)) return inside;
   }
   return `${type} ${file.split("/").pop() ?? ""}`;
 }
@@ -2199,6 +2103,32 @@ function partsLines(parts) {
 var listedText = (listing) => listing.listed === listing.total ? `${listing.total} listed` : `${listing.listed} of ${listing.total} listed`;
 var loadedTexts = (skills) => Object.entries(skills ?? {}).map(([name, uses]) => `${name} \xD7${uses}`);
 
+// hooks/core/effects.ts
+async function readTextFile($, path) {
+  try {
+    return await $.fs.read(path);
+  } catch {
+    return null;
+  }
+}
+function readRootOrCwd($) {
+  return $.session.root().catch(() => $.session.cwd());
+}
+async function closePane($, id, name) {
+  const panes = await $.ui.panes().catch(() => []);
+  if (!panes.some((p) => p.id === id)) return `The ${name} is not open.`;
+  await $.ui.close({ id });
+  return `Closed the ${name}.`;
+}
+async function isNoColor($) {
+  return (await $.env.get("NO_COLOR") ?? "") !== "";
+}
+function toast($, text, timeoutMs) {
+  const shown = mask(printable(text));
+  if (timeoutMs === void 0) $.ui.toast(shown);
+  else $.ui.toast(shown, { timeoutMs });
+}
+
 // hooks/context/effects.ts
 var INITIAL_PARTS = NO_PARTS;
 var partsAtom = atom2({ plugin: "alfred-mods", key: "parts" }, INITIAL_PARTS, { shape: "parts-3" });
@@ -2216,9 +2146,6 @@ var linkMemory = { ends: [] };
 function linkEnds() {
   return linkMemory.ends;
 }
-async function rootOf($) {
-  return $.session.root().catch(() => $.session.cwd());
-}
 async function findLinkedRules($, breakdown, root) {
   const unplaced = (breakdown.memoryFiles ?? []).filter((memoryFile) => memoryFile.type !== "AutoMem" && ruleName(memoryFile.path, memoryFile.type) === null && !/^CLAUDE(\.local)?\.md$/.test(baseName(memoryFile.path)));
   linkMemory.ends = [];
@@ -2230,11 +2157,11 @@ async function findLinkedRules($, breakdown, root) {
       const path = `${dir}/${entry.name}`;
       if (entry.isLink) {
         const real = (await $.fs.stat(path, { resolve: true }).catch(() => void 0))?.realPath;
-        if (real !== void 0) ends.push(slashed(real).replace(TRAILING_SLASHES, ""));
+        if (real !== void 0) ends.push(folderKey(real));
       } else if (entry.kind === "dir" && depth < 3) await walk(path, depth + 1);
     }
   };
-  await walk(`${slashed(root).replace(TRAILING_SLASHES, "")}/.claude/rules`, 0);
+  await walk(`${folderKey(root)}/.claude/rules`, 0);
   linkMemory.ends = ends;
   const found = /* @__PURE__ */ new Set();
   if (ends.length === 0) return found;
@@ -2255,7 +2182,7 @@ async function readBreakdown($) {
   if (breakdown === void 0) return null;
   const now = await $.clock.now();
   const cwd = await $.session.cwd();
-  const root = await rootOf($);
+  const root = await readRootOrCwd($);
   const linked = await findLinkedRules($, breakdown, root);
   const next = partsOf(breakdown, cwd, now, linked, root, linkEnds());
   breakdownMemory.lastAt = now;
@@ -2269,7 +2196,7 @@ function readBreakdownSoon($) {
 }
 async function trackRuleLoad($, e, next) {
   if (e.agent_id === void 0 && (e.load_reason === "path_glob_match" || e.load_reason === "nested_traversal")) {
-    const root = await rootOf($);
+    const root = await readRootOrCwd($);
     const entry = ruleEntry(e.file_path, e.memory_type, root, linkEnds()) ?? (e.load_reason === "path_glob_match" ? assumedRuleEntry(e.file_path, e.memory_type, root) : null);
     if (entry !== null) await addPathRules($, [entry]);
   }
@@ -2287,6 +2214,134 @@ import { atom as atom12, read as read12, update as update12 } from "claude-code"
 
 // hooks/plan/effects.ts
 import { atom as atom11, read as read11, update as update11 } from "claude-code";
+
+// hooks/plan/steptime.ts
+var KEPT_MS = 30 * 864e5;
+function targetsOf(name, plan, loop, isAgentBuilt) {
+  if (loop !== null && loop.plan === name && plan.steps.some((step) => step.id === loop.task)) return { steps: [loop.task], isShared: false };
+  if (isAgentBuilt) return "overhead";
+  const running = plan.steps.filter((step) => step.status === "in_progress").map((step) => step.id);
+  if (running.length > 0) return { steps: running, isShared: running.length > 1 };
+  const isBegun = plan.steps.some((step) => step.status !== "pending");
+  return isBegun && !plan.steps.every(isFinishedStep) ? "overhead" : null;
+}
+function sliceMs(slice, now) {
+  const open = Object.values(slice.openWaits ?? {}).reduce((total, start) => total + Math.max(0, now - Math.max(start, slice.openedAt)), 0);
+  return Math.max(0, now - slice.openedAt - slice.waitMs - open);
+}
+var isAllWait = (tool, isMain) => tool === "AskUserQuestion" || isMain && tool === "Agent";
+function openWait(credit, loop, id, at) {
+  const slice = credit.slices[loop];
+  return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: { ...slice.openWaits, [id]: at } } } };
+}
+function closeWait(credit, loop, id, now) {
+  const slice = credit.slices[loop];
+  const start = slice?.openWaits?.[id];
+  if (slice === void 0 || start === void 0) return null;
+  const waits = Object.fromEntries(Object.entries(slice.openWaits ?? {}).filter(([key2]) => key2 !== id));
+  return { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: waits, waitMs: slice.waitMs + Math.max(0, now - Math.max(start, slice.openedAt)) } } };
+}
+var stepKey = (name, step, session) => `step:${name}:${step}:${session}`;
+var overheadKey = (name, session) => `overhead:${name}:${session}`;
+var msOf = (value) => typeof value === "object" && value !== null && typeof value.ms === "number" && Number.isFinite(value.ms) ? value.ms : null;
+function sumTimes(entries, name) {
+  const times2 = {};
+  let overhead = 0;
+  for (const [key2, value] of Object.entries(entries)) {
+    const ms = msOf(value);
+    if (ms === null) continue;
+    if (key2.startsWith(`overhead:${name}:`)) overhead += ms;
+    else if (key2.startsWith(`step:${name}:`)) {
+      const rest = key2.slice(`step:${name}:`.length);
+      const step = rest.slice(0, rest.lastIndexOf(":"));
+      if (step === "") continue;
+      const isShared = value.isShared === true;
+      times2[step] = { ms: (times2[step]?.ms ?? 0) + ms, isShared: (times2[step]?.isShared ?? false) || isShared };
+    }
+  }
+  return { times: times2, overhead };
+}
+function staleKeys2(entries, now) {
+  return Object.entries(entries).filter(([key2, value]) => (key2.startsWith("step:") || key2.startsWith("overhead:")) && typeof value?.at === "number" && value.at < now - KEPT_MS).map(([key2]) => key2);
+}
+function closeSlices(before, closes, now, reopen) {
+  const slices = { ...before.slices };
+  const mine = { ...before.sessionTimes };
+  const spans2 = {};
+  for (const close of closes) {
+    const slice = slices[close.loop];
+    if (slice === void 0) continue;
+    const ms = sliceMs(slice, now);
+    spans2[close.loop] = (spans2[close.loop] ?? 0) + ms;
+    for (const key2 of close.keys) {
+      const had = mine[key2];
+      mine[key2] = { ms: (had?.ms ?? 0) + ms / close.keys.length, isShared: (had?.isShared ?? false) || close.isShared };
+    }
+    if (reopen) slices[close.loop] = { openedAt: now, waitMs: 0, namedSteps: slice.namedSteps, ...slice.openWaits === void 0 ? {} : { openWaits: slice.openWaits } };
+    else delete slices[close.loop];
+  }
+  return { credit: { slices, sessionTimes: mine }, spans: spans2 };
+}
+function liveSpans(credit, closes, now) {
+  const spans2 = {};
+  for (const close of closes) {
+    const slice = credit.slices[close.loop];
+    if (slice === void 0) continue;
+    const ms = sliceMs(slice, now);
+    for (const key2 of close.keys) spans2[key2] = (spans2[key2] ?? 0) + ms / close.keys.length;
+  }
+  return spans2;
+}
+function waitMsOf(call) {
+  if (isAllWait(call.tool, call.isMain)) return call.ms;
+  if (!call.isAsked) return 0;
+  if (call.outcome === "denied") return call.ms;
+  return call.durationMs === null ? null : Math.max(0, call.ms - call.durationMs);
+}
+function sessionTimesOf(entries, session) {
+  const mine = {};
+  for (const [key2, value] of Object.entries(entries)) {
+    const ms = msOf(value);
+    if (ms === null || !key2.endsWith(`:${session}`) || !(key2.startsWith("step:") || key2.startsWith("overhead:"))) continue;
+    mine[key2] = { ms, isShared: value.isShared === true };
+  }
+  return mine;
+}
+function closeTargetOf(loop, slice, lines, files, since, shown, session) {
+  const none = { loop, keys: [], isShared: false };
+  if (lines === void 0) return none;
+  if (lines !== null && lines.plan !== null && lines.task !== null) {
+    const named = files.find((file) => file.name === lines.plan);
+    if (named !== void 0 && named.value !== null && isPlanRunning(named, since) && named.value.steps.some((step) => step.id === lines.task)) {
+      return { loop, keys: [stepKey(named.name, lines.task, session)], isShared: false };
+    }
+  }
+  if (shown === null || shown.value === null || !isPlanRunning(shown, since)) return none;
+  const plan = shown.value;
+  const isAgentBuilt = slice.namedSteps.some((mark) => plan.steps.some((step) => mark === `${shown.name}:${step.id}`));
+  const target = targetsOf(shown.name, plan, lines, isAgentBuilt);
+  if (target === null) return none;
+  if (target === "overhead") return { loop, keys: [overheadKey(shown.name, session)], isShared: false };
+  return { loop, keys: target.steps.map((step) => stepKey(shown.name, step, session)), isShared: target.isShared };
+}
+function taskListMs(spans2, agentIds) {
+  return Object.entries(spans2).filter(([loop]) => loop === "main" || agentIds.includes(loop)).reduce((total, [, span]) => total + span, 0);
+}
+function creditRunningTasks(list, ms) {
+  const runningCount = list.filter((task) => task.status === "in_progress").length;
+  return runningCount === 0 ? list : list.map((task) => task.status === "in_progress" ? { ...task, workedMs: task.workedMs + ms / runningCount } : task);
+}
+function storedTimeOf(key2, time2, now) {
+  return key2.startsWith("overhead:") ? { ms: time2.ms, at: now } : { ms: time2.ms, isShared: time2.isShared, at: now };
+}
+function shownStepTimes(shown, spans2, session) {
+  const steps = {};
+  for (const step of shown.value?.steps ?? []) {
+    const ms = spans2[stepKey(shown.name, step.id, session)];
+    if (ms !== void 0) steps[step.id] = ms;
+  }
+  return { steps, overhead: spans2[overheadKey(shown.name, session)] ?? 0 };
+}
 
 // hooks/plan/alfredplan.ts
 var isWhole2 = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -2312,12 +2367,11 @@ function parseAlfredStatus(text) {
     completedAt: time(value.completedAt)
   };
 }
-var SEVERITIES2 = ["BLOCKER", "MATERIAL", "MINOR"];
 function roundOf2(value) {
   if (!isRecord2(value) || !isWhole2(value.round) || typeof value.total !== "number" || !Number.isFinite(value.total)) return null;
   const counts = {};
   if (isRecord2(value.severities)) {
-    for (const severity of SEVERITIES2) if (isWhole2(value.severities[severity])) counts[severity] = value.severities[severity];
+    for (const severity of SEVERITIES) if (isWhole2(value.severities[severity])) counts[severity] = value.severities[severity];
   }
   return { round: value.round, at: time(value.at), total: value.total, criteria: {}, findings: [], counts };
 }
@@ -2336,7 +2390,6 @@ function parseAlfredScoring(text, ref) {
 }
 
 // hooks/plan/planlines.ts
-var MIN2 = 6e4;
 var NOTE = "\u270E your note integrated";
 var GLYPH = {
   done: { text: "\u2713", tone: "ok" },
@@ -2420,7 +2473,7 @@ function timeOf(row2) {
 function stepRows(rows, indent, withEstimate, columns) {
   const times2 = rows.map(timeOf);
   const timeWidth = Math.max(0, ...times2.map((text) => text.length));
-  const ests = rows.map((row2) => withEstimate && row2.step.estimateMin !== null ? `est ${minutesText(row2.step.estimateMin * MIN2)}` : "");
+  const ests = rows.map((row2) => withEstimate && row2.step.estimateMin !== null ? `est ${minutesText(row2.step.estimateMin * MINUTE_MS)}` : "");
   const rights = rows.map((_, i) => ests[i] === "" ? times2[i] ?? "" : `${(times2[i] ?? "").padEnd(timeWidth)}   ${ests[i] ?? ""}`);
   const rightWidth = Math.max(0, ...rights.map((text) => text.length));
   const natural = rows.map((row2) => `${fitLine(row2.step.id, 12)} ${fitLine(row2.step.title, 60)}`.length + (row2.notes.length > 0 ? NOTE.length + 3 : 0));
@@ -2529,29 +2582,6 @@ function planLines(view, scoresView2, options, plansDir) {
   }
   if (options.others.length > 0) out.push([{ text: `Other plans: ${options.others.join(", ")}   /inspect plan <name>`, tone: "dim" }]);
   return out;
-}
-
-// hooks/core/effects.ts
-async function readTextFile($, path) {
-  try {
-    return await $.fs.read(path);
-  } catch {
-    return null;
-  }
-}
-async function closePane($, id, name) {
-  const panes = await $.ui.panes().catch(() => []);
-  if (!panes.some((p) => p.id === id)) return `The ${name} is not open.`;
-  await $.ui.close({ id });
-  return `Closed the ${name}.`;
-}
-async function isNoColor($) {
-  return (await $.env.get("NO_COLOR") ?? "") !== "";
-}
-function toast($, text, timeoutMs) {
-  const shown = mask(printable(text));
-  if (timeoutMs === void 0) $.ui.toast(shown);
-  else $.ui.toast(shown, { timeoutMs });
 }
 
 // hooks/plan/moved.ts
@@ -2666,7 +2696,7 @@ async function readEveryAlfredPlan($, before) {
 // hooks/inspect/effects.ts
 import { atom as atom10, read as read10, update as update10 } from "claude-code";
 
-// hooks/inspect/commands.ts
+// hooks/inspect/constants.ts
 var INSPECT_HELP = `Usage: /inspect [now|usage|agents|tools|cache|timeline|plan [name]|prompt] opens a tab, /inspect close closes the pane. /inspect show [n] and copy [n] act on tool failure n (1 the newest), report [n] on agent report n (1 the top), fill fills Alfred Code's resume prompt, skip leave|never answers the ask about hooks a managed plugin skips, band off|calm|full sets "band" in ~/.claude/settings.json.`;
 var BAND_HELP = '/inspect band off, calm or full sets "band" in ~/.claude/settings.json.';
 var COPY_WHY = /* @__PURE__ */ new Map([
@@ -2676,82 +2706,12 @@ var COPY_WHY = /* @__PURE__ */ new Map([
   ["unanswered", "the app did not answer in time"]
 ]);
 var COPY_WHY_UNKNOWN = "no reason given";
+var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan", "prompt"];
+
+// hooks/inspect/commands.ts
 var copyWhy = (reason) => COPY_WHY.get(reason) ?? COPY_WHY_UNKNOWN;
 var ordinalOf = (word) => word === void 0 ? 1 : /^\d+$/.test(word) ? Number(word) : 0;
 var outOfRange = (what, word, count2, first) => `No ${what} ${oneLine(printable(word ?? ""), 20)}: there ${count2 === 1 ? "is 1" : `are ${count2}`}, 1 the ${first}.`;
-var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan", "prompt"];
-
-// hooks/tools/outcome.ts
-function classifyCall(facts) {
-  const text = (facts.result?.text ?? "").replace(/<\/?tool_use_error>/g, "");
-  const plain = (outcome, reason, isNew) => ({ outcome, reason, isNew, by: null });
-  if (facts.result?.deny) return plain("blocked", `blocked: ${facts.result.deny}`, false);
-  if (facts.checked === "deny") return facts.checkReason === null ? plain("blocked", "blocked by a rule", false) : hookBlock(facts.checkReason, hookReason(facts.checkReason));
-  if (facts.classifierReason) return plain("blocked", `auto mode: ${facts.classifierReason}`, false);
-  if (facts.hookDeny !== null) return hookBlock(facts.hookDeny, facts.hookDeny.trim() === "" ? "blocked by a hook" : `hook: ${oneLine(facts.hookDeny, 80)}`);
-  if (!facts.result?.isError) return plain("ok", "", false);
-  if (facts.failedInTool && facts.interrupted) return plain("error", "interrupted", false);
-  if (facts.failedInTool) return plain("error", oneLine(text, 80) || "failed", true);
-  if (facts.checked === "ask" && facts.asked) return plain("denied", "denied by you", true);
-  if (facts.aborted) return plain("error", "interrupted", false);
-  if (facts.checked === "ask" && !facts.autoMode) return plain("refused", oneLine(text, 80) || "refused", false);
-  return plain("error", oneLine(text, 80) || "failed", true);
-}
-function hookBlock(text, unnamed) {
-  const by = blockerOf(text);
-  if (by === null) return { outcome: "blocked", reason: unnamed, isNew: false, by: null };
-  const message = oneLine(/hook error: \[[^\n]*?\]:(?:\s|$)\s*([\s\S]*)$/.exec(text)?.[1] ?? "", 200).replace(/^Blocked:\s*/i, "");
-  return { outcome: "blocked", reason: oneLine(message === "" ? `blocked by ${by}` : `blocked by ${by}: ${message}`, 80), isNew: false, by };
-}
-function hookReason(reason) {
-  return oneLine(reason.replace(/^([^[\n]*hook error: )\[[^\n]*?\]:(?:\s+|$)/, "$1"), 80);
-}
-var SCRIPT = /\.(?:js|mjs|cjs|ts|sh|py|ps1|rb)$/;
-function blockerOf(text) {
-  const command = /hook error: \[([^\n]*?)\]:(?:\s|$)/.exec(text)?.[1];
-  if (command === void 0) return null;
-  const scripts = command.split(/\s+/).map((token) => token.replace(/["']/g, "")).filter((token) => SCRIPT.test(token));
-  const name = scripts[scripts.length - 1]?.split(/[\\/]/).pop() ?? "";
-  return name !== "" && [...name].length <= 40 && !/\p{C}/u.test(name) ? name : null;
-}
-function toolKey(tool, input) {
-  if (tool === "Skill") return `Skill: ${String(input.skill ?? "")}`;
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
-  return mcp ? `${(mcp[1] ?? "").replace(/^(claude_ai|plugin)_/, "")}:${mcp[2] ?? ""}` : tool;
-}
-function relative(path, cwd) {
-  return cwd !== "" && path.startsWith(cwd) && (path[cwd.length] === "/" || path[cwd.length] === "\\") ? path.slice(cwd.length + 1) : path;
-}
-function targetOf(tool, input, cwd) {
-  const str3 = (value) => typeof value === "string" ? value : "";
-  let target = "";
-  if (tool === "Bash") target = str3(input.description) || str3(input.command);
-  else if (["Read", "Edit", "Write", "NotebookEdit"].includes(tool)) target = relative(str3(input.file_path) || str3(input.notebook_path), cwd);
-  else if (tool === "Grep" || tool === "Glob") target = str3(input.pattern);
-  else if (tool === "Skill") target = str3(input.skill);
-  else if (tool === "Agent") target = str3(input.description);
-  return oneLine(target, 60);
-}
-function foldFailure(list, next, limit = 10) {
-  const prev = list[list.length - 1];
-  if (prev && prev.tool === next.tool && prev.target === next.target && prev.outcome === next.outcome && prev.reason === next.reason) {
-    return [...list.slice(0, -1), { ...prev, at: next.at, detail: next.detail, count: prev.count + 1, isNew: prev.isNew || next.isNew }];
-  }
-  const failureNumber = next.failureNumber ?? Math.max(0, ...list.map(failureNumberOf)) + 1;
-  return [...list, { ...next, failureNumber }].slice(-limit);
-}
-function failureNumberOf(failure, i) {
-  return failure.failureNumber ?? i + 1;
-}
-function tallyOutcome(stat, outcome, by) {
-  const toolStat = stat ?? { calls: 0, ok: 0, failed: 0, stopped: 0 };
-  return {
-    calls: toolStat.calls + by,
-    ok: toolStat.ok + (outcome === "ok" ? by : 0),
-    failed: toolStat.failed + (outcome === "error" ? by : 0),
-    stopped: toolStat.stopped + (outcome === "ok" || outcome === "error" ? 0 : by)
-  };
-}
 
 // hooks/settings/settings.ts
 var FIELDS = ["band", "bandPlace", "bandRows", "quiet", "rec", "handoff", "handoffAt", "plansFolder"];
@@ -2892,7 +2852,7 @@ function retellRecNote() {
 }
 async function applyRec($, note = null) {
   const level2 = recInForce()?.level ?? "off";
-  const words = await $.store.get("rec:words").then(parseWords, () => wordsMemory.words);
+  const words = await $.store.get(WORDS_KEY).then(parseWords, () => wordsMemory.words);
   wordsMemory.words = words;
   const compiled2 = JSON.stringify([level2, words, wordsMemory.home]);
   if (compiled2 !== wordsMemory.compiled) {
@@ -2908,14 +2868,14 @@ async function isRecOn($) {
   return recLevel() !== "off";
 }
 async function addRecWord($, raw) {
-  const added = addWord(parseWords(await $.store.get("rec:words")), raw);
+  const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw);
   if ("reason" in added) return applyRec($, added.reason);
-  await $.store.set("rec:words", added.words);
+  await $.store.set(WORDS_KEY, added.words);
   await applyRec($);
 }
 async function removeRecWord($, word) {
-  const words = parseWords(await $.store.get("rec:words"));
-  await $.store.set("rec:words", words.filter((listed) => listed.toLowerCase() !== word.toLowerCase()));
+  const words = parseWords(await $.store.get(WORDS_KEY));
+  await $.store.set(WORDS_KEY, words.filter((listed) => listed.toLowerCase() !== word.toLowerCase()));
   await applyRec($);
 }
 async function maskedRowText($, text) {
@@ -3226,8 +3186,8 @@ async function toastMovedOnce($, resolved) {
 }
 async function userSettingsPath($) {
   const { configDir, home } = await readConfigLocation($);
-  if (configDir !== "") return `${configDir.replace(/[\\/]+$/, "")}/settings.json`;
-  return home === "" ? null : `${home.replace(/[\\/]+$/, "")}/.claude/settings.json`;
+  if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
+  return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
 }
 async function writeUserFieldResult($, field, value) {
   const user = sourceFileName("user");
@@ -3336,7 +3296,7 @@ function packRows(items, columns) {
 }
 
 // hooks/band/detail.ts
-var isSkill = (key2) => key2.startsWith("Skill: ");
+var isSkill = (key2) => key2.startsWith(SKILL_KEY_PREFIX);
 function toolsByCalls(stats) {
   return Object.entries(stats ?? {}).filter(([key2, stat]) => stat.calls > 0 && !isSkill(key2)).sort(([ka, leftStat], [kb, stat]) => stat.calls - leftStat.calls || (ka < kb ? -1 : ka > kb ? 1 : 0));
 }
@@ -3416,6 +3376,8 @@ function skillSegs(skills, isResumed) {
 // hooks/cache/constants.ts
 var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
 var TOAST_HOP_MS = 5 * 6e4;
+var IDLE_COMPACT_DEFAULT_TOKENS = 2e5;
+var IDLE_COMPACT_FLOOR_TOKENS = 1e5;
 
 // hooks/cache/cache.ts
 var TTL_MS = { "5m": 3e5, "1h": 36e5 };
@@ -3441,7 +3403,7 @@ function pinOf(sources) {
 function idleOf(sources) {
   const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? "") !== "";
   const minTokens = /^\d+$/.test(sources.minTokens ?? "") ? Number(sources.minTokens) : 0;
-  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(1e5, minTokens) : 2e5 };
+  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS };
 }
 function tierOf(cache2, billing) {
   if (cache2.config.pin !== null) return { tier: cache2.config.pin.tier, from: "pin", isEstimate: false };
@@ -3603,12 +3565,12 @@ function bashPart(input) {
   const calls = input.live.runningCalls.filter((call) => call.tool === "Bash");
   const newest = calls[calls.length - 1];
   if (newest !== void 0) {
-    bash.push({ text: ` \u2502 Bash \u25B8 ${newest.label} ${elapsedText(input.now - newest.startedAt)}` });
+    bash.push({ text: `${ROW_JOIN}Bash \u25B8 ${newest.label} ${elapsedText(input.now - newest.startedAt)}` });
     if (calls.length > 1) bash.push({ text: ` +${calls.length - 1}`, tone: "dim" });
   }
   return bash;
 }
-var agentParts = (running) => running.map((agent) => ({ text: agent.action === null ? ` \u2502 ${agent.type}` : ` \u2502 ${agent.type} \u25B8 ${agent.action}` }));
+var agentParts = (running) => running.map((agent) => ({ text: agent.action === null ? `${ROW_JOIN}${agent.type}` : `${ROW_JOIN}${agent.type} \u25B8 ${agent.action}` }));
 function foldedParts(parts, kept) {
   const rest = parts.length - kept;
   return [...parts.slice(0, kept), ...rest > 0 ? [{ text: ` +${agentCount2(rest)}`, tone: "dim" }] : []];
@@ -3720,9 +3682,6 @@ function withPlanTail(input, line, isRowDrawn) {
 }
 
 // hooks/band/lines.ts
-var REC_MARK = { text: "\u25CF REC", tone: "fail", bold: true };
-var MARK_SEP = { text: ROW_JOIN, tone: "dim" };
-var DIM_JOIN = { text: ORG_JOIN, tone: "dim" };
 var joinItems = (items) => items.filter((item) => item.length > 0).flatMap((item, i) => i === 0 ? item : [MARK_SEP, ...item]);
 function orgMark(input) {
   const account = input.account;
@@ -3874,7 +3833,7 @@ function infoRows(input, upTo) {
 // hooks/band/band.ts
 function statusText(facts) {
   const parts = [
-    facts.recLevel === "off" || facts.isBandShown ? null : "\u25CF REC",
+    facts.recLevel === "off" || facts.isBandShown ? null : REC_TEXT,
     !facts.isBandShown && facts.percent !== null && Math.round(facts.percent) >= 60 ? `ctx ${percentText(facts.percent)}` : null,
     facts.newFailures > 0 ? `\u2717 ${facts.newFailures} new` : null
   ].filter((part) => part !== null);
@@ -3957,6 +3916,78 @@ function bandBody(band, isNarrow, keep) {
   return band.under === void 0 ? { before: [], ...turn, rows: nonEmpty([...head, line2, ...sources, ...info, ...action]) } : { before: action, ...turn, rows: nonEmpty([...head, line2, ...sources, ...info]) };
 }
 
+// hooks/tools/outcome.ts
+function classifyCall(facts) {
+  const text = (facts.result?.text ?? "").replace(/<\/?tool_use_error>/g, "");
+  const plain = (outcome, reason, isNew) => ({ outcome, reason, isNew, by: null });
+  if (facts.result?.deny) return plain("blocked", `blocked: ${facts.result.deny}`, false);
+  if (facts.checked === "deny") return facts.checkReason === null ? plain("blocked", "blocked by a rule", false) : hookBlock(facts.checkReason, hookReason(facts.checkReason));
+  if (facts.classifierReason) return plain("blocked", `auto mode: ${facts.classifierReason}`, false);
+  if (facts.hookDeny !== null) return hookBlock(facts.hookDeny, facts.hookDeny.trim() === "" ? "blocked by a hook" : `hook: ${oneLine(facts.hookDeny, 80)}`);
+  if (!facts.result?.isError) return plain("ok", "", false);
+  if (facts.failedInTool && facts.interrupted) return plain("error", "interrupted", false);
+  if (facts.failedInTool) return plain("error", oneLine(text, 80) || "failed", true);
+  if (facts.checked === "ask" && facts.asked) return plain("denied", "denied by you", true);
+  if (facts.aborted) return plain("error", "interrupted", false);
+  if (facts.checked === "ask" && !facts.autoMode) return plain("refused", oneLine(text, 80) || "refused", false);
+  return plain("error", oneLine(text, 80) || "failed", true);
+}
+function hookBlock(text, unnamed) {
+  const by = blockerOf(text);
+  if (by === null) return { outcome: "blocked", reason: unnamed, isNew: false, by: null };
+  const message = oneLine(/hook error: \[[^\n]*?\]:(?:\s|$)\s*([\s\S]*)$/.exec(text)?.[1] ?? "", 200).replace(/^Blocked:\s*/i, "");
+  return { outcome: "blocked", reason: oneLine(message === "" ? `blocked by ${by}` : `blocked by ${by}: ${message}`, 80), isNew: false, by };
+}
+function hookReason(reason) {
+  return oneLine(reason.replace(/^([^[\n]*hook error: )\[[^\n]*?\]:(?:\s+|$)/, "$1"), 80);
+}
+var SCRIPT = /\.(?:js|mjs|cjs|ts|sh|py|ps1|rb)$/;
+function blockerOf(text) {
+  const command = /hook error: \[([^\n]*?)\]:(?:\s|$)/.exec(text)?.[1];
+  if (command === void 0) return null;
+  const scripts = command.split(/\s+/).map((token) => token.replace(/["']/g, "")).filter((token) => SCRIPT.test(token));
+  const name = scripts[scripts.length - 1]?.split(/[\\/]/).pop() ?? "";
+  return name !== "" && [...name].length <= 40 && !/\p{C}/u.test(name) ? name : null;
+}
+function toolKey(tool, input) {
+  if (tool === "Skill") return `${SKILL_KEY_PREFIX}${String(input.skill ?? "")}`;
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+  return mcp ? `${(mcp[1] ?? "").replace(/^(claude_ai|plugin)_/, "")}:${mcp[2] ?? ""}` : tool;
+}
+function relative(path, cwd) {
+  return cwd !== "" && path.startsWith(cwd) && (path[cwd.length] === "/" || path[cwd.length] === "\\") ? path.slice(cwd.length + 1) : path;
+}
+function targetOf(tool, input, cwd) {
+  const str3 = (value) => typeof value === "string" ? value : "";
+  let target = "";
+  if (tool === "Bash") target = str3(input.description) || str3(input.command);
+  else if (["Read", "Edit", "Write", "NotebookEdit"].includes(tool)) target = relative(str3(input.file_path) || str3(input.notebook_path), cwd);
+  else if (tool === "Grep" || tool === "Glob") target = str3(input.pattern);
+  else if (tool === "Skill") target = str3(input.skill);
+  else if (tool === "Agent") target = str3(input.description);
+  return oneLine(target, 60);
+}
+function foldFailure(list, next, limit = 10) {
+  const prev = list[list.length - 1];
+  if (prev && prev.tool === next.tool && prev.target === next.target && prev.outcome === next.outcome && prev.reason === next.reason) {
+    return [...list.slice(0, -1), { ...prev, at: next.at, detail: next.detail, count: prev.count + 1, isNew: prev.isNew || next.isNew }];
+  }
+  const failureNumber = next.failureNumber ?? Math.max(0, ...list.map(failureNumberOf)) + 1;
+  return [...list, { ...next, failureNumber }].slice(-limit);
+}
+function failureNumberOf(failure, i) {
+  return failure.failureNumber ?? i + 1;
+}
+function tallyOutcome(stat, outcome, by) {
+  const toolStat = stat ?? { calls: 0, ok: 0, failed: 0, stopped: 0 };
+  return {
+    calls: toolStat.calls + by,
+    ok: toolStat.ok + (outcome === "ok" ? by : 0),
+    failed: toolStat.failed + (outcome === "error" ? by : 0),
+    stopped: toolStat.stopped + (outcome === "ok" || outcome === "error" ? 0 : by)
+  };
+}
+
 // hooks/kit/constants.ts
 var KIT_FILE = ".claude/kit/settings.json";
 var KIT_FILE_MAX_CHARS = 16384;
@@ -3982,7 +4013,7 @@ var KIT_SCORING_ROUNDS = 3;
 var KIT_AUTO_RUN_ROUNDS = 6;
 
 // hooks/kit/kit.ts
-var kitPathOf = (root) => `${root.replace(/[\\/]+$/, "")}/${KIT_FILE}`;
+var kitPathOf = (root) => `${withoutTrailingSeparators(root)}/${KIT_FILE}`;
 function passScoreOf(value) {
   const score = typeof value === "number" ? value : typeof value === "string" && WHOLE_NUMBER.test(value) ? Number(value) : 0;
   return Number.isInteger(score) && score >= PASS_SCORE_MIN && score <= PASS_SCORE_MAX ? score : null;
@@ -4039,14 +4070,6 @@ function kitLines2(kit, columns) {
   return out.length === 0 ? [] : [[{ text: KIT_SECTION_HEAD, bold: true }], ...out];
 }
 
-// hooks/core/folders.ts
-var folderKey = (folder) => folder.replace(/\\/g, "/").replace(/\/+$/, "");
-function isFolderOf(folder, root) {
-  const key2 = folderKey(folder);
-  const at = folderKey(root);
-  return key2 === at || key2 !== "" && at.startsWith(`${key2}/`);
-}
-
 // hooks/plugins/constants.ts
 var ENABLED_KEY = "enabledPlugins";
 var CLAUDE_FOLDER = ".claude";
@@ -4068,10 +4091,9 @@ var ROW_JOIN2 = " \xB7 ";
 var READ_EVERY_MS2 = 5e3;
 
 // hooks/plugins/plugins.ts
-var withoutTrailingSeparators2 = (folder) => folder.replace(/[\\/]+$/, "");
 function installedPathOf(location) {
-  if (location.configDir !== "") return `${withoutTrailingSeparators2(location.configDir)}/${INSTALLED_FILE}`;
-  return location.home === "" ? null : `${withoutTrailingSeparators2(location.home)}/${CLAUDE_FOLDER}/${INSTALLED_FILE}`;
+  if (location.configDir !== "") return `${withoutTrailingSeparators(location.configDir)}/${INSTALLED_FILE}`;
+  return location.home === "" ? null : `${withoutTrailingSeparators(location.home)}/${CLAUDE_FOLDER}/${INSTALLED_FILE}`;
 }
 function decided(layers) {
   const out = /* @__PURE__ */ new Map();
@@ -4158,12 +4180,12 @@ function tabBar(tab, isLive2, columns) {
   return out;
 }
 function skillsLine(stats) {
-  const skills = Object.entries(stats).filter(([key2]) => key2.startsWith("Skill: "));
+  const skills = Object.entries(stats).filter(([key2]) => key2.startsWith(SKILL_KEY_PREFIX));
   if (skills.length === 0) return null;
   const line = [{ text: "skills fired: ", tone: "dim" }];
   skills.forEach(([key2, stat], i) => {
     if (i > 0) line.push({ text: " \xB7 ", tone: "dim" });
-    line.push({ text: `${key2.slice(7)} \xD7${stat.calls}`, tone: "skill" });
+    line.push({ text: `${key2.slice(SKILL_KEY_PREFIX.length)} \xD7${stat.calls}`, tone: "skill" });
   });
   return line;
 }
@@ -4277,9 +4299,12 @@ function agentsSection(input) {
   return out;
 }
 function numberedFailures(input) {
-  const listed = input.failures.map((failure, i) => ({ f: failure, n: failureNumberOf(failure, i) })).reverse();
-  const width = Math.max(0, ...listed.map((entry) => String(entry.n).length));
-  return listed.flatMap((entry) => failureRows(entry.f, input.view.expandedIds, entry.n, width));
+  const listed = numberedFailureList(input.failures).reverse();
+  const width = Math.max(0, ...listed.map((entry) => String(entry.number).length));
+  return listed.flatMap((entry) => failureRows(entry.failure, input.view.expandedIds, entry.number, width));
+}
+function numberedFailureList(failures) {
+  return failures.map((failure, i) => ({ failure, number: failureNumberOf(failure, i) }));
 }
 function reportRows(agents) {
   return agentTree(agents).map((node) => node.row).filter((row2) => !isLive(row2.status) && row2.report !== null);
@@ -4292,10 +4317,10 @@ function paneCommands(failures, agents) {
     "handoff-dismiss": "/auto-handoff later",
     "stack-fill": "/inspect fill"
   };
-  failures.forEach((failure, i) => {
-    out[`show-${failure.id}`] = `/inspect show ${failureNumberOf(failure, i)}`;
-    out[`copy-${failure.id}`] = `/inspect copy ${failureNumberOf(failure, i)}`;
-  });
+  for (const { failure, number } of numberedFailureList(failures)) {
+    out[`show-${failure.id}`] = `/inspect show ${number}`;
+    out[`copy-${failure.id}`] = `/inspect copy ${number}`;
+  }
   reportRows(agents).forEach((row2, i) => {
     out[`report-${row2.id}`] = `/inspect report ${i + 1}`;
   });
@@ -4330,7 +4355,7 @@ function failureRows(failure, shown, number, width) {
 }
 function nowLines(input) {
   const out = [];
-  if (input.rec !== void 0 && input.rec.level !== "off") out.push([REC_MARK, { text: recStatus(input.rec.level, input.rec.words).slice("\u25CF REC".length) }]);
+  if (input.rec !== void 0 && input.rec.level !== "off") out.push([REC_MARK, { text: recStatus(input.rec.level, input.rec.words).slice(REC_TEXT.length) }]);
   if (input.isWorking) out.push(workingLine({ ...input, plan: null }, false));
   if (input.plan !== null) out.push(...planSection(input.plan, input.columns));
   if (input.handoff !== void 0) out.push(...handoffLines(input.handoff, input.columns));
@@ -4404,7 +4429,7 @@ function toolsLines(input) {
   if (rows.length === 0) out.push([{ text: "No tool calls yet.", tone: "dim" }]);
   for (const [key2, stat] of rows) {
     const row2 = toolRow([key2, ...[stat.calls, stat.ok, stat.failed, stat.stopped].map(String)], first, {});
-    out.push(key2.startsWith("Skill:") ? [{ text: key2, width: first, tone: "skill" }, ...row2.slice(1)] : row2);
+    out.push(key2.startsWith(SKILL_KEY_PREFIX) ? [{ text: key2, width: first, tone: "skill" }, ...row2.slice(1)] : row2);
   }
   const named = Object.entries(input.blockers ?? {}).filter(([, count2]) => count2 > 0).sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]));
   if (named.length > 0) out.push([{ text: "Blocked by hooks" }, { text: `  ${named.map(([name, count2]) => `${name} \xD7${count2}`).join(" \xB7 ")}` }]);
@@ -4446,7 +4471,7 @@ var INITIAL_CACHE = {
   tier: null,
   tierAt: null,
   tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: 2e5, isIdleSurface: false },
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
   ratePerToken: null,
   rateModel: null,
   lastRequestAt: null,
@@ -4742,7 +4767,7 @@ async function readPluginRows($) {
   if (now !== null && pluginsMemory.readAt !== null && now - pluginsMemory.readAt < READ_EVERY_MS2) return pluginsMemory.rows;
   const path = installedPathOf(await readConfigLocation($));
   const installedText = path === null ? null : await $.fs.read(path).catch(() => null);
-  const root = await $.session.root().catch(() => $.session.cwd()).catch(() => "");
+  const root = await readRootOrCwd($).catch(() => "");
   pluginsMemory.rows = pluginRows({ layers: await readSettingsLayers($), installedText, root });
   pluginsMemory.readAt = now;
   return pluginsMemory.rows;
@@ -4776,7 +4801,6 @@ var TRAILING_CR = /\r$/;
 var NON_ALPHANUMERIC = /[^A-Za-z0-9]/g;
 var PROJECTS_FOLDER = "projects";
 var TRANSCRIPT_SUFFIX = ".jsonl";
-var TRAILING_SLASHES2 = /[\\/]+$/;
 var UTF8_ONE_BYTE_MAX = 127;
 var UTF8_TWO_BYTE_MAX = 2047;
 var UTF8_THREE_BYTE_MAX = 65535;
@@ -4798,7 +4822,6 @@ function notifyAll(listeners) {
 }
 
 // hooks/transcript/lines.ts
-var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function utf8Length(text) {
   let bytes = 0;
   for (let index = 0; index < text.length; index++) {
@@ -4820,12 +4843,12 @@ function firstNewlineByte(binary) {
 }
 function derivedTranscriptPath(configFolder, root, sessionId) {
   const folder = root.replace(NON_ALPHANUMERIC, "-");
-  const base = configFolder.replace(TRAILING_SLASHES2, "");
+  const base = withoutTrailingSeparators(configFolder);
   return `${base}/${PROJECTS_FOLDER}/${folder}/${sessionId}${TRANSCRIPT_SUFFIX}`;
 }
 function ruleTypeOf(path, configFolder) {
   const file = slashed(path);
-  const base = slashed(configFolder).replace(TRAILING_SLASHES2, "");
+  const base = folderKey(configFolder);
   if (base === "") return RULE_TYPE.project;
   const fold = (text) => isDrive(file) || isDrive(`${base}/`) ? text.toLowerCase() : text;
   return fold(file).startsWith(`${fold(base)}/`) ? RULE_TYPE.user : RULE_TYPE.project;
@@ -4839,7 +4862,7 @@ function parseLine(line) {
 }
 function memoryPath(entry) {
   const attachment = entry["attachment"];
-  if (!isRecord3(attachment) || attachment["type"] !== NESTED_MEMORY) return void 0;
+  if (!isRecord2(attachment) || attachment["type"] !== NESTED_MEMORY) return void 0;
   const path = attachment["path"];
   return typeof path === "string" ? path : void 0;
 }
@@ -4859,7 +4882,7 @@ function scanChunk(text) {
     const holdsSkip = line.includes(SKIP_TEXT);
     if (!holdsMemory && !holdsSkip) continue;
     const entry = parseLine(line);
-    if (!isRecord3(entry)) continue;
+    if (!isRecord2(entry)) continue;
     if (holdsMemory && entry["type"] === ATTACHMENT_TYPE) {
       const path = memoryPath(entry);
       if (path !== void 0) paths.push(path);
@@ -4912,9 +4935,6 @@ async function resetTranscript($) {
   readerMemory.note = null;
   await updateReader($, () => INITIAL_READER);
 }
-function rootOf2($) {
-  return $.session.root().catch(() => $.session.cwd());
-}
 async function configFolderOf($) {
   const { configDir, home } = await readConfigLocation($);
   if (configDir !== "") return configDir;
@@ -4938,7 +4958,7 @@ async function readRun($) {
     const currentId = await $.session.id();
     return generation === readerMemory.generation && sessionId === currentId;
   };
-  const root = await rootOf2($);
+  const root = await readRootOrCwd($);
   const configFolder = await configFolderOf($);
   const found = await pathOf($, configFolder, root, sessionId);
   const markMissing = async () => {
@@ -5127,14 +5147,14 @@ async function runSkipCommand($, word) {
   return SKIP_USAGE;
 }
 async function runFailureCommand($, action, word) {
-  const list = (await readFailures($)).map((failure2, i) => ({ f: failure2, n: failureNumberOf(failure2, i) }));
+  const list = numberedFailureList(await readFailures($));
   const newest = list[list.length - 1];
   if (newest === void 0) return `No tool failure to ${action}.`;
-  const wanted = word === void 0 ? newest.n : ordinalOf(word);
-  const failure = list.find((entry) => entry.n === wanted)?.f;
-  const oldest = list[0]?.n ?? newest.n;
+  const wanted = word === void 0 ? newest.number : ordinalOf(word);
+  const failure = list.find((entry) => entry.number === wanted)?.failure;
+  const oldest = list[0]?.number ?? newest.number;
   if (failure === void 0) {
-    const range = oldest === newest.n ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.n}`;
+    const range = oldest === newest.number ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.number}`;
     return `No failure ${oneLine(printable(word ?? ""), 20)}: ${range}.`;
   }
   const name = `failure ${wanted} (${failure.tool}${failure.target === "" ? "" : `  ${oneLine(printable(failure.target), 40)}`})`;
@@ -5223,7 +5243,7 @@ async function drawInspectPane($, e, pending) {
     isPlanInvalid: drawing.invalid,
     score: drawing.score,
     isPlanScore: drawing.isPlanScore,
-    scoreLevel: await readScoreLevel($) ?? (kit.values === null ? null : kitPassScore(kit.values)),
+    scoreLevel: await readScoreLevel($) ?? await readKitScoreLevel($),
     blockers: await readBlockers($),
     parts: await readParts($),
     loops: await readLoops($),
@@ -5305,7 +5325,7 @@ async function readStoredTimes($) {
   return entries;
 }
 async function pruneStoredTimes($, now) {
-  for (const key2 of staleKeys(await readStoredTimes($), now)) await $.store.delete(key2);
+  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
 }
 async function planTimesOf($, files) {
   const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
@@ -5746,9 +5766,9 @@ async function readSaveInput($, at, git) {
       }));
       plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
       const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
-      const sv = own === void 0 || own.value === null ? null : scoresView(own.value);
-      if (own !== void 0 && sv !== null) {
-        scores = { name: own.name, totals: sv.totals, open: sv.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
+      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
+      if (own !== void 0 && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
       }
     }
   }
@@ -5977,7 +5997,7 @@ function openKeepWindow(until) {
 }
 async function readStatusAfterStartOver($) {
   if (!await readStatusFile($, true)) {
-    stackMemory.reread = $.clock.after(2e3, () => {
+    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
       stackMemory.reread = null;
       readStatusFile($).catch(() => void 0);
     });
@@ -6068,10 +6088,9 @@ var DENIED_NAME_FIELD = "serverName";
 var DEFAULT_OFF_SERVERS = ["computer-use"];
 
 // hooks/mcp/mcp.ts
-var spelled = (name) => name.replace(NAME_UNSAFE, "_");
-var spelledName = spelled;
+var spelledName = (name) => name.replace(NAME_UNSAFE, "_");
 function shortName(name) {
-  return spelled(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1));
+  return spelledName(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1));
 }
 function toolServers(tools) {
   const servers = /* @__PURE__ */ new Set();
@@ -6083,7 +6102,7 @@ function toolServers(tools) {
   }
   return [...servers];
 }
-var isShownBy = (server, toolServer) => toolServer === shortName(server.name) || toolServer === spelled(server.name);
+var isShownBy = (server, toolServer) => toolServer === shortName(server.name) || toolServer === spelledName(server.name);
 var isTimed = (server, unreadable) => unreadable === null || server.isPassed !== true || unreadable.get(server.name) === server.since;
 function settle(servers, fromTools, now, unreadable) {
   const named = /* @__PURE__ */ new Set();
@@ -6229,7 +6248,7 @@ async function trackMcpConnect($, e, next) {
   return answer;
 }
 async function readOffServers($) {
-  const root = await $.session.root().catch(() => $.session.cwd()).catch(() => "");
+  const root = await readRootOrCwd($).catch(() => "");
   const layers = await readSettingsLayers($);
   return { names: offServerNames({ configText: await readConfigTextCached($), root, layers }), prefixes: offServerPrefixes(layers) };
 }
@@ -6469,13 +6488,19 @@ function aheadBehind(stdout) {
   return match === null ? null : { ahead: Number(match[2]), behind: Number(match[1]) };
 }
 
+// hooks/place/constants.ts
+var GIT_SEARCH_DEPTH = 40;
+var GIT_TIMEOUT_MS = 2e3;
+var UNTRACKED_FILES_MAX = 200;
+var UNTRACKED_FILE_MAX_BYTES = 1024 * 1024;
+
 // hooks/place/effects.ts
 var placeMemory = { head: null, cwd: null, at: null, repo: null };
 var workingFolderMemory = { cwd: null };
 var changesMemory = { isRunning: false, again: false, lines: /* @__PURE__ */ new Map() };
 async function findGitHead($, cwd) {
   let dir = cwd;
-  for (let depth = 0; dir !== null && depth < 40; depth += 1, dir = parentOf(dir)) {
+  for (let depth = 0; dir !== null && depth < GIT_SEARCH_DEPTH; depth += 1, dir = parentOf(dir)) {
     const file = await readTextFile($, joinPath(dir, ".git"));
     const gitDir = file === null ? joinPath(dir, ".git") : gitDirOf(file, dir);
     if (gitDir === null) continue;
@@ -6539,16 +6564,16 @@ async function countChanges($) {
 async function readUncommittedLines($) {
   const dir = placeMemory.repo;
   if (dir === null) return null;
-  const diff = await $.process.run(["git", "--no-optional-locks", "diff", "--numstat", "HEAD"], { cwd: dir, timeoutMs: 2e3 });
+  const diff = await $.process.run(["git", "--no-optional-locks", "diff", "--numstat", "HEAD"], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS });
   if (diff.exitCode !== 0) return null;
   const totals = numstatTotals(diff.stdout);
-  const others = await $.process.run(["git", "--no-optional-locks", "ls-files", "--others", "--exclude-standard", "-z"], { cwd: dir, timeoutMs: 2e3 }).catch(() => null);
+  const others = await $.process.run(["git", "--no-optional-locks", "ls-files", "--others", "--exclude-standard", "-z"], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS }).catch(() => null);
   if (others === null || others.exitCode !== 0) return totals;
   const seen = /* @__PURE__ */ new Map();
-  for (const name of untrackedNames(others.stdout).slice(0, 200)) {
+  for (const name of untrackedNames(others.stdout).slice(0, UNTRACKED_FILES_MAX)) {
     const path = joinPath(dir, name);
     const stat = await $.fs.stat(path).catch(() => null);
-    if (stat === null || stat.kind !== "file" || stat.size > 1024 * 1024) continue;
+    if (stat === null || stat.kind !== "file" || stat.size > UNTRACKED_FILE_MAX_BYTES) continue;
     const known = changesMemory.lines.get(path);
     if (known !== void 0 && known.size === stat.size && known.mtimeMs === stat.mtimeMs) {
       seen.set(path, known);
@@ -6564,7 +6589,7 @@ async function readUncommittedLines($) {
 async function readUpstreamSync($) {
   const dir = placeMemory.repo;
   if (dir === null) return null;
-  const result = await $.process.run(["git", "--no-optional-locks", "rev-list", "--left-right", "--count", "@{upstream}...HEAD"], { cwd: dir, timeoutMs: 2e3 });
+  const result = await $.process.run(["git", "--no-optional-locks", "rev-list", "--left-right", "--count", "@{upstream}...HEAD"], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS });
   return result.exitCode === 0 ? aheadBehind(result.stdout) : null;
 }
 async function pollPlace($) {
@@ -6579,6 +6604,11 @@ async function pollPlace($) {
 function workingFolder() {
   return workingFolderMemory.cwd;
 }
+
+// hooks/lifecycle/constants.ts
+var TICK_MS = 1e3;
+var FILE_POLL_MS = 3e4;
+var KEEP_WINDOW_MS = 1e4;
 
 // hooks/lifecycle/effects.ts
 var conversationMemory = { id: null, starting: null };
@@ -6655,7 +6685,7 @@ function startOver($, source, calls, pending) {
   const run = (conversationMemory.starting ?? Promise.resolve()).catch(() => void 0).then(async () => {
     conversationMemory.id = await $.session.id();
     const isClear = source === "clear" || source === null && await $.session.turns() <= 1;
-    openKeepWindow(await $.clock.now() + 1e4);
+    openKeepWindow(await $.clock.now() + KEEP_WINDOW_MS);
     pending.cacheToast?.cancel();
     pending.cacheToast = null;
     calls.clear();
@@ -6722,7 +6752,7 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
   await readStatusFile($);
   forgetMidTurnRead();
   conversationMemory.id = await $.session.id();
-  $.clock.every(1e3, () => {
+  $.clock.every(TICK_MS, () => {
     followConversation($, null, calls, pending).then(() => runTick($)).catch(() => void 0);
   });
   const now = await $.clock.now();
@@ -6740,7 +6770,7 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
     await armCacheToast($, pending);
   } finally {
     await startPlanWatch($, now);
-    $.clock.every(3e4, () => {
+    $.clock.every(FILE_POLL_MS, () => {
       queuePlanReload($, pending);
       loadSettings($).catch(() => void 0).then(() => readStatusFile($)).catch(() => void 0);
       pollPlace($).catch(() => void 0);
@@ -6749,6 +6779,15 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
   }
   return started;
 }
+
+// hooks/session/constants.ts
+var WINDOW_TOAST_MARKS = [75, 90];
+var PACE_POINTS_KEPT = 20;
+var TURNS_KEPT = 50;
+var WAITING_PROMPTS_KEPT = 5;
+var MIN_TURN_SPEND_USD = 5e-3;
+var AGENT_REPORT_MAX = 4e3;
+var MID_TURN_READ_MS = 5e3;
 
 // hooks/session/effects.ts
 var INITIAL_TURNS = [];
@@ -6845,7 +6884,6 @@ function updateTick($, change) {
 }
 var storedWindowsMemory = { stored: null };
 var midTurnMemory = { at: -Infinity };
-var MID_TURN_READ_MS = 5e3;
 var turnSpendMemory = /* @__PURE__ */ new Map();
 async function countAgentType($, type) {
   await updateSession($, (session) => ({ ...session, agentTypes: { ...session.agentTypes, [type]: (session.agentTypes?.[type] ?? 0) + 1 } }));
@@ -7000,12 +7038,12 @@ async function trackPace($, windows, now) {
       const points = same ? prev.points : [];
       const toasted = same ? prev.toastedMarks : [];
       const last = points[points.length - 1];
-      const marks = WINDOW_LABEL[rateWindow.kind] !== void 0 && last !== void 0 ? [75, 90].filter((mark) => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark)) : [];
+      const marks = WINDOW_LABEL[rateWindow.kind] !== void 0 && last !== void 0 ? WINDOW_TOAST_MARKS.filter((mark) => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark)) : [];
       if (marks.length > 0) {
         const reset = resetAtOf(rateWindow);
         due.push(`${WINDOW_LABEL[rateWindow.kind]} limit at ${Math.max(...marks)}%, resets ${reset === null ? "later" : whenText(reset)}`);
       }
-      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-20), toastedMarks: [...toasted, ...marks] };
+      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-PACE_POINTS_KEPT), toastedMarks: [...toasted, ...marks] };
     }
     return out;
   });
@@ -7031,9 +7069,9 @@ async function endMainTurn($, turnId, durationMs, endReason, used) {
       toolFailures: counts.toolFailures,
       contextPercent: reading.context.percent ?? null,
       endReason,
-      spendUsd: spend !== null && spend >= 5e-3 ? spend : null
+      spendUsd: spend !== null && spend >= MIN_TURN_SPEND_USD ? spend : null
     };
-    return [...list, turn].slice(-50);
+    return [...list, turn].slice(-TURNS_KEPT);
   });
   await updateSession($, (session) => ({ ...session, lastReplyAt: now, turnCount: session.turnCount + 1 }));
   await resetLive($);
@@ -7125,7 +7163,7 @@ async function trackTurnEnd($, e, next, pending) {
       ...row2,
       status: statusAt(reason, row2.isTeammate),
       endedAt: now,
-      report: answer === "" ? row2.report : answer.slice(0, 4e3)
+      report: answer === "" ? row2.report : answer.slice(0, AGENT_REPORT_MAX)
     }));
   }
   const turnUsage = e.usage;
@@ -7178,7 +7216,7 @@ async function trackPrompt($, e, next, calls, pending) {
   if (e.origin.kind !== "composer" && e.origin.kind !== "bridge") return next(e);
   const at = await $.clock.now();
   const key2 = fingerprint(e.text);
-  await updateSession($, (current) => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key2 }].slice(-5) }));
+  await updateSession($, (current) => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key2 }].slice(-WAITING_PROMPTS_KEPT) }));
   const note = takeRecNote();
   const entered = await next(note === null ? e : { ...e, context: [...e.context ?? [], note] });
   const settled = entered.drop === void 0 ? fingerprint(entered.text) : null;
@@ -7239,13 +7277,6 @@ function keepNewest(items, limit = 500) {
   }
 }
 
-// hooks/tools/constants.ts
-var DEFAULT_COLUMNS = 120;
-var EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
-var RUNNING_STATUS = "running\u2026";
-var WAITING_STATUS = "waiting\u2026";
-var OWN_PLUGIN = "alfred-mods";
-
 // hooks/tools/compact.ts
 var READ_ONLY = ["Read", "Grep", "Glob", "LS", "NotebookRead"];
 var DROPS_RESULT = ["Bash", "Edit", "Write", "WebFetch", "WebSearch", "Agent", "AskUserQuestion"];
@@ -7279,7 +7310,7 @@ function todoCounts(todos) {
 }
 function fromProject(path, cwd) {
   if (cwd === null || cwd === void 0 || cwd === "") return path;
-  const base = cwd.replace(/[\\/]+$/, "");
+  const base = withoutTrailingSeparators(cwd);
   return path.startsWith(`${base}/`) || path.startsWith(`${base}\\`) ? path.slice(base.length + 1) : path === base ? "." : path;
 }
 function patchCounts(patch) {
@@ -7635,8 +7666,8 @@ async function settleToolCall($, id, call) {
   const failed = (outcome2) => outcome2 !== null && outcome2 !== "ok" ? 1 : 0;
   await settleRunningCall($, id, { isMain, isFirstSettle: before === null, failuresDelta: failed(outcome) - failed(before) });
   if (isMain && before === null) await countMainCall($);
-  if (isMain && before === null && outcome === "ok" && call.isFork !== true && call.key.startsWith("Skill: ")) {
-    await addLoadedSkill($, call.key.slice("Skill: ".length));
+  if (isMain && before === null && outcome === "ok" && call.isFork !== true && call.key.startsWith(SKILL_KEY_PREFIX)) {
+    await addLoadedSkill($, call.key.slice(SKILL_KEY_PREFIX.length));
   }
   await syncStatusLine($);
 }
@@ -7747,7 +7778,7 @@ async function notePermissionDenied($, e, next, calls) {
 }
 async function trackSkillPrompt($, e, next, calls) {
   const prompted = await next(e);
-  const key2 = `Skill: ${e.skill}`;
+  const key2 = `${SKILL_KEY_PREFIX}${e.skill}`;
   const isFork = e.frontmatter.context === "fork";
   const pending = [...calls.values()].find((call) => !call.isSettled && call.key === key2);
   if (pending !== void 0) {

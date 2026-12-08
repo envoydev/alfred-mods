@@ -6,6 +6,9 @@ export const MAX_TOKENS = 10_000_000
 // The smallest context window, and the smallest resume point, a status file may give
 export const MIN_WINDOW = 1000
 
+// A start-over that finds no status file reads it once more after this long
+export const REREAD_AFTER_START_OVER_MS = 2000
+
 // The fill's toasts (spec 'The fill'), none carrying the prompt's text
 export const STACK_TOASTS = {
   filled: "Alfred Code's resume prompt filled - Enter in the prompt box sends it",

@@ -10,7 +10,7 @@ import { agentSegs, ruleSegs, toggleForms, toolRows } from '../../hooks/band/det
 import { bandLines } from '../../hooks/band/band'
 import { drawLines } from '../../hooks/core/draw'
 import { widthOf } from '../../hooks/core/format'
-import { SPAWN, START, engine, rows, stubAll, watchState } from '../kit'
+import { SPAWN, START, engine, lineText, rows, stubAll, watchState } from '../kit'
 import { FIVE, FIVE_OVERHEAD, FIVE_TIMES, NOW as PLAN_NOW, SCORING_JSON, STATUS_JSON, planOf } from '../plans'
 import { planView, scoresView } from '../../hooks/plan/plan'
 import { parseAlfredScoring, parseAlfredStatus } from '../../hooks/plan/alfredplan'
@@ -57,7 +57,7 @@ function input(o: Partial<BandInput> = {}): BandInput {
   }
 }
 
-const text = (line: Line): string => line.map(s => ('text' in s ? s.text : 'button' in s ? `[ ${s.button.label} ]` : '')).join('')
+const text = (line: Line): string => lineText(line, true)
 const texts = (lines: Line[]): string[] => lines.map(text)
 // The turn line: the band's first line under line 1, which now ends with the new failures (the user, 2026-11-24)
 const turnOf = (lines: Line[]): Line => lines.find(l => text(l).startsWith('✓ ')) ?? []

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, RenderSurface, SessionUsage } from 'claude-code'
 
-import { PRESENTATION, SPAWN, START, engine, isDrawn, rows, seedState, spawns, step, stubAll, watchState } from '../kit'
+import { PRESENTATION, SPAWN, START, engine, isDrawn, near, rows, seedState, spawns, step, stubAll, watchState } from '../kit'
 import type { Drawn } from '../kit'
 import type { Turn } from '../../hooks/session/types'
 
@@ -89,7 +89,7 @@ for (const surface of SURFACES) {
     engine(on)
 
     await turn($, usage, 't1', 1.2, 1.45)
-    expect(Math.abs(((state.get('turns') as Turn[])[0]?.spendUsd ?? 0) - 0.25) < 1e-9).toBe(true)
+    expect(near((state.get('turns') as Turn[])[0]?.spendUsd, 0.25, 1e-9)).toBe(true)
     const lines = await timeline($, surface)
     expect(lines.find(l => l.startsWith('#'))).toMatch(/^# +you +Claude +took +in \/ out +tools +spend +✗$/)
     expect(lines.find(l => l.startsWith('1 '))).toMatch(/ \$0\.25 +0$/)

@@ -15,6 +15,7 @@ import { drawWithInput } from '../core/draw'
 import { closePane, isNoColor } from '../core/effects'
 import { sourceLabel } from '../settings/settings'
 import { readConfigLocation } from '../account/effects'
+import { WORDS_KEY } from './constants'
 
 const INITIAL_REC: RecState = { level: 'off', wordCount: 0, note: null }
 const recAtom = atom({ plugin: 'alfred-mods', key: 'rec' } as const, INITIAL_REC, { shape: 'rec-2' })
@@ -32,8 +33,9 @@ export function resetRec($: EngineInterface) {
 // level differs (Decision 11)
 const noteMemory = { told: 'off' as RecLevel }
 
-// REC's private words and the home folder, in module memory only: never in $.state, a log or a file
-// `compiled` names the level, words and home mask.ts holds, which a reload starts over at off
+// REC's private words and the home folder, in module memory. The words are also stored under WORDS_KEY in the plugin's
+// store, never in $.state or a log; the home folder is kept nowhere else. `compiled` names the level, words and home
+// mask.ts holds, which a reload starts over at off
 const wordsMemory = { words: [] as string[], home: null as string | null, compiled: JSON.stringify(['off', [], null]) }
 
 // A compaction can drop REC's note from the history, so the next prompt carries it again
@@ -46,7 +48,7 @@ export function retellRecNote(): void {
 export async function applyRec($: EngineInterface, note: string | null = null): Promise<void> {
   const level = recInForce()?.level ?? 'off'
   // A refused read keeps the words REC had, so the fields after REC still settle (the review's #4)
-  const words = await $.store.get('rec:words').then(parseWords, () => wordsMemory.words)
+  const words = await $.store.get(WORDS_KEY).then(parseWords, () => wordsMemory.words)
   wordsMemory.words = words
   // Recompiled and every site redrawn only on a change: a word swapped for another keeps the atom's count, and rows a
   // reload drew before this read were drawn at off
@@ -71,15 +73,15 @@ export async function isRecOn($: EngineInterface): Promise<boolean> {
 
 // An add or a remove reads the stored words again, applies its one change and writes, so no stale copy is written back
 async function addRecWord($: EngineInterface, raw: string): Promise<void> {
-  const added = addWord(parseWords(await $.store.get('rec:words')), raw)
+  const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw)
   if ('reason' in added) return applyRec($, added.reason)
-  await $.store.set('rec:words', added.words)
+  await $.store.set(WORDS_KEY, added.words)
   await applyRec($)
 }
 
 async function removeRecWord($: EngineInterface, word: string): Promise<void> {
-  const words = parseWords(await $.store.get('rec:words'))
-  await $.store.set('rec:words', words.filter(listed => listed.toLowerCase() !== word.toLowerCase()))
+  const words = parseWords(await $.store.get(WORDS_KEY))
+  await $.store.set(WORDS_KEY, words.filter(listed => listed.toLowerCase() !== word.toLowerCase()))
   await applyRec($)
 }
 

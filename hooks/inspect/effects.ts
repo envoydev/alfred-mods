@@ -4,16 +4,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiOpenResult } from 'claude-code'
 import type { Tab, View } from './types'
-import { BAND_HELP, INSPECT_HELP, TAB_NAMES, copyWhy, ordinalOf, outOfRange } from './commands'
+import { copyWhy, ordinalOf, outOfRange } from './commands'
+import { BAND_HELP, INSPECT_HELP, TAB_NAMES } from './constants'
 import { oneLine, printable } from '../core/format'
-import { failureNumberOf } from '../tools/outcome'
 import { loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
 import { closePane, isNoColor, toast } from '../core/effects'
 import { isBreakdownStale, readBreakdownSoon, readParts } from '../context/effects'
 import { readAgents, readLoops } from '../agents/effects'
 import { markFailuresSeen, readBlockers, readFailures, readStats } from '../tools/effects'
 import { BAND_MODES, DEFAULTS, sourceLabel } from '../settings/settings'
-import { agentsLines, asCommands, cacheLines, nowLines, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
+import { agentsLines, asCommands, cacheLines, nowLines, numberedFailureList, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
 import type { Pending, MatchedInput } from '../core/types'
 import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
 import { recSummary } from '../rec/rec'
@@ -30,9 +30,8 @@ import { promptLines } from '../prompt/promptlines'
 import { readPrompt } from '../prompt/effects'
 import { mask } from '../rec/mask'
 import { runwayOf } from '../stack/stack'
-import { readKit } from '../kit/effects'
+import { readKit, readKitScoreLevel } from '../kit/effects'
 import { readPluginRows } from '../plugins/effects'
-import { kitPassScore } from '../kit/kit'
 import { leaveOutSkipped, neverAskSkip } from '../skip/effects'
 import { SKIP_USAGE, SKIP_WORDS } from '../skip/constants'
 
@@ -96,14 +95,14 @@ async function runSkipCommand($: EngineInterface, word: string): Promise<string>
 
 // '/inspect show [n]' and '/inspect copy [n]': the failure whose row starts with n, the newest when n is left out
 async function runFailureCommand($: EngineInterface, action: 'show' | 'copy', word: string | undefined): Promise<string> {
-  const list = (await readFailures($)).map((failure, i) => ({ f: failure, n: failureNumberOf(failure, i) }))
+  const list = numberedFailureList(await readFailures($))
   const newest = list[list.length - 1]
   if (newest === undefined) return `No tool failure to ${action}.`
-  const wanted = word === undefined ? newest.n : ordinalOf(word)
-  const failure = list.find(entry => entry.n === wanted)?.f
-  const oldest = list[0]?.n ?? newest.n
+  const wanted = word === undefined ? newest.number : ordinalOf(word)
+  const failure = list.find(entry => entry.number === wanted)?.failure
+  const oldest = list[0]?.number ?? newest.number
   if (failure === undefined) {
-    const range = oldest === newest.n ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.n}`
+    const range = oldest === newest.number ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.number}`
     return `No failure ${oneLine(printable(word ?? ''), 20)}: ${range}.`
   }
   const name = `failure ${wanted} (${failure.tool}${failure.target === '' ? '' : `  ${oneLine(printable(failure.target), 40)}`})`
@@ -186,7 +185,7 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
     now, columns: e.props.bodyColumns, isWorking: counts.turnId !== null, live: counts, usage,
     session, turns: await readTurns($), newFailures: rows.filter(failure => failure.isNew).length,
     pace: await readPace($), failures: rows, stats: await readStats($), totals: await readTotals($), view: shown,
-    agents: await readAgents($), cache: await readCache($), plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: (await readScoreLevel($)) ?? (kit.values === null ? null : kitPassScore(kit.values)), blockers: await readBlockers($), parts: await readParts($),
+    agents: await readAgents($), cache: await readCache($), plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: (await readScoreLevel($)) ?? (await readKitScoreLevel($)), blockers: await readBlockers($), parts: await readParts($),
     loops: await readLoops($),
     rec: recSummary(await readRec($)), forecast: forecastTargetOf(handoff, usage, runway),
     handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),

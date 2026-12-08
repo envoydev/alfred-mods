@@ -20,7 +20,7 @@ export function claude(args: string[], stdio: StdioOptions = 'pipe'): SpawnSyncR
     return spawnSync(['claude', ...args.map(quote)].join(' '), { encoding: 'utf8', shell: true, stdio });
 }
 
-export interface ShippedCopy
+interface ShippedCopy
 {
     readonly copy: string;
     readonly fileCount: number;

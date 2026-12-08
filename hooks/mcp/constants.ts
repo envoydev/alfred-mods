@@ -1,4 +1,5 @@
 // The MCP state's named values (spec 2026-11-23, D5)
+import type { McpServer } from './types'
 
 // A server still loading this long after its event, with no tools seen and no state to read (the read refused, a build
 // with none, a raise a hook holds), leaves the count: nothing tells whether it is connected, off or failed, and it is
@@ -22,7 +23,7 @@ export const POLL_MS = 5_000
 export const EARLY_MS = 120_000
 export const IDLE_POLL_MS = 30_000
 
-export const INITIAL_SERVERS: never[] = []
+export const INITIAL_SERVERS: McpServer[] = []
 
 // A tool of an MCP server is `mcp__<server>__<tool>`
 export const TOOL_PREFIX = 'mcp__'

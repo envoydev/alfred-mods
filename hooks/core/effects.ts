@@ -11,6 +11,11 @@ export async function readTextFile($: EngineInterface, path: string): Promise<st
   }
 }
 
+// The session's project root, else its working folder where the root is not known
+export function readRootOrCwd($: EngineInterface): Promise<string> {
+  return $.session.root().catch(() => $.session.cwd())
+}
+
 // '/inspect close' and '/rec words close': a pane closes from the prompt, as the main screen takes no click on its mark
 export async function closePane($: EngineInterface, id: 'inspect' | 'rec', name: string): Promise<string> {
   const panes = await $.ui.panes().catch(() => [])

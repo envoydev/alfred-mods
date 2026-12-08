@@ -76,13 +76,13 @@ function bashPart(input: BandInput): Line {
   const calls = input.live.runningCalls.filter(call => call.tool === 'Bash')
   const newest = calls[calls.length - 1]
   if (newest !== undefined) {
-    bash.push({ text: ` │ Bash ▸ ${newest.label} ${elapsedText(input.now - newest.startedAt)}` })
+    bash.push({ text: `${ROW_JOIN}Bash ▸ ${newest.label} ${elapsedText(input.now - newest.startedAt)}` })
     if (calls.length > 1) bash.push({ text: ` +${calls.length - 1}`, tone: 'dim' })
   }
   return bash
 }
 
-const agentParts = (running: AgentRow[]): Line => running.map(agent => ({ text: agent.action === null ? ` │ ${agent.type}` : ` │ ${agent.type} ▸ ${agent.action}` }))
+const agentParts = (running: AgentRow[]): Line => running.map(agent => ({ text: agent.action === null ? `${ROW_JOIN}${agent.type}` : `${ROW_JOIN}${agent.type} ▸ ${agent.action}` }))
 
 // The first `kept` agent parts, the rest as ' +N agents'
 function foldedParts(parts: Line, kept: number): Line {

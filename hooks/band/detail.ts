@@ -8,8 +8,9 @@ import type { ToolStat } from '../tools/types'
 import type { Line, Seg } from '../core/types'
 import { ROW_JOIN, ROW_LABEL, TRANSCRIPT_NOTE } from './constants'
 import { wrapRows } from './wrap'
+import { SKILL_KEY_PREFIX } from '../tools/constants'
 
-const isSkill = (key: string): boolean => key.startsWith('Skill: ')
+const isSkill = (key: string): boolean => key.startsWith(SKILL_KEY_PREFIX)
 
 // The session's tools by calls, most first (ties by name), Skill calls apart
 function toolsByCalls(stats: Record<string, ToolStat> | undefined): [string, ToolStat][] {

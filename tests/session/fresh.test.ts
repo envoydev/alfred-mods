@@ -1,5 +1,6 @@
-// The band's ctx and cost follow each request of a running turn: session.measure fires only after a main-thread turn,
-// so the main loop's turn.step reads the usage again (spec B)
+// The band's ctx and cost follow each request of a running turn: session.measure fires after a main-thread turn and
+// when a rate-limit window moves a whole point, never per request, so the main loop's turn.step reads the usage again
+// (spec B)
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, SessionUsage, TurnStepInput, TurnStepResult, TurnUsage } from 'claude-code'

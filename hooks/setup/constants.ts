@@ -14,7 +14,7 @@ export const SLASH: Readonly<Record<SetupVerb, string>> = {
 // The order the choices are shown in, the recommended one first; the reader's fallback order is PLANS_FOLDERS
 export const CHOICE_ORDER: readonly PlansFolder[] = ['.alfred-mods', '.alfred', 'default']
 
-export const FOLDER_VALUES_HINT = `[${CHOICE_ORDER.join('|')}]`
+const FOLDER_VALUES_HINT = `[${CHOICE_ORDER.join('|')}]`
 
 export const SETUP_USAGE = `Usage: ${SLASH.init} ${FOLDER_VALUES_HINT} | ${SLASH.configure} ${FOLDER_VALUES_HINT} | ${SLASH.update}`
 

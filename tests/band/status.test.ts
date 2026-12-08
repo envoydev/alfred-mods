@@ -2,13 +2,11 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { START, engine, stubAll } from '../kit'
+import { START, engine, measureAt as measure, stubAll } from '../kit'
 import { statusText } from '../../hooks/band/band'
 
 // Spec D2: one status line under the prompt, which Claude Code draws while the band is collapsed, only while something
 // needs the person. Claude Code puts '⚠ alfred-mods:' before it (the D2 probe), so the line has no ⚠ of its own.
-const measure = ($: Engine, percent: number) =>
-  $.session.measure({ context: { tokens: percent * 2000, window: 200_000, percent }, rateLimits: [], changed: ['context'] })
 
 // Every Bash call fails; hooked before the test's first call on $
 function failing($: Engine, on: On): void {

@@ -4,7 +4,7 @@ import { isLive } from '../agents/agents'
 import type { BandInput, ModesKeep } from './types'
 import type { RecLevel } from '../rec/types'
 import type { Line, Seg } from '../core/types'
-import { FAILURES_RESERVE_COUNT, ROW_JOIN } from './constants'
+import { FAILURES_RESERVE_COUNT, REC_TEXT, ROW_JOIN } from './constants'
 import { leadLines, sourceLines } from './lines'
 import { fiveHourPace, gauges, narrowGauges, percentText } from './gauges'
 import { cellsOf } from './wrap'
@@ -13,14 +13,14 @@ import { placeRow, planRow, usageRow } from './project'
 import { infoRows } from './info'
 import { cacheWarning, handoffAsk, lastTurn, skipAsk, turnForms, underButton, withPlanTail, withTimes, withToday, workingLine } from './working'
 
-export { REC_MARK } from './lines'
+export { REC_MARK } from './constants'
 
 // The status line under the prompt (spec D2), which stays while the band is collapsed: what needs the person, short
 // and in the band's order - REC, the context once the band turns hot at 60, the new failures - or null for none. While
 // the band is in view it shows REC and the context itself, so the line leaves them out (spec 2026-11-11, D6).
 export function statusText(facts: { percent: number | null; newFailures: number; recLevel: RecLevel; isBandShown: boolean }): string | null {
   const parts = [
-    facts.recLevel === 'off' || facts.isBandShown ? null : '● REC',
+    facts.recLevel === 'off' || facts.isBandShown ? null : REC_TEXT,
     !facts.isBandShown && facts.percent !== null && Math.round(facts.percent) >= 60 ? `ctx ${percentText(facts.percent)}` : null,
     facts.newFailures > 0 ? `✗ ${facts.newFailures} new` : null,
   ].filter((part): part is string => part !== null)

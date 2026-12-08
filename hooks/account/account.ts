@@ -4,8 +4,7 @@ import { isRecord } from '../core/guards'
 import { printable } from '../core/format'
 import { CONFIG_FILE_NAME, PERSONAL, PERSONAL_ORG_TYPES, TEAM_TYPES, WINDOWS_PLATFORM } from './constants'
 import type { AccountKind, ConfigLocation } from './types'
-
-const withoutTrailingSeparators = (folder: string): string => folder.replace(/[\\/]+$/, '')
+import { withoutTrailingSeparators } from '../core/folders'
 
 // CLAUDE_CONFIG_DIR's folder when it is set and not empty, else the home folder; null with neither
 export function configPathOf(location: ConfigLocation): string | null {
@@ -53,5 +52,5 @@ export function kindOf(text: string): AccountKind | null {
   const type = oauthAccountOf(text)?.organizationType
   if (typeof type !== 'string') return null
   if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL
-  return TEAM_TYPES[type] ?? null
+  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null
 }

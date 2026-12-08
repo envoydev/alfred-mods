@@ -1,5 +1,6 @@
 // Reads claude-kit's settings file. Pure: text in, values out.
 import { isRecord } from '../core/guards'
+import { withoutTrailingSeparators } from '../core/folders'
 import type { KitValues } from './types'
 import {
   KIT_FILE, KIT_FILE_MAX_CHARS, KIT_MODEL_NAMES, KIT_MODEL_ROLES, KIT_NAMES, KIT_OFF, KIT_ON, KIT_SWITCH_NAMES, PASS_SCORE_MAX, PASS_SCORE_MIN, WHOLE_NUMBER,
@@ -7,7 +8,7 @@ import {
 
 // Where the file is: under the session's root. A trailing separator of the root goes; the rest of the path stays as the
 // host spells it.
-export const kitPathOf = (root: string): string => `${root.replace(/[\\/]+$/, '')}/${KIT_FILE}`
+export const kitPathOf = (root: string): string => `${withoutTrailingSeparators(root)}/${KIT_FILE}`
 
 // The pass score as the kit takes it: a whole number from 1 to 100, written as a JSON number or a string of digits
 function passScoreOf(value: unknown): number | null {

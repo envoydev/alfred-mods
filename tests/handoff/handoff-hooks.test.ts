@@ -5,7 +5,7 @@ import type { On, RenderSurface, SessionUsage } from 'claude-code'
 import { clockText } from '../../hooks/core/format'
 import { HANDOFF_USAGE as USAGE } from '../../hooks/handoff/handoff'
 import { KEYS } from '../../hooks/rec/samples'
-import { NO_READING, PRESENTATION, SPAWN, START, engine, gitResult, rows, setUser, step, stepEngine, stubAll, until, watchState } from '../kit'
+import { NO_READING, PRESENTATION, SPAWN, START, engine, fileAt, gitResult, rows, setUser, step, stepEngine, stubAll, until, watchState } from '../kit'
 import type { FileStub } from '../kit'
 import { PLAN_JSON, SCORES_JSON } from '../plans'
 import type { Handoff } from '../../hooks/handoff/types'
@@ -310,8 +310,7 @@ const band = ($: Engine, surface: RenderSurface = 'terminal') =>
   $.ui.mount({ plugin: 'alfred-mods', surface, component: 'AbovePrompt', props: BAND })
 const inspect = ($: Engine, args: string) =>
   $.command.run({ command: 'inspect', args, origin: { kind: 'composer' }, presentation: PRESENTATION })
-const written = (files: { current: Record<string, FileStub> }): string | undefined =>
-  Object.entries(files.current).find(([k]) => k === PATH || k.endsWith(`/${PATH}`))?.[1].text
+const written = (files: { current: Record<string, FileStub> }): string | undefined => fileAt(files, PATH)
 const writesOf = (files: { writes: string[] }): number => files.writes.filter(k => k === PATH || k.endsWith(`/${PATH}`)).length
 
 test('/auto-handoff now writes HANDOFF.md from a 0 ms timer: the marker, the header with the branch, and the git call', async ($, on) => {

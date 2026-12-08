@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { addRequest, afterCompact, billingOf, cacheLine, cacheView, idleOf, isIdleSurfaceOf, minutesLeftText, needsTick, pinOf, reuseTone, selfCompacts, takeSwitch, tierOf, toastAt } from '../../hooks/cache/cache'
+import { lineText, near } from '../kit'
 import type { Cache } from '../../hooks/cache/types'
 import type { Line } from '../../hooks/core/types'
 
@@ -18,9 +19,7 @@ const SLIDE: Cache = {
 const FIVE: Cache = { ...SLIDE, tier: '5m' }
 const usage = (read: number, write: number, input: number) =>
   ({ cache_read_input_tokens: read, cache_creation_input_tokens: write, input_tokens: input, output_tokens: 5 })
-// The kit has no toBeCloseTo: a float within a billionth of what it should be
-const near = (x: number | null, y: number): boolean => x !== null && Math.abs(x - y) <= Math.abs(y) * 1e-9
-const text = (line: Line): string => line.map(s => ('text' in s ? s.text : '')).join('')
+const text = (line: Line): string => lineText(line)
 
 test("the F4 line reads as the deck's slide", () => {
   expect(text(cacheLine(cacheView(SLIDE, 'plan', 480_000)))).toBe('warm 52m ▰▰▰▰▱ 94% reused · 180k cached · rewrite ≈ $1.44')

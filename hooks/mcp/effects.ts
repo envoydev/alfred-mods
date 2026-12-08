@@ -10,8 +10,9 @@ import { offServerNames, offServerPrefixes, withoutOff } from './off'
 import type { McpServer, ReadOutcome } from './types'
 import { readConfigTextCached } from '../account/effects'
 import { readSettingsLayers } from '../settings/effects'
+import { readRootOrCwd } from '../core/effects'
 
-const mcpAtom = atom({ plugin: 'alfred-mods', key: 'mcp' } as const, INITIAL_SERVERS as McpServer[], { shape: 'mcp-3' })
+const mcpAtom = atom({ plugin: 'alfred-mods', key: 'mcp' } as const, INITIAL_SERVERS, { shape: 'mcp-3' })
 
 // When the tool list was last read, from the clock, whether a read runs now (a read never overlaps another), and the
 // last list the atom held: Claude Code empties $.state at a /clear, a resume or a branch, and the servers stay connected
@@ -73,7 +74,7 @@ export async function trackMcpConnect($: EngineInterface, e: HookInput<'mcp.conn
 // The servers Claude Code's records turn off for this project, read on each poll: a switch-off mid-session shows at the
 // next one. A file that cannot be read turns off only what its absence does.
 async function readOffServers($: EngineInterface): Promise<{ names: Set<string>; prefixes: string[] }> {
-  const root = await $.session.root().catch(() => $.session.cwd()).catch(() => '')
+  const root = await readRootOrCwd($).catch(() => '')
   const layers = await readSettingsLayers($)
   return { names: offServerNames({ configText: await readConfigTextCached($), root, layers }), prefixes: offServerPrefixes(layers) }
 }

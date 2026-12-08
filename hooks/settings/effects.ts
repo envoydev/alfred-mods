@@ -3,6 +3,7 @@ import type { Field, From, ResolvedSettings, Source, SettingsValues } from './ty
 import { DEFAULTS, FIELDS, LEGACY_KEYS, SOURCES, holdRec, holdToast, legacyOf, movedToast, sourceFileName, resolveSettings, skippedToast, writeField } from './settings'
 import type { RecLevel } from '../rec/types'
 import { toast } from '../core/effects'
+import { withoutTrailingSeparators } from '../core/folders'
 import { applyQuiet } from '../tools/effects'
 import { recStatus } from '../rec/rec'
 import { applyRec, recWordCount } from '../rec/effects'
@@ -133,8 +134,8 @@ async function toastMovedOnce($: EngineInterface, resolved: ResolvedSettings): P
 // Code's home folder, as the account folder finds it; null with no home to find it from
 export async function userSettingsPath($: EngineInterface): Promise<string | null> {
   const { configDir, home } = await readConfigLocation($)
-  if (configDir !== '') return `${configDir.replace(/[\\/]+$/, '')}/settings.json`
-  return home === '' ? null : `${home.replace(/[\\/]+$/, '')}/.claude/settings.json`
+  if (configDir !== '') return `${withoutTrailingSeparators(configDir)}/settings.json`
+  return home === '' ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`
 }
 
 // The one write of /rec on|strict|off and /auto-handoff ask|auto|off|at <percent> (the user's ruling, 2026-11-12): the

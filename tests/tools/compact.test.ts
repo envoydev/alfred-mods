@@ -4,7 +4,7 @@ import type { EngineInterface, On, RenderElement, RenderInput, RenderPropsOf, To
 
 import { callLine, groupLines } from '../../hooks/tools/compact'
 import { KEYS } from '../../hooks/rec/samples'
-import { START, engine, rows, setUser, stubAll } from '../kit'
+import { START, engine, lineText, rows, setUser, stubAll } from '../kit'
 import type { Line } from '../../hooks/core/types'
 import type { CompactCall } from '../../hooks/tools/types'
 
@@ -12,7 +12,7 @@ const SURFACES = ['terminal', 'desktop'] as const
 // With no key sample every REC test below fails by value
 const KEY = KEYS[0] ?? { text: '', masked: '' }
 
-const text = (lines: Line[]): string[] => lines.map(l => l.map(s => ('text' in s ? s.text : '')).join(''))
+const text = (lines: Line[]): string[] => lines.map(l => lineText(l))
 
 const CALL: CompactCall = { tool: 'Bash', input: {}, output: undefined, isErrored: false, isInterrupted: false, outcome: null, reason: null }
 const bash = (input: Record<string, unknown>, more: Partial<CompactCall> = {}): CompactCall => ({ ...CALL, input, ...more })

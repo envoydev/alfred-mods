@@ -2,7 +2,8 @@
 // band draws. No path is kept but one inside or above the project, as a relative key: a rule elsewhere is keyed by its
 // type and base name, so no home folder or user name reaches the atom.
 import { baseName } from '../place/place'
-import { ANY_RULES_DIR, DRIVE_PATH, DRIVE_ROOT, MD_SUFFIX, RULES_DIR, TRAILING_SLASHES } from './constants'
+import { ANY_RULES_DIR, DRIVE_PATH, DRIVE_ROOT, MD_SUFFIX, RULES_DIR } from './constants'
+import { folderKey } from '../core/folders'
 import type { RuleEntry } from './types'
 
 export const slashed = (filePath: string): string => filePath.replace(/\\/g, '/')
@@ -20,7 +21,7 @@ export function ruleName(path: string, type: string): string | null {
 // compares without case. A root that is empty or a drive root names no project to key against.
 function placed(path: string, root: string) {
   const file = slashed(path)
-  const base = slashed(root).replace(TRAILING_SLASHES, '')
+  const base = folderKey(root)
   const fold = (text: string): string => (isDrive(file) || isDrive(`${base}/`) ? text.toLowerCase() : text)
   return { file, base, fold, isRootless: base === '' || DRIVE_ROOT.test(base) }
 }

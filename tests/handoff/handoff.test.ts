@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { TOASTS, gitPart, handoffLines, handoffPercent, handoffText, nextStep, parseStatus, percentOf, statusPaths, stepsOf, windowThreshold } from '../../hooks/handoff/handoff'
 import { gitResult } from '../kit'
+import { MIN } from '../plans'
 import type { Line } from '../../hooks/core/types'
 import type { HandoffView, SaveInput } from '../../hooks/handoff/types'
 
@@ -49,7 +50,6 @@ test('a status file stands F8 down only when valid and the stack handles a full 
   expect(parseStatus(JSON.stringify({ session: 's1' }), 's1')).toEqual({ state: 'ignored', reason: 'no schema' })
 })
 
-const MIN = 60_000
 const AT = new Date(2026, 9, 28, 14, 5).getTime()
 const GIT = gitResult('## feature/token-refresh...origin/feature/token-refresh [ahead 2]\n M src/auth/interceptor.ts\n?? src/auth/refresh.test.ts\n')
 const SAVE: SaveInput = {

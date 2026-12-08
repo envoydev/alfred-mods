@@ -15,3 +15,6 @@ export const WAITING_STATUS = 'waiting…'
 
 // `next.origin.plugin` of a call the mod raises itself, such as the question `$.ui.ask` puts: no call of the session's
 export const OWN_PLUGIN = 'alfred-mods'
+
+// The Tools table's key for a skill's row is this prefix, then the skill's name
+export const SKILL_KEY_PREFIX = 'Skill: '

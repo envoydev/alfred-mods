@@ -82,3 +82,7 @@ test('kindOf is null for any other type, none, no account or text that is no JSO
   expect(kindOf(JSON.stringify({ numStartups: 3 }))).toBeNull()
   for (const text of ['', '{ bad', '[]', 'null']) expect(kindOf(text)).toBeNull()
 })
+
+test('kindOf is null for an organization type that names a property every object has', () => {
+  for (const organizationType of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) expect(kindOf(configWith({ organizationType, organizationName: 'Acme Inc' }))).toBeNull()
+})

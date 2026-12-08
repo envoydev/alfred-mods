@@ -3,7 +3,7 @@
 import type { Engine, Plugin } from 'claude-code/testing'
 import type { McpConnectResult, On } from 'claude-code'
 
-import { PRESENTATION, START, emptyState, engine, stubAll } from './kit'
+import { PRESENTATION, START, emptyState, engine, lineText, stubAll } from './kit'
 import { stubTools } from './transcript-stubs'
 import { mcpItem } from '../hooks/mcp/mcp'
 import type { McpServer } from '../hooks/mcp/types'
@@ -13,7 +13,7 @@ export const PASSED: McpConnectResult = { isConnected: true, server: 'plugin:p:f
 export const REFUSED: McpConnectResult = { isConnected: false, reason: 'auth', message: 'm' }
 export const SHAPE = 'mcp-3'
 
-export const text = (servers: McpServer[]): string => mcpItem(servers).map(seg => ('text' in seg ? seg.text : '')).join('')
+export const text = (servers: McpServer[]): string => lineText(mcpItem(servers))
 export const loading = (name: string, since = NOW): McpServer => ({ name, state: 'loading', since })
 export const connected = (name: string, since = NOW): McpServer => ({ name, state: 'connected', since })
 export const seeded = (name: string, since = NOW): McpServer => ({ name, state: 'connected', since, isSeeded: true })
@@ -37,8 +37,8 @@ export const dial = async ($: Engine, server: string): Promise<McpConnectResult>
 // What the mod's own `$.mcp.connect` (its read of a server's state) gets beneath: a refusal of the read itself (the
 // default, which leaves a server to the tool list and the time, as a build with no read does) or a result, given
 // `lateMs` after the read on the test's clock. `reads` counts the reads and `answer` serves the stand-in's raise.
-export type Read = { read?: 'refused' | McpConnectResult; lateMs?: number }
-export type Beneath = { answer: McpConnectResult; reads: number }
+type Read = { read?: 'refused' | McpConnectResult; lateMs?: number }
+type Beneath = { answer: McpConnectResult; reads: number }
 
 // A session whose atom `mcp` holds `stored` before it starts, as a run that stored it left it: `servers` reads the mod's
 // last written list; `tools` is the tool list, changed mid-test

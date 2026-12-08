@@ -8,7 +8,7 @@ import { cellsOf } from '../../hooks/band/wrap'
 import { infoLine } from '../../hooks/band/info'
 import { bandLines } from '../../hooks/band/band'
 import { clockText, widthOf } from '../../hooks/core/format'
-import { START, engine, rows, step, stepEngine, stubAll } from '../kit'
+import { START, engine, lineText, rows, step, stepEngine, stubAll } from '../kit'
 import type { BandInput } from '../../hooks/band/types'
 import type { Cache } from '../../hooks/cache/types'
 import type { Line } from '../../hooks/core/types'
@@ -57,7 +57,7 @@ function input(o: Partial<BandInput> = {}): BandInput {
 }
 
 // A button as the terminal draws a bracketed one
-const text = (line: Line): string => line.map(s => ('text' in s ? s.text : 'button' in s ? `[ ${s.button.label} ]` : '')).join('')
+const text = (line: Line): string => lineText(line, true)
 const texts = (lines: Line[]): string[] => lines.map(text)
 
 test("the info line holds every item in the user's order", () => {

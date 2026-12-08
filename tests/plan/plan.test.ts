@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { candidatesByName, chosenPlansDir, parsePlan, parseScores, planSources, planView, plansDirs, plansPlaces, plansRoots, scoresDirs, scoresView, taskView, tasksAfter } from '../../hooks/plan/plan'
 import { FIVE, FIVE_OVERHEAD, FIVE_TIMES, MIN, NOW, PLAN_JSON, SCORES_JSON, planOf } from '../plans'
+import { near } from '../kit'
 import type { Scores, TaskItem } from '../../hooks/plan/types'
 
 // The plan example as an object, changed by `change` and written back as text
@@ -69,13 +70,12 @@ test('a scores file without its scale is invalid', () => {
 })
 
 const view = (plan = FIVE, times = FIVE_TIMES, live: Record<string, number> = {}) => planView(plan, times, FIVE_OVERHEAD, live, NOW)
-const near = (x: number, y: number): boolean => Math.abs(x - y) <= 1e-9
 const row = (v: ReturnType<typeof view>, id: string) => v.rows.find(r => r.step.id === id)
 
 test("the brief's mockup reads from the plan and its times", () => {
   const v = view()
   expect(v).toMatchObject({ finished: 3, total: 5, percent: 60, isCalibrated: true, leftMs: 1_800_000, totalMs: 6_120_000, workedMs: 4_320_000 })
-  expect(near(v.ratio, 1.2)).toBe(true)
+  expect(near(v.ratio, 1.2, 1e-9)).toBe(true)
   expect(row(v, 'S4')?.forecastMs).toBe(1_440_000)
   expect(row(v, 'S5')?.forecastMs).toBe(1_080_000)
   expect(v.running.map(r => r.step.id)).toEqual(['S4'])
@@ -107,7 +107,7 @@ test('two running steps share the live time each was given', () => {
 test('a skipped step does not calibrate', () => {
   const s6 = { id: 'S6', title: 'Docs', status: 'skipped' as const, estimateMin: 15, startedAt: null, doneAt: null }
   const v = view(planOf({}, [s6]), { ...FIVE_TIMES, S6: { ms: 2 * MIN, isShared: false } })
-  expect(near(v.ratio, 1.2)).toBe(true)
+  expect(near(v.ratio, 1.2, 1e-9)).toBe(true)
   expect(view(planOf({ S2: 'skipped', S3: 'pending', S4: 'pending' })).isCalibrated).toBe(false)
 })
 

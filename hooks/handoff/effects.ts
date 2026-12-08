@@ -167,9 +167,9 @@ async function readSaveInput($: EngineInterface, at: number, git: string[]): Pro
       plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps }
       const own = plans.scoreFiles.find(scoreFile =>
         scoreFile.value !== null && scoreFile.value.subject.kind === 'plan' && scoreFile.value.subject.ref === credited.name)
-      const sv = own === undefined || own.value === null ? null : scoresView(own.value)
-      if (own !== undefined && sv !== null) {
-        scores = { name: own.name, totals: sv.totals, open: sv.open.map(finding => ({ id: finding.id, text: finding.text, severity: finding.severity })) }
+      const ownScores = own === undefined || own.value === null ? null : scoresView(own.value)
+      if (own !== undefined && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map(finding => ({ id: finding.id, text: finding.text, severity: finding.severity })) }
       }
     }
   }

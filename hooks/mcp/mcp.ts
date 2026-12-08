@@ -5,13 +5,12 @@ import type { McpConnectResult } from 'claude-code'
 import { DENIED_REASON, ENGINE_ORIGIN, GLYPH, ITEM_JOIN, ITEM_LABEL, NAME_UNSAFE, PLUGIN_SEPARATOR, SERVER_OFF_REASON, SERVER_STATE_REASONS, SETTLE_MS, TOOL_PREFIX, TOOL_SEPARATOR, UNOFFERED_MESSAGE, UNOFFERED_REASON } from './constants'
 import type { ConnectAnswer, ListedTool, McpServer, ReadOutcome, Unreadable } from './types'
 
-const spelled = (name: string): string => name.replace(NAME_UNSAFE, '_')
-// A server's name as a tool's name spells it
-export const spelledName = spelled
+// A server's name as a tool's name spells it: characters outside [A-Za-z0-9_-] read `_`
+export const spelledName = (name: string): string => name.replace(NAME_UNSAFE, '_')
 
-// A server's name as a tool's name spells it: the last `:`-part, characters outside [A-Za-z0-9_-] read `_`
+// A server's last `:`-part as a tool's name spells it
 export function shortName(name: string): string {
-  return spelled(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1))
+  return spelledName(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1))
 }
 
 // The servers whose tools the list shows, once each: the part of a tool's name between `mcp__` and the next `__`, taken
@@ -28,7 +27,7 @@ export function toolServers(tools: readonly ListedTool[]): string[] {
 }
 
 // A server's name matches a tool server by its last `:`-part or by the whole name, either spelled as a tool's name is
-export const isShownBy = (server: McpServer, toolServer: string): boolean => toolServer === shortName(server.name) || toolServer === spelled(server.name)
+export const isShownBy = (server: McpServer, toolServer: string): boolean => toolServer === shortName(server.name) || toolServer === spelledName(server.name)
 
 // Whether time decides a loading server: one whose state is never read (no read runs, its raise not yet passed the
 // hooks beneath, or its read refused for this raise). `unreadable` is null where no state is read at all.

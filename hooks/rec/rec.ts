@@ -1,13 +1,15 @@
 // REC's masker: the classes of what a recording hides, compiled once per level and word list, and the one pass over a
 // text that replaces each match with its token (spec 'What each class hides').
 import { AMOUNTS, EMAILS, KEYS, LEFT_ALONE, PHONES, strictSamples } from './samples'
+import { REC_TEXT } from '../band/constants'
 import type { Line } from '../core/types'
 import type { Compiled, Hit, Klass, RecLevel, RecState } from './types'
+import { TOKEN_KINDS, WORDS_MAX, WORD_MAX_CHARS, WORD_MIN_CHARS } from './constants'
 
 const whole = (token: string) => (match: RegExpExecArray): Hit => ({ start: match.index, end: match.index + match[0].length, text: token })
 
 // The tokens REC draws, kept as they are, so a masked string masks to itself
-const TOKENS: Klass = { re: /‹(?:key|email|phone|private|user)(?: \d+)?›/g, hit: match => whole(match[0])(match) }
+const TOKENS: Klass = { re: new RegExp(String.raw`‹(?:${TOKEN_KINDS.join('|')})(?: \d+)?›`, 'g'), hit: match => whole(match[0])(match) }
 
 // Each letter of a word either case, as one class of the key regex is case-sensitive and another is not
 const either = (word: string): string => [...word].map(char => `[${char.toUpperCase()}${char.toLowerCase()}]`).join('')
@@ -163,7 +165,7 @@ export function recStatus(level: RecLevel, count: number): string {
   if (level === 'off') return 'REC off'
   const parts = ['keys', 'emails', 'phones', ...(count > 0 ? [countText(count)] : [])]
   if (level === 'strict') parts.push('account', 'home paths', '$ amounts')
-  return `● REC ${level} · hiding ${parts.join(' · ')}`
+  return `${REC_TEXT} ${level} · hiding ${parts.join(' · ')}`
 }
 
 const REC_USAGE = 'Usage: /rec [on|strict|off|test|words [close]]'
@@ -194,19 +196,20 @@ export const REC_HELP = [
   '- anything the model reads',
 ].join('\n')
 
-// A word added in the pane: trimmed, 3 to 64 characters, at most 100 words, none twice ignoring case
+// A word added in the pane: trimmed, of WORD_MIN_CHARS to WORD_MAX_CHARS characters, WORDS_MAX words at most, none
+// twice ignoring case
 export function addWord(words: string[], raw: string): { words: string[] } | { reason: string } {
   const word = raw.trim()
-  if (word.length < 3 || word.length > 64) return { reason: 'A word needs 3 to 64 characters.' }
+  if (word.length < WORD_MIN_CHARS || word.length > WORD_MAX_CHARS) return { reason: `A word needs ${WORD_MIN_CHARS} to ${WORD_MAX_CHARS} characters.` }
   if (words.some(listed => listed.toLowerCase() === word.toLowerCase())) return { reason: 'That word is already in the list.' }
-  if (words.length >= 100) return { reason: 'The list holds 100 words at most.' }
+  if (words.length >= WORDS_MAX) return { reason: `The list holds ${WORDS_MAX} words at most.` }
   return { words: [...words, word] }
 }
 
 // The rec pane's lines above its field: with REC off the words, each with its remove button; with REC on the count
 export function recPaneLines(level: RecLevel, words: string[]): Line[] {
   if (level !== 'off') return [[{ text: 'Private words', bold: true }], [{ text: `${countText(words.length)} · turn REC off to see or remove them` }]]
-  const out: Line[] = [[{ text: 'Private words', bold: true }, { text: `  ${words.length} of 100`, tone: 'dim' }]]
+  const out: Line[] = [[{ text: 'Private words', bold: true }, { text: `  ${words.length} of ${WORDS_MAX}`, tone: 'dim' }]]
   if (words.length === 0) out.push([{ text: 'No private words yet.', tone: 'dim' }])
   words.forEach((listed, i) => out.push([{ text: `${listed}  ` }, { button: { key: `remove-${i}`, label: 'remove' } }]))
   out.push([{ text: 'The field shows what you type: add words before recording starts.', tone: 'dim' }])

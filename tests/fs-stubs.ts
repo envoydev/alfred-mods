@@ -8,7 +8,7 @@ import type { Options } from './kit'
 export type FileStub = { text: string; mtimeMs: number; size?: number }
 const sizeOf = (file: FileStub): number => file.size ?? new TextEncoder().encode(file.text).length
 
-export type Files = { current: Record<string, FileStub>; reads: string[]; writes: string[]; exists: string[]; lists: string[] }
+type Files = { current: Record<string, FileStub>; reads: string[]; writes: string[]; exists: string[]; lists: string[] }
 
 // `isRefused` matches a path as a refused path is named; `removeAt` deletes the file a removed path meets
 export function stubFiles(on: On, o: Options): { files: Files; isRefused: (full: string, path: string) => boolean; removeAt: (target: string) => void } {

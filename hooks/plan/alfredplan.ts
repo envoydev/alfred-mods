@@ -3,6 +3,7 @@
 // treat them as any other plan. A file breaking the contract reads as null, which keeps its last good read.
 import { isRecord } from '../core/guards'
 import { json, time } from './plan'
+import { SEVERITIES } from './constants'
 import type { Plan, PlanStep, ScoreRound, Scores, Severity, StepStatus } from './types'
 
 const isWhole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -28,8 +29,6 @@ export function parseAlfredStatus(text: string): Plan | null {
     approvedAt: time(value.approvedAt), completedAt: time(value.completedAt),
   }
 }
-
-const SEVERITIES: readonly Severity[] = ['BLOCKER', 'MATERIAL', 'MINOR']
 
 function roundOf(value: unknown): ScoreRound | null {
   if (!isRecord(value) || !isWhole(value.round) || typeof value.total !== 'number' || !Number.isFinite(value.total)) return null

@@ -4,6 +4,7 @@ import { baseName, folderOf, gitDirOf, headBranch, joinPath, parentOf } from './
 import { aheadBehind, numstatTotals, textLines, untrackedNames } from './changes'
 import { readSession, showPlace, showPlaceCounts } from '../session/effects'
 import type { EngineInterface } from 'claude-code'
+import { GIT_SEARCH_DEPTH, GIT_TIMEOUT_MS, UNTRACKED_FILES_MAX, UNTRACKED_FILE_MAX_BYTES } from './constants'
 
 // The HEAD file the place was read from, so the 30-second poll reads that one file for a checkout; the working folder
 // it was read with, as a move to another (a `cd`, a worktree, /cd) reads the place again; and the folder it shows, the
@@ -14,16 +15,17 @@ const placeMemory = { head: null as string | null, cwd: null as string | null, a
 const workingFolderMemory = { cwd: null as string | null }
 
 // The repository's uncommitted changes for the project row (the user, 2026-11-12): `git diff --numstat HEAD` from the
-// repository's folder, and each new untracked file's lines as added, the newest 200 files of 1 MiB or less, a file read
-// again only when its size or time moved. Off the hooks, one count at a time; one asked for while another runs follows
-// it. A refusal, a repository with no commit or a timeout leaves no counts. Nothing of a file is kept but its count.
+// repository's folder, and each new untracked file's lines as added, of the first UNTRACKED_FILES_MAX files git lists
+// in path order, each of UNTRACKED_FILE_MAX_BYTES or less, a file read again only when its size or time moved. Off the
+// hooks, one count at a time; one asked for while another runs follows it. A refusal, a repository with no commit or a
+// timeout leaves no counts. Nothing of a file is kept but its count.
 const changesMemory = { isRunning: false, again: false, lines: new Map<string, { size: number; mtimeMs: number; lines: number }>() }
 
 // The folder holding `.git` at or above `cwd`, and its HEAD file and branch: a worktree's `.git` is a file naming its
-// git folder. No git process runs for the branch (spec: the user, 2026-11-11); the change counts run their own two.
+// git folder. No git process runs for the branch (spec: the user, 2026-11-11); the change counts run their own three.
 async function findGitHead($: EngineInterface, cwd: string): Promise<{ dir: string; head: string; branch: string | null } | null> {
   let dir: string | null = cwd
-  for (let depth = 0; dir !== null && depth < 40; depth += 1, dir = parentOf(dir)) {
+  for (let depth = 0; dir !== null && depth < GIT_SEARCH_DEPTH; depth += 1, dir = parentOf(dir)) {
     const file = await readTextFile($, joinPath(dir, '.git'))
     const gitDir = file === null ? joinPath(dir, '.git') : gitDirOf(file, dir)
     if (gitDir === null) continue
@@ -97,16 +99,16 @@ async function countChanges($: EngineInterface): Promise<void> {
 async function readUncommittedLines($: EngineInterface): Promise<{ added: number; removed: number } | null> {
   const dir = placeMemory.repo
   if (dir === null) return null
-  const diff = await $.process.run(['git', '--no-optional-locks', 'diff', '--numstat', 'HEAD'], { cwd: dir, timeoutMs: 2000 })
+  const diff = await $.process.run(['git', '--no-optional-locks', 'diff', '--numstat', 'HEAD'], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS })
   if (diff.exitCode !== 0) return null
   const totals = numstatTotals(diff.stdout)
-  const others = await $.process.run(['git', '--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '-z'], { cwd: dir, timeoutMs: 2000 }).catch(() => null)
+  const others = await $.process.run(['git', '--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '-z'], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS }).catch(() => null)
   if (others === null || others.exitCode !== 0) return totals
   const seen = new Map<string, { size: number; mtimeMs: number; lines: number }>()
-  for (const name of untrackedNames(others.stdout).slice(0, 200)) {
+  for (const name of untrackedNames(others.stdout).slice(0, UNTRACKED_FILES_MAX)) {
     const path = joinPath(dir, name)
     const stat = await $.fs.stat(path).catch(() => null)
-    if (stat === null || stat.kind !== 'file' || stat.size > 1024 * 1024) continue
+    if (stat === null || stat.kind !== 'file' || stat.size > UNTRACKED_FILE_MAX_BYTES) continue
     const known = changesMemory.lines.get(path)
     if (known !== undefined && known.size === stat.size && known.mtimeMs === stat.mtimeMs) {
       seen.set(path, known)
@@ -126,7 +128,7 @@ async function readUncommittedLines($: EngineInterface): Promise<{ added: number
 async function readUpstreamSync($: EngineInterface): Promise<{ ahead: number; behind: number } | null> {
   const dir = placeMemory.repo
   if (dir === null) return null
-  const result = await $.process.run(['git', '--no-optional-locks', 'rev-list', '--left-right', '--count', '@{upstream}...HEAD'], { cwd: dir, timeoutMs: 2000 })
+  const result = await $.process.run(['git', '--no-optional-locks', 'rev-list', '--left-right', '--count', '@{upstream}...HEAD'], { cwd: dir, timeoutMs: GIT_TIMEOUT_MS })
   return result.exitCode === 0 ? aheadBehind(result.stdout) : null
 }
 

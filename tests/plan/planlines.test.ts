@@ -4,10 +4,11 @@ import { parseScores, planView, scoresView } from '../../hooks/plan/plan'
 import { planForms, planLine, planLines, scoresLabel } from '../../hooks/plan/planlines'
 import { widthOf } from '../../hooks/core/format'
 import { FIVE, FIVE_OVERHEAD, FIVE_TIMES, MIN, NOW, SCORES_JSON, planOf } from '../plans'
+import { lineText } from '../kit'
 import type { Line } from '../../hooks/core/types'
 import type { ScoreRound, Scores } from '../../hooks/plan/types'
 
-const text = (line: Line): string => line.map(s => ('text' in s ? s.text : '')).join('').replace(/ +/g, ' ').trim()
+const text = (line: Line): string => lineText(line).replace(/ +/g, ' ').trim()
 const DIR = '.alfred-mods/plans'
 const O = { invalid: false, others: [], otherScores: [], updatedAt: null, now: NOW, columns: 120 }
 const SCORES = parseScores(SCORES_JSON) as Scores

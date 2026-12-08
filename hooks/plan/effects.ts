@@ -55,7 +55,7 @@ export function resetTasks($: EngineInterface) {
 }
 
 // Every session's step and overhead time in the store; this session's own totals are the credit atom's
-export async function readStoredTimes($: EngineInterface): Promise<Record<string, unknown>> {
+async function readStoredTimes($: EngineInterface): Promise<Record<string, unknown>> {
   const entries: Record<string, unknown> = {}
   for (const key of await $.store.keys()) {
     if (key.startsWith('step:') || key.startsWith('overhead:')) entries[key] = await $.store.get(key)

@@ -1,6 +1,7 @@
 // The project and branch read from git's own files, with no git process, and the folder Claude works in (the user,
 // 2026-11-11)
 import type { Session } from '../session/types'
+import { folderKey, withoutTrailingSeparators } from '../core/folders'
 
 // The branch a HEAD file names, or a detached commit's first 7 characters; null for anything else
 export function headBranch(text: string): string | null {
@@ -18,15 +19,14 @@ export function gitDirOf(text: string, dir: string): string | null {
   return /^([A-Za-z]:)?[\\/]/.test(to) ? to : `${dir}/${to}`
 }
 
-export const baseName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+export const baseName = (path: string): string => withoutTrailingSeparators(path).split(/[\\/]/).pop() ?? ''
 
 // The folder Claude works in against the session's project root (the user, 2026-11-11): inside it the path from the
 // root, the root itself none, elsewhere '…/<its name>', so no path above the project (a home folder, a user name) is
 // kept. A Windows path compares without case.
 export function folderOf(cwd: string, root: string): string | null {
-  const trim = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '')
-  const cwdPath = trim(cwd)
-  const rootPath = trim(root)
+  const cwdPath = folderKey(cwd)
+  const rootPath = folderKey(root)
   const fold = (path: string): string => (/^[A-Za-z]:/.test(cwdPath) ? path.toLowerCase() : path)
   if (fold(cwdPath) === fold(rootPath)) return null
   if (fold(cwdPath).startsWith(`${fold(rootPath)}/`)) return cwdPath.slice(rootPath.length + 1)
@@ -35,7 +35,7 @@ export function folderOf(cwd: string, root: string): string | null {
 
 // The folder above, or null at a root
 export function parentOf(path: string): string | null {
-  const trimmed = path.replace(/[\\/]+$/, '')
+  const trimmed = withoutTrailingSeparators(path)
   const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
   if (cut < 0 || trimmed === '' || /^[A-Za-z]:$/.test(trimmed)) return null
   return cut === 0 ? '/' : trimmed.slice(0, cut)

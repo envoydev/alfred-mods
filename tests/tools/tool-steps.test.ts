@@ -4,10 +4,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DROPS_RESULT, callLine, groupLines } from '../../hooks/tools/compact'
+import { lineText } from '../kit'
 import type { Line } from '../../hooks/core/types'
 import type { CompactCall } from '../../hooks/tools/types'
 
-const text = (lines: Line[]): string[] => lines.map(l => l.map(s => ('text' in s ? s.text : '')).join(''))
+const text = (lines: Line[]): string[] => lines.map(l => lineText(l))
 const CALL: CompactCall = { tool: 'Bash', input: {}, output: undefined, isErrored: false, isInterrupted: false, outcome: null, reason: null }
 const call = (tool: string, input: unknown, output?: unknown, more: Partial<CompactCall> = {}): CompactCall => ({ ...CALL, tool, input, output, ...more })
 const CWD = '/w/app'

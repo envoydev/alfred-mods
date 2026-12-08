@@ -7,7 +7,7 @@ import type { On, RenderSurface, RenderViewport } from 'claude-code'
 
 import { resolveSettings, skippedToast } from '../../hooks/settings/settings'
 import { STACK_TOASTS } from '../../hooks/stack/constants'
-import { PRESENTATION, SPAWN, START, engine, engineSites, fileAt, rows, setUser, stubAll, until, watchState } from '../kit'
+import { PRESENTATION, SPAWN, START, engine, engineSites, fileAt, measureAt as measure, rows, setUser, stubAll, until, watchState } from '../kit'
 import type { Handoff } from '../../hooks/handoff/types'
 import type { View } from '../../hooks/inspect/types'
 import type { Session } from '../../hooks/session/types'
@@ -33,8 +33,6 @@ const above = ($: Engine, surface: RenderSurface = 'terminal') =>
   $.ui.mount({ plugin: 'alfred-mods', surface, component: 'AbovePrompt', props: ABOVE, viewport: MAIN })
 const footer = ($: Engine) =>
   $.ui.mount({ plugin: 'alfred-mods', surface: 'terminal', component: 'PromptHint', props: HINT, viewport: MAIN })
-const measure = ($: Engine, percent: number) =>
-  $.session.measure({ context: { tokens: percent * 2000, window: 200_000, percent }, rateLimits: [], changed: ['context'] })
 // The band's gauge line: the detail rows wait for their first item (the user, 2026-11-12)
 const isBand = (lines: string[]): boolean => lines.some(l => l.startsWith('ctx '))
 
@@ -227,13 +225,10 @@ test('/inspect fill with no resume prompt says so', async ($, on) => {
 
 // /auto-handoff later and compact
 
-const at = ($: Engine, percent: number) =>
-  $.session.measure({ context: { tokens: percent * 2000, window: 200_000, percent }, rateLimits: [], changed: ['context'] })
-
 test('/auto-handoff later takes the ask down until the next step', async ($, on) => {
   const { handoff } = await start($, on)
   expect(await run($, 'auto-handoff', 'later')).toBe('No handoff ask is up.')
-  await at($, 82)
+  await measure($, 82)
   expect(handoff().isAskUp).toBe(true)
   expect(await run($, 'auto-handoff', 'later')).toBe('The handoff ask is down until the next step.')
   expect(handoff().isAskUp).toBe(false)
@@ -242,7 +237,7 @@ test('/auto-handoff later takes the ask down until the next step', async ($, on)
 
 test('/auto-handoff compact saves a handoff, then compacts', async ($, on) => {
   const { clock, state, handoff } = await start($, on)
-  await at($, 82)
+  await measure($, 82)
   expect(await run($, 'auto-handoff', 'compact')).toBe('Saving a handoff to .claude/session-inspector/HANDOFF.md, then compacting.')
   await until(clock, () => ((state.get('session') as Session | undefined)?.compactions ?? 0) > 0)
   expect(handoff()).toMatchObject({ isAskUp: false, lastSave: { isOk: true } })
@@ -319,7 +314,7 @@ test('a report\'s button carries its number, and on the main screen its command'
 
 test('on the main screen the handoff ask draws its commands', async ($, on) => {
   await start($, on)
-  await at($, 82)
+  await measure($, 82)
   await run($, 'inspect', 'now')
   const lines = await look($, MAIN)
   expect(lines.some(l => /past 80% · \/auto-handoff now · \/auto-handoff compact · \/auto-handoff later$/.test(l))).toBe(true)

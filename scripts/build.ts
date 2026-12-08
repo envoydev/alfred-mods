@@ -49,7 +49,7 @@ function once(text: string, part: string): void
 }
 
 // The bundle text with `register` declared as the export, LF endings
-export function bundleText(result: BuildResult): string
+function bundleText(result: BuildResult): string
 {
     const file = result.outputFiles?.[0];
     if (!file) throw new Error('build: esbuild gave no output');

@@ -1,5 +1,5 @@
 // The plan folder's named values: where a plan skill writes plans and scores, and where the mod reads them
-import type { PlansFolder } from './types'
+import type { PlansFolder, Severity } from './types'
 
 // The values of the `plansFolder` setting in the order the reader falls back through them; `.alfred/` holds Alfred
 // Code's state, so the mod's files go one level down in it
@@ -34,3 +34,9 @@ export const ALFRED_PLANS_READ = 20
 
 // The largest plan or scores file the reader reads: `$.fs.read` refuses a file over 4 MiB
 export const MAX_PLAN_BYTES = 4 * 1024 * 1024
+
+// A scores file's severities, in the order the Plan tab counts them
+export const SEVERITIES: readonly Severity[] = ['BLOCKER', 'MATERIAL', 'MINOR']
+
+// A minute: a step's estimate is in minutes, and the plan's times are drawn in them
+export const MINUTE_MS = 60_000

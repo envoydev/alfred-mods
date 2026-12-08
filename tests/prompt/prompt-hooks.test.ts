@@ -2,12 +2,11 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { START, emptyState, engine, stubAll } from '../kit'
-import { EMPTY_RECORD, MAX_PARTS } from '../../hooks/prompt/constants'
+import { EMPTY_RECORD, FLUSH_MS, MAX_PARTS } from '../../hooks/prompt/constants'
 import type { PromptRecord } from '../../hooks/prompt/types'
 
 // Any hook's added context: the record keeps it as a part, whatever it says
 const HOOK_TEXT = 'a hook added this context'
-const FLUSH_MS = 250
 
 const engineAttachment = (text: string, type = 'date') => ({ type, text, origin: { kind: 'engine' as const } })
 const hookAttachment = (text: string) => ({ type: 'hook_additional_context', text, origin: { kind: 'hook' as const, event: 'UserPromptSubmit' } })

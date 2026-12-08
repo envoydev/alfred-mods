@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage } from 'claude-code'
 import type { Cache, CacheConfig } from './types'
-import { TOAST_HOP_MS } from './constants'
+import { IDLE_COMPACT_DEFAULT_TOKENS, TOAST_HOP_MS } from './constants'
 import { addRequest, afterCompact, billingOf, cacheView, forfeitFor, idleOf, isIdleSurfaceOf, minutesLeftText, pinOf, takeRate, takeSwitch, toastAt } from './cache'
 import { noteCompaction, readLive, readUsage, setModel } from '../session/effects'
 import { guessEffort } from '../effort/effects'
@@ -17,7 +17,7 @@ import { readBreakdownSoon } from '../context/effects'
 
 const INITIAL_CACHE: Cache = {
   tier: null, tierAt: null, tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: 200_000, isIdleSurface: false },
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
   ratePerToken: null, rateModel: null, lastRequestAt: null, lastRequest: null, sessionCounts: { read: 0, write: 0, input: 0 }, toastedForRequestAt: null,
 }
 const cacheAtom = atom({ plugin: 'alfred-mods', key: 'cache' } as const, INITIAL_CACHE, { shape: 'cache-3' })

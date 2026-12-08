@@ -7,10 +7,9 @@ import type { Live, Session, Pace, RunningCall, Totals, Turn, Usage, RateWindow 
 import type { Place } from '../place/types'
 import type { RuleEntry } from '../context/types'
 import { withPlace } from '../place/place'
-import { baseWrites, dayUsd, recordWrites } from './cost'
+import { baseWrites, dayUsd, recordWrites, staleKeys } from './cost'
 import type { TimeEntries } from '../plan/types'
 import { localDate } from '../core/forecast'
-import { staleKeys } from '../plan/steptime'
 import { fingerprint, whenText } from '../core/format'
 import { dropPassed, nextWindows, storedWindows, rateWindowsOf } from './windows'
 import { syncStatusLine } from '../band/effects'
@@ -29,6 +28,7 @@ import { takeRecNote } from '../rec/effects'
 import { followConversation } from '../lifecycle/effects'
 import { startTurnRecord } from '../prompt/effects'
 import type { ToolCall } from '../tools/types'
+import { AGENT_REPORT_MAX, MID_TURN_READ_MS, MIN_TURN_SPEND_USD, PACE_POINTS_KEPT, TURNS_KEPT, WAITING_PROMPTS_KEPT, WINDOW_TOAST_MARKS } from './constants'
 
 const INITIAL_TURNS: Turn[] = []
 const turnsAtom = atom({ plugin: 'alfred-mods', key: 'turns' } as const, INITIAL_TURNS, { shape: 'turns-2' })
@@ -122,8 +122,6 @@ const storedWindowsMemory = { stored: null as string | null }
 // When the band's figures were last read mid-turn: the tick reads them at most this often while a turn runs or an
 // agent is live, since a foreground agent holds the main loop and no main step fires until it ends
 const midTurnMemory = { at: -Infinity }
-
-const MID_TURN_READ_MS = 5000
 
 // The session's cost at the main loop's turn.start, by turn id (spec C4); the main loop runs one turn at a time, so it
 // holds one. A /clear empties it: a turn across it has no start read in the new session.
@@ -326,13 +324,13 @@ async function trackPace($: EngineInterface, windows: RateWindow[], now: number)
       const toasted = same ? prev.toastedMarks : []
       const last = points[points.length - 1]
       const marks = WINDOW_LABEL[rateWindow.kind] !== undefined && last !== undefined
-        ? [75, 90].filter(mark => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark))
+        ? WINDOW_TOAST_MARKS.filter(mark => last.percent < mark && rateWindow.percentUsed >= mark && !toasted.includes(mark))
         : []
       if (marks.length > 0) {
         const reset = resetAtOf(rateWindow)
         due.push(`${WINDOW_LABEL[rateWindow.kind]} limit at ${Math.max(...marks)}%, resets ${reset === null ? 'later' : whenText(reset)}`)
       }
-      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-20), toastedMarks: [...toasted, ...marks] }
+      out[rateWindow.kind] = { resetsAt, points: [...points, { at: now, percent: rateWindow.percentUsed }].slice(-PACE_POINTS_KEPT), toastedMarks: [...toasted, ...marks] }
     }
     return out
   })
@@ -353,9 +351,9 @@ async function endMainTurn($: EngineInterface, turnId: string, durationMs: numbe
     const turn: Turn = {
       turnNumber: before.turnCount + 1, turnId, promptAt: counts.promptAt,
       replyAt: now, durationMs, ...used, toolCalls: counts.toolCalls, toolFailures: counts.toolFailures,
-      contextPercent: reading.context.percent ?? null, endReason, spendUsd: spend !== null && spend >= 0.005 ? spend : null,
+      contextPercent: reading.context.percent ?? null, endReason, spendUsd: spend !== null && spend >= MIN_TURN_SPEND_USD ? spend : null,
     }
-    return [...list, turn].slice(-50)
+    return [...list, turn].slice(-TURNS_KEPT)
   })
   await updateSession($, session => ({ ...session, lastReplyAt: now, turnCount: session.turnCount + 1 }))
   await resetLive($)
@@ -456,7 +454,7 @@ export async function trackTurnEnd($: EngineInterface, e: HookInput<'turn.comple
     const reason = e.reason
     const answer = e.answer
     await updateAgentRow($, e.agentId, row => ({
-      ...row, status: statusAt(reason, row.isTeammate), endedAt: now, report: answer === '' ? row.report : answer.slice(0, 4000),
+      ...row, status: statusAt(reason, row.isTeammate), endedAt: now, report: answer === '' ? row.report : answer.slice(0, AGENT_REPORT_MAX),
     }))
   }
   const turnUsage = e.usage
@@ -509,7 +507,7 @@ export async function trackPrompt($: EngineInterface, e: HookInput<'prompt.submi
   if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return next(e)
   const at = await $.clock.now()
   const key = fingerprint(e.text)
-  await updateSession($, current => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key }].slice(-5) }))
+  await updateSession($, current => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key }].slice(-WAITING_PROMPTS_KEPT) }))
   const note = takeRecNote()
   const entered = await next(note === null ? e : { ...e, context: [...(e.context ?? []), note] })
   const settled = entered.drop === undefined ? fingerprint(entered.text) : null

@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 import type { Stack } from './types'
 import { statusPaths } from '../handoff/handoff'
-import { STACK_TOASTS } from './constants'
+import { REREAD_AFTER_START_OVER_MS, STACK_TOASTS } from './constants'
 import { NO_FILE, UNREADABLE, fillReady, fillToast, parseStack } from './stack'
 import { followStatusFile } from '../handoff/effects'
 
@@ -125,7 +125,7 @@ export function openKeepWindow(until: number): void {
 // After a start-over: this read, finding no file, reads once more at 2 s
 export async function readStatusAfterStartOver($: EngineInterface): Promise<void> {
   if (!(await readStatusFile($, true))) {
-    stackMemory.reread = $.clock.after(2000, () => {
+    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
       stackMemory.reread = null
       readStatusFile($).catch(() => undefined)
     })

@@ -1,6 +1,6 @@
 // The plugins the settings files turn on or off, with the file that decides each and whether it is installed here.
 // Pure: effects.ts reads the files.
-import { isFolderOf } from '../core/folders'
+import { isFolderOf, withoutTrailingSeparators } from '../core/folders'
 import { fitLine, printable } from '../core/format'
 import { isRecord } from '../core/guards'
 import type { Line } from '../core/types'
@@ -10,8 +10,6 @@ import {
   PLUGINS_HEAD, PLUGINS_NOTE, PROJECT_PATH_FIELD, ROW_JOIN, SCOPE_FIELD, SHOWN_ROWS, STACK_IDS, UNRECORDED_ORIGINS,
 } from './constants'
 import type { ConfigLocation, PluginRow, PluginsInput, Source } from './types'
-
-const withoutTrailingSeparators = (folder: string): string => folder.replace(/[\\/]+$/, '')
 
 // The install record's path: in CLAUDE_CONFIG_DIR when set, else in the home folder's .claude; null with neither
 export function installedPathOf(location: ConfigLocation): string | null {

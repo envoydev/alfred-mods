@@ -3,10 +3,10 @@
 // module, not the plugin's, so a test calls `resetTranscript` to start clean and to play a plugin reload.
 import type { EngineInterface } from 'claude-code'
 
-export const FAKE_PATH = '/cfg/projects/-work-app/s1.jsonl'
-export const FAKE_CONFIG = '/cfg'
+const FAKE_PATH = '/cfg/projects/-work-app/s1.jsonl'
+const FAKE_CONFIG = '/cfg'
 
-export type FakeOptions = {
+type FakeOptions = {
   text: string
   // The engine's answer for the transcript's path: the path, or a build without the call, so the path is derived
   info?: 'given' | 'throws'
@@ -14,7 +14,7 @@ export type FakeOptions = {
   refuseStat?: boolean
 }
 
-export type HoldName = 'session.id' | 'fs.exists' | 'fs.stat'
+type HoldName = 'session.id' | 'fs.exists' | 'fs.stat'
 
 export type Fake = {
   $: EngineInterface
