@@ -7,7 +7,6 @@ import type { RecLevel, RecNoteTaken, RecState } from './types'
 import { mask, maskSpans, recLevel, setRec } from './mask'
 import { isConfigDirSet, loadSettings, recInForce, writeUserField } from '../settings/effects'
 import { LEVELS, addWord, parseWords, recNote, recHelp, recPaneLines, recStatus, recTest } from './rec'
-import { syncStatusLine } from '../statusline/effects'
 import type { MatchedInput, MatchedNext } from '../core/types'
 import { printable } from '../core/format'
 import { maskDialog } from './sites'
@@ -32,6 +31,18 @@ export function resetRec($: EngineInterface) {
 // The REC level the model was last told of, in module memory: the person's next prompt carries the note while the
 // level differs (Decision 11)
 const noteMemory = { told: 'off' as RecLevel }
+
+// The level the settings apply last told of, in module memory: null until a run's first apply
+const levelMemory = { noted: null as RecLevel | null }
+
+// The level the settings apply brings in, recorded; whether it differs from the one noted before. A run's first apply
+// (isStart) tells nothing, nor does one with no level noted yet. Only that apply calls it, so a change is told once,
+// whatever read saw it first.
+export function noteRecLevel(level: RecLevel, isStart: boolean): boolean {
+  const before = levelMemory.noted
+  levelMemory.noted = level
+  return !isStart && before !== null && before !== level
+}
 
 // REC's private words and the home folder, in module memory. The words are also stored under WORDS_KEY in the plugin's
 // store, never in $.state or a log; the home folder is kept nowhere else. `compiled` names the level, words and home
@@ -61,7 +72,6 @@ export async function applyRec($: EngineInterface, note: string | null = null): 
   await updateRec($, current => (current.level === level && current.wordCount === words.length && current.note === note
     ? current
     : { level, wordCount: words.length, note }))
-  await syncStatusLine($)
 }
 
 // Whether a site masks: mask.ts's level, which a /clear, a resume or a fork leaves as it was while the atom is reset;
@@ -133,6 +143,7 @@ export async function runRecCommand($: EngineInterface, e: MatchedInput<'command
     return { text: opened.isPlaced ? 'Opened the REC words pane.' : `The REC words pane is open but not drawn: ${opened.reason}.` }
   }
   await loadSettings($)
+  await applyRec($)
   const level = recInForce()?.level ?? 'off'
   if (word === 'test') return { text: mask(recTest(level === 'off' ? 'on' : level, wordsMemory.words, wordsMemory.home)) }
   const from = sourceLabel(recInForce()?.from ?? 'default', '/rec', isConfigDirSet())

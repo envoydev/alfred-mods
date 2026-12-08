@@ -300,6 +300,7 @@ export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'com
     return { text: mask(await writeUserField($, 'handoffAt', percent)) }
   }
   await loadSettings($)
+  await applyHandoffSetting($)
   const state = await handoffStateLine($)
   const from = resolvedSettings()?.from
   const sources = (await readHandoff($)).stackStatus.state === 'stood-down' || from === undefined

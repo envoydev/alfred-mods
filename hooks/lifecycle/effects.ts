@@ -15,7 +15,7 @@ import { isLive } from '../agents/agents'
 import { billingOf, needsTick } from '../cache/cache'
 import type { EngineInterface } from 'claude-code'
 import { forgetBreakdown, readBreakdownSoon, resetParts } from '../context/effects'
-import { loadSettings } from '../settings/effects'
+import { loadAndApply } from '../apply/effects'
 import { pollPlace, readPlace } from '../place/effects'
 import { resetView } from '../view/effects'
 import type { ToolCall } from '../tools/types'
@@ -144,7 +144,7 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
     await resetState($)
     // The servers stay connected across it and no mcp.connect comes again
     await keepMcp($)
-    await loadSettings($)
+    await loadAndApply($)
     await refreshAccount($, true)
     // The engine's own reset of $.state emptied the kit's values: the file is read again (Claude Code resets $.state before
     // this runs)
@@ -206,7 +206,7 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
   // A skip notice the transcript reader finds raises the ask, unless the hooks are left out already
   watchSkipNotices($, isLeftOut)
   await readRecHome($)
-  await loadSettings($, true)
+  await loadAndApply($, true)
   await refreshAccount($, true)
   // The servers that joined before the mcp.connect hook, or with the hook left out
   tickMemory.startedAt = await $.clock.now()
@@ -243,7 +243,7 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
     $.clock.every(FILE_POLL_MS, () => {
       queuePlanReload($, pending)
       // The status file is read whatever the settings read did
-      loadSettings($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
+      loadAndApply($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
       pollPlace($).catch(() => undefined)
     })
     schedulePlanReload($, pending)

@@ -4,15 +4,8 @@ import { DEFAULTS, FIELDS, LEGACY_KEYS, SOURCES, holdRec, holdToast, legacyOf, m
 import type { RecLevel } from '../rec/types'
 import { toast } from '../core/effects'
 import { withoutTrailingSeparators } from '../core/folders'
-import { applyQuiet } from '../tools/effects'
-import { recStatus } from '../rec/rec'
-import { applyRec, recWordCount } from '../rec/effects'
-import { applyBandSetting } from '../band/effects'
-import { guessEffort } from '../effort/effects'
 import { readConfigLocation } from '../account/effects'
 import type { EngineInterface } from 'claude-code'
-import { applyHandoffSetting } from '../handoff/effects'
-import type { HookInput, HookNext } from '../core/types'
 import type { PlansFolder } from '../plan/types'
 import { PLANS_FOLDERS, UNSET_PLANS_FOLDER } from '../plan/constants'
 
@@ -45,8 +38,13 @@ export function recInForce(): { level: RecLevel; from: From } | null {
   return settingsMemory.rec
 }
 
-export function loadSettings($: EngineInterface, isStart = false): Promise<void> {
-  const next = settingsMemory.reading.then(() => readSettingsNow($, isStart))
+// `after` runs inside the same queue slot, once the read is done and before the call settles, so what follows a read
+// never interleaves with the next read's
+export function loadSettings($: EngineInterface, isStart = false, after?: () => Promise<void>): Promise<void> {
+  const next = settingsMemory.reading.then(async () => {
+    await readSettingsNow($, isStart)
+    if (after !== undefined) await after()
+  })
   settingsMemory.reading = next.catch(() => undefined)
   return next
 }
@@ -97,13 +95,6 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
     settingsMemory.isHoldTold = true
     toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet))
   }
-  await applyRec($)
-  if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()))
-  await applyQuiet($)
-  await applyBandSetting($)
-  await applyHandoffSetting($)
-  // A /effort or /model that saved a level before the first request moves the guess
-  await guessEffort($)
 }
 
 // S7: a field the user's own file sets, machine-wide as the store is, drops its old value; a project or local value
@@ -199,13 +190,6 @@ export async function writeProjectField<F extends Field>($: EngineInterface, fie
       : null
   }
   return { ok: true, shadow }
-}
-
-export function reloadSettingsSoon($: EngineInterface, e: HookInput<'classic.ConfigChange'>, next: HookNext<'classic.ConfigChange'>) {
-  $.clock.after(0, () => {
-    loadSettings($).catch(() => undefined)
-  })
-  return next(e)
 }
 
 // Every settings source as loaded, each a whole file's object: a refused read or a source with no file is absent
