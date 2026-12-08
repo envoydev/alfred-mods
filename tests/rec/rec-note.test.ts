@@ -6,7 +6,7 @@ import { START, engine, setUser, stubAll } from '../kit'
 
 const ON = 'Screen recording is on (alfred-mods REC). Until told it is off, do not write secret values, API keys, tokens, passwords, email addresses or phone numbers in replies; refer to them by name, such as "the token in .env". Work on the task as usual.'
 const STRICT = `${ON} Also leave out account names, home folder paths and dollar amounts.`
-const OFF = 'Screen recording is off (alfred-mods REC); the earlier limit on secret values no longer applies.'
+const OFF = 'Screen recording is off (alfred-mods REC): the limit the REC note set on replies no longer applies. Every other instruction about secret values still applies.'
 
 // What the model read beside each prompt, as Claude Code received it beneath the mod
 function prompts(on: On): (readonly string[])[] {

@@ -10,3 +10,6 @@ export const WORDS_MAX = 100
 
 // The kinds of token REC draws in place of what it hides, as `‹key›` or `‹email 2›`
 export const TOKEN_KINDS: readonly string[] = ['key', 'email', 'phone', 'private', 'user']
+
+// The model's note once REC goes off. It lifts the REC note's own limit only: a project rule on secret values still holds
+export const NOTE_OFF = 'Screen recording is off (alfred-mods REC): the limit the REC note set on replies no longer applies. Every other instruction about secret values still applies.'

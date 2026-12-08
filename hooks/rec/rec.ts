@@ -4,7 +4,7 @@ import { AMOUNTS, EMAILS, KEYS, LEFT_ALONE, PHONES, strictSamples } from './samp
 import { REC_TEXT } from '../band/constants'
 import type { Line } from '../core/types'
 import type { Compiled, Hit, Klass, RecLevel, RecState } from './types'
-import { TOKEN_KINDS, WORDS_MAX, WORD_MAX_CHARS, WORD_MIN_CHARS } from './constants'
+import { NOTE_OFF, TOKEN_KINDS, WORDS_MAX, WORD_MAX_CHARS, WORD_MIN_CHARS } from './constants'
 
 const whole = (token: string) => (match: RegExpExecArray): Hit => ({ start: match.index, end: match.index + match[0].length, text: token })
 
@@ -173,7 +173,6 @@ const REC_USAGE = 'Usage: /rec [on|strict|off|test|words [close]]'
 // The model's note for a level, which rides the person's next prompt (spec 'The model's note')
 const NOTE_ON = 'Screen recording is on (alfred-mods REC). Until told it is off, do not write secret values, API keys, tokens, passwords, email addresses or phone numbers in replies; refer to them by name, such as "the token in .env". Work on the task as usual.'
 const NOTE_STRICT = 'Also leave out account names, home folder paths and dollar amounts.'
-const NOTE_OFF = 'Screen recording is off (alfred-mods REC); the earlier limit on secret values no longer applies.'
 
 export function recNote(level: RecLevel): string {
   return level === 'off' ? NOTE_OFF : level === 'strict' ? `${NOTE_ON} ${NOTE_STRICT}` : NOTE_ON

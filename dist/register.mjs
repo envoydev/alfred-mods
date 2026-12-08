@@ -103,6 +103,7 @@ var WORD_MIN_CHARS = 3;
 var WORD_MAX_CHARS = 64;
 var WORDS_MAX = 100;
 var TOKEN_KINDS = ["key", "email", "phone", "private", "user"];
+var NOTE_OFF = "Screen recording is off (alfred-mods REC): the limit the REC note set on replies no longer applies. Every other instruction about secret values still applies.";
 
 // hooks/rec/rec.ts
 var whole2 = (token) => (match) => ({ start: match.index, end: match.index + match[0].length, text: token });
@@ -231,7 +232,6 @@ function recStatus(level2, count2) {
 var REC_USAGE = "Usage: /rec [on|strict|off|test|words [close]]";
 var NOTE_ON = 'Screen recording is on (alfred-mods REC). Until told it is off, do not write secret values, API keys, tokens, passwords, email addresses or phone numbers in replies; refer to them by name, such as "the token in .env". Work on the task as usual.';
 var NOTE_STRICT = "Also leave out account names, home folder paths and dollar amounts.";
-var NOTE_OFF = "Screen recording is off (alfred-mods REC); the earlier limit on secret values no longer applies.";
 function recNote(level2) {
   return level2 === "off" ? NOTE_OFF : level2 === "strict" ? `${NOTE_ON} ${NOTE_STRICT}` : NOTE_ON;
 }

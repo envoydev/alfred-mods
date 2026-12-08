@@ -51,8 +51,11 @@ If you added `envoydev` from `envoydev/alfred-code` before, the catalog has move
 [plugins-marketplaces README](https://github.com/envoydev/plugins-marketplaces#moving-from-the-old-marketplace) has the
 steps.
 
-It adds nothing to every session's context: `claude plugin details alfred-mods@envoydev` reads `Always-on:
-~0 tok` (measured 2026-10-30). The one thing it ever tells Claude is Recording mode's short note.
+It adds nothing to every session's context. `claude plugin details alfred-mods@envoydev` reads `Always-on:
+~106 tok` (measured 2026-12-08 on Claude Code 2.1.339): that counts the descriptions of the three `/alfred-mods:`
+commands, and each sets `disable-model-invocation: true`, so Claude never sees them. The one thing the mod tells
+Claude is Recording mode's short note. Where a managed plugin skips the mod's hooks, Claude Code also tells Claude,
+once per skipped event in a conversation ([What it shows](#what-it-shows)).
 
 The `envoydev` entry follows this repo's `main` branch, so each release reaches you on your next update. Updates are
 pulled, not pushed:

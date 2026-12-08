@@ -1037,7 +1037,9 @@ requests beyond its place in the history.
   keys, tokens, passwords, email addresses or phone numbers in replies; refer to them by name, such as "the token in
   .env". Work on the task as usual.'
 - Strict adds: 'Also leave out account names, home folder paths and dollar amounts.'
-- Off: 'Screen recording is off (session-inspector REC); the earlier limit on secret values no longer applies.'
+- Off: 'Screen recording is off (session-inspector REC): the limit the REC note set on replies no longer applies. Every
+  other instruction about secret values still applies.' It lifts the note's own limit only, so a project rule on secret
+  values still holds (system audit 2026-12-08).
 
 #### /rec test
 
