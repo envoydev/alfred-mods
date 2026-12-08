@@ -14,6 +14,7 @@ import { maskDialog } from './sites'
 import { drawWithInput } from '../core/draw'
 import { closePane, isNoColor } from '../core/effects'
 import { sourceLabel } from '../settings/settings'
+import { readConfigLocation } from '../account/effects'
 
 const INITIAL_REC: RecState = { level: 'off', wordCount: 0, note: null }
 const recAtom = atom({ plugin: 'alfred-mods', key: 'rec' } as const, INITIAL_REC, { shape: 'rec-2' })
@@ -154,7 +155,8 @@ export function takeRecNote(): string | null {
   return note
 }
 
-// The home folder REC's samples name as ~
+// The home folder REC's samples name as ~: Claude Code's own, as the account folder finds it
 export async function readRecHome($: EngineInterface): Promise<void> {
-  wordsMemory.home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? null
+  const { home } = await readConfigLocation($)
+  wordsMemory.home = home === '' ? null : home
 }

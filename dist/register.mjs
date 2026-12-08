@@ -1529,6 +1529,7 @@ import { atom, read, update } from "claude-code";
 // hooks/account/constants.ts
 var CONFIG_FILE_NAME = ".claude.json";
 var READ_EVERY_MS = 3e5;
+var WINDOWS_PLATFORM = "windows";
 var PERSONAL = "Personal";
 var PERSONAL_ORG_TYPES = ["claude_free", "claude_pro", "claude_max"];
 var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
@@ -1539,6 +1540,11 @@ var withoutTrailingSeparators = (folder) => folder.replace(/[\\/]+$/, "");
 function configPathOf(location) {
   const folder = location.configDir === "" ? location.home : location.configDir;
   return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
+}
+function homeFolderOf(platform, profile, posixHome) {
+  const isPosix = platform !== void 0 && platform !== WINDOWS_PLATFORM;
+  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome];
+  return first === "" ? second : first;
 }
 function oauthAccountOf(text) {
   let parsed;
@@ -1575,8 +1581,15 @@ function readAccount($) {
 async function readConfigLocation($) {
   const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
   const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
-  const home = profile === "" ? await $.env.get("HOME").catch(() => void 0) ?? "" : profile;
-  return { configDir, home };
+  const posixHome = await $.env.get("HOME").catch(() => void 0) ?? "";
+  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) };
+}
+async function platformOf($) {
+  try {
+    return (await $.session.info()).platform;
+  } catch {
+    return void 0;
+  }
 }
 async function readAndKeep($, path, mtimeMs) {
   const text = await $.fs.read(path).catch(() => null);
@@ -2969,7 +2982,8 @@ function takeRecNote() {
   return note;
 }
 async function readRecHome($) {
-  wordsMemory.home = await $.env.get("HOME") ?? await $.env.get("USERPROFILE") ?? null;
+  const { home } = await readConfigLocation($);
+  wordsMemory.home = home === "" ? null : home;
 }
 
 // hooks/effort/effects.ts
@@ -3211,9 +3225,8 @@ async function toastMovedOnce($, resolved) {
   await $.store.set("settings:moved", true).catch(() => void 0);
 }
 async function userSettingsPath($) {
-  const dir = await $.env.get("CLAUDE_CONFIG_DIR") ?? "";
-  if (dir !== "") return `${dir.replace(/[\\/]+$/, "")}/settings.json`;
-  const home = await $.env.get("HOME") ?? await $.env.get("USERPROFILE") ?? "";
+  const { configDir, home } = await readConfigLocation($);
+  if (configDir !== "") return `${configDir.replace(/[\\/]+$/, "")}/settings.json`;
   return home === "" ? null : `${home.replace(/[\\/]+$/, "")}/.claude/settings.json`;
 }
 async function writeUserFieldResult($, field, value) {
@@ -4903,10 +4916,8 @@ function rootOf2($) {
   return $.session.root().catch(() => $.session.cwd());
 }
 async function configFolderOf($) {
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
+  const { configDir, home } = await readConfigLocation($);
   if (configDir !== "") return configDir;
-  const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
-  const home = profile === "" ? await $.env.get("HOME").catch(() => void 0) ?? "" : profile;
   return home === "" ? "" : `${home}/${CONFIG_FOLDER}`;
 }
 async function pathOf($, folder, root, sessionId) {

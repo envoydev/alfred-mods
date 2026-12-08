@@ -63,7 +63,9 @@ export async function trackMcpConnect($: EngineInterface, e: HookInput<'mcp.conn
   await updateMcp($, servers => markLoading(servers, e.server, now))
   const answer = await next(e)
   const refusal = refusalOf(answer)
-  // A write that fails must not reach the hook's catch, which would raise the connect beneath a second time
+  // A write that fails is the mod's own: caught here, so the hook does not fail and the engine's answer stands. Its
+  // .catch would not raise the connect again, as after a resolved next the .catch's next(e) gives that result back
+  // (code.claude.com/docs/en/plugins/mods/events, 'Handle a hook that fails', read 2026-12-08)
   await updateMcp($, servers => (refusal === null ? markPassed(servers, e.server, now) : markFailed(servers, e.server, refusal))).catch(() => undefined)
   return answer
 }

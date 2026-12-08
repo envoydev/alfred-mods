@@ -2,7 +2,7 @@
 // Pure: effects.ts reads the file.
 import { isRecord } from '../core/guards'
 import { printable } from '../core/format'
-import { CONFIG_FILE_NAME, PERSONAL, PERSONAL_ORG_TYPES, TEAM_TYPES } from './constants'
+import { CONFIG_FILE_NAME, PERSONAL, PERSONAL_ORG_TYPES, TEAM_TYPES, WINDOWS_PLATFORM } from './constants'
 import type { AccountKind, ConfigLocation } from './types'
 
 const withoutTrailingSeparators = (folder: string): string => folder.replace(/[\\/]+$/, '')
@@ -11,6 +11,15 @@ const withoutTrailingSeparators = (folder: string): string => folder.replace(/[\
 export function configPathOf(location: ConfigLocation): string | null {
   const folder = location.configDir === '' ? location.home : location.configDir
   return folder === '' ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`
+}
+
+// Claude Code's home folder as os.homedir() finds it (nodejs.org/api/os.html): USERPROFILE on Windows, HOME on any other
+// platform, each falling back to the other where it is empty. With no platform known - an older build, a refused call -
+// USERPROFILE comes first, as it did before the platform was read.
+export function homeFolderOf(platform: string | undefined, profile: string, posixHome: string): string {
+  const isPosix = platform !== undefined && platform !== WINDOWS_PLATFORM
+  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome]
+  return first === '' ? second : first
 }
 
 // The config's oauthAccount, or null for text that is no JSON object or holds none

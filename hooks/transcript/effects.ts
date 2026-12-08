@@ -11,6 +11,7 @@ import { ruleEntry } from '../context/rules'
 import type { RuleEntry } from '../context/types'
 import { linkEnds } from '../context/effects'
 import { addPathRules, readSession } from '../session/effects'
+import { readConfigLocation } from '../account/effects'
 
 const INITIAL_READER: TranscriptReader = { sessionId: null, offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false }
 const FROM_START = { offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false }
@@ -66,13 +67,11 @@ function rootOf($: EngineInterface): Promise<string> {
   return $.session.root().catch(() => $.session.cwd())
 }
 
-// Claude Code's config folder: CLAUDE_CONFIG_DIR, else `.claude` under the home folder (os.homedir(): USERPROFILE on
-// Windows, HOME elsewhere; an empty value is unset). Empty with neither.
+// Claude Code's config folder: CLAUDE_CONFIG_DIR, else `.claude` under Claude Code's home folder, as the account folder
+// finds it. Empty with neither.
 async function configFolderOf($: EngineInterface): Promise<string> {
-  const configDir = (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) ?? ''
+  const { configDir, home } = await readConfigLocation($)
   if (configDir !== '') return configDir
-  const profile = (await $.env.get('USERPROFILE').catch(() => undefined)) ?? ''
-  const home = profile === '' ? ((await $.env.get('HOME').catch(() => undefined)) ?? '') : profile
   return home === '' ? '' : `${home}/${CONFIG_FOLDER}`
 }
 

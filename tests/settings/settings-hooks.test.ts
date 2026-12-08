@@ -406,6 +406,20 @@ test('/rec on makes a missing user file', async ($, on) => {
   expect(fileAt(files, USER)).toBe('{\n  "alfred-mods": {\n    "rec": "on"\n  }\n}\n')
 })
 
+// Claude Code reads %USERPROFILE%\.claude on Windows (code.claude.com/docs/en/settings) and $HOME/.claude elsewhere
+for (const [platform, env] of [
+  ['windows', { HOME: '/elsewhere', USERPROFILE: '/home/u' }],
+  ['macos', { HOME: '/home/u', USERPROFILE: '/elsewhere' }],
+] as const) {
+  test(`/rec on on ${platform} writes the user file Claude Code reads when HOME and USERPROFILE differ`, async ($, on) => {
+    on('session.info', () => ({ value: { transcriptPath: '', platform } as never }))
+    const { files } = await start($, on, { env })
+    expect(await run($, 'rec', 'on')).toBe('Set "rec": "on" in ~/.claude/settings.json.')
+    expect(fileAt(files, USER)).toBe('{\n  "alfred-mods": {\n    "rec": "on"\n  }\n}\n')
+    expect(fileAt(files, '/elsewhere/.claude/settings.json')).toBe(undefined)
+  })
+}
+
 test('/rec on leaves alone a user file it cannot keep', async ($, on) => {
   const broken = '{ "theme": '
   const { files } = await start($, on, { env: HOME, files: { [USER]: { text: broken, mtimeMs: 0 } } })

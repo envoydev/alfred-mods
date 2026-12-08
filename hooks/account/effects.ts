@@ -3,7 +3,7 @@
 // tag when its fields change.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import { configPathOf, kindOf, orgOf } from './account'
+import { configPathOf, homeFolderOf, kindOf, orgOf } from './account'
 import { READ_EVERY_MS } from './constants'
 import type { Account, ConfigLocation } from './types'
 
@@ -23,10 +23,19 @@ export function readAccount($: EngineInterface) {
 // Where Claude Code keeps its own files: CLAUDE_CONFIG_DIR and the home folder, each empty when unset
 export async function readConfigLocation($: EngineInterface): Promise<ConfigLocation> {
   const configDir = (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)) ?? ''
-  // Claude Code's home folder is os.homedir(): USERPROFILE on Windows, HOME elsewhere; an empty value is unset
   const profile = (await $.env.get('USERPROFILE').catch(() => undefined)) ?? ''
-  const home = profile === '' ? ((await $.env.get('HOME').catch(() => undefined)) ?? '') : profile
-  return { configDir, home }
+  const posixHome = (await $.env.get('HOME').catch(() => undefined)) ?? ''
+  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) }
+}
+
+// The platform the engine runs on, or undefined where the build has no `$.session.info` or a hook refuses it: an older
+// build throws at the call itself, which a rejection handler alone would miss
+async function platformOf($: EngineInterface): Promise<string | undefined> {
+  try {
+    return (await $.session.info()).platform
+  } catch {
+    return undefined
+  }
 }
 
 // The config's text, read now and kept with the mtime it had, or null where it cannot be read

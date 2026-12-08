@@ -8,6 +8,7 @@ import { recStatus } from '../rec/rec'
 import { applyRec, recWordCount } from '../rec/effects'
 import { applyBandSetting } from '../band/effects'
 import { guessEffort } from '../effort/effects'
+import { readConfigLocation } from '../account/effects'
 import type { EngineInterface } from 'claude-code'
 import { applyHandoffSetting } from '../handoff/effects'
 import type { HookInput, HookNext } from '../core/types'
@@ -128,12 +129,11 @@ async function toastMovedOnce($: EngineInterface, resolved: ResolvedSettings): P
   await $.store.set('settings:moved', true).catch(() => undefined)
 }
 
-// The user settings file Claude Code reads: settings.json in CLAUDE_CONFIG_DIR when set, else in ~/.claude; null with no
-// home to find it from
+// The user settings file Claude Code reads: settings.json in CLAUDE_CONFIG_DIR when set, else in .claude under Claude
+// Code's home folder, as the account folder finds it; null with no home to find it from
 export async function userSettingsPath($: EngineInterface): Promise<string | null> {
-  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? ''
-  if (dir !== '') return `${dir.replace(/[\\/]+$/, '')}/settings.json`
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
+  const { configDir, home } = await readConfigLocation($)
+  if (configDir !== '') return `${configDir.replace(/[\\/]+$/, '')}/settings.json`
   return home === '' ? null : `${home.replace(/[\\/]+$/, '')}/.claude/settings.json`
 }
 
