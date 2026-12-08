@@ -8,11 +8,14 @@
   "scripts": {
     "test": "node scripts/test.ts",
     "validate": "node scripts/validate.ts",
+    "build": "node scripts/build.ts",
+    "build:check": "node scripts/build.ts --check",
     "typecheck": "tsc -p . && tsc -p tsconfig.scripts.json",
     "kit:check": "node .claude/kit/check.mjs"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
     "typescript": "6.0.3"
   }
 }

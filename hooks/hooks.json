@@ -1,4 +1,4 @@
 {
   "description": "The alfred-mods hooks module",
-  "modules": ["./register.ts"]
+  "modules": ["../dist/register.mjs"]
 }

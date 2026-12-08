@@ -1168,22 +1168,24 @@ nothing under `.alfred/`, and `/alfred-mods:init` and `/alfred-mods:update` make
 ## Development
 
 The repo root is the mod: `.claude-plugin/plugin.json` (the one place its version lives), `hooks/hooks.json` naming
-the hooks module `hooks/register.ts` (the wiring; each feature lives in its folder under `hooks/`), and tests under
-`tests/` at the same paths. The `envoydev` marketplace (envoydev/plugins-marketplaces) lists this repo by its GitHub
+the hooks module `../dist/register.mjs`, the bundle of `hooks/register.ts` (the wiring; each feature lives in its
+folder under `hooks/`), and tests under `tests/` at the same paths. The `envoydev` marketplace (envoydev/plugins-marketplaces) lists this repo by its GitHub
 source; the repo carries no marketplace of its own.
 
 ```bash
-npm test                 # claude plugin test on a copy of the files git would ship: hooks fired with stubs, no session, sign-in or network
-npm run validate         # claude plugin validate --strict on the root and on the manifest with --profile directory, on a copy of the files git would ship
-claude --plugin-dir .    # load the working tree for one session; a save reloads the hooks
+npm run build            # bundle hooks/register.ts into dist/register.mjs, the module an install loads; commit dist/ with the change
+npm run build:check      # builds in memory and fails when dist/ differs from a fresh build or is missing
+npm test                 # claude plugin test on a copy of the files git would ship, its hooks module the source: hooks fired with stubs, no session, sign-in or network
+npm run validate         # claude plugin validate --strict on the root and on the manifest with --profile directory, on a copy with the bundle and one with the source
+claude --plugin-dir .    # load the working tree for one session; it runs dist/, so rebuild first or keep `node scripts/build.ts --watch` running
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm run validate` and `npm test` on Linux, macOS and Windows, and `tsc` on Linux
-against the types the pinned Claude Code build writes.
+CI (`.github/workflows/ci.yml`) runs `npm run validate` and `npm test` on Linux, macOS and Windows, and on Linux
+`npm run build:check` and `tsc` against the types the pinned Claude Code build writes.
 
 The first interactive `--plugin-dir` session writes the mod types for the running build into
 `.claude-plugin/types/` (git-ignored), which editors and `tsc` read. Requires Node 26.13 or newer for the scripts (built-ins
-only) and the `claude` CLI on PATH. This repo's own rules are in `AGENTS.md`; the
+only, and esbuild for the build) and the `claude` CLI on PATH. This repo's own rules are in `AGENTS.md`; the
 design, the features and the build phases are in [the session-inspector brief](docs/session-inspector-brief.md).
 
 ## License
