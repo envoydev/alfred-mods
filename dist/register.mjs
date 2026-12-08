@@ -1151,7 +1151,7 @@ var storedMark = (windowsAt) => windowsAt === void 0 || windowsAt === null ? "" 
 var rateWindowsOf = (limits) => limits.map((limit) => ({ kind: limit.kind, percentUsed: limit.percentUsed, resetsAt: limit.resetsAt ?? null }));
 
 // hooks/stack/effects.ts
-import { atom as atom7, read as read7, update as update7 } from "claude-code";
+import { atom, read, update } from "claude-code";
 
 // hooks/band/gauges.ts
 var ORDER = ["five_hour", "seven_day"];
@@ -1576,303 +1576,233 @@ function fillToast(result) {
   return (result.refusal === void 0 ? void 0 : FILL_REFUSALS.get(result.refusal)) ?? STACK_TOASTS.notFilled;
 }
 
-// hooks/handoff/effects.ts
-import { atom as atom6, read as read6, update as update6 } from "claude-code";
-
-// hooks/plan/constants.ts
-var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
-var PLANS_ROOTS = {
-  default: ".claude/session-inspector",
-  ".alfred": ".alfred/alfred-mods",
-  ".alfred-mods": ".alfred-mods"
+// hooks/stack/effects.ts
+var INITIAL_STACK = {
+  state: "none",
+  reason: null,
+  fullContext: null,
+  model: null,
+  window: null,
+  resumeAt: null,
+  hasNoOffer: false,
+  autoRun: null,
+  scorer: null,
+  autoCompact: null,
+  plan: null,
+  hasPrompt: false,
+  updatedAt: null,
+  readAt: null,
+  ignoredFields: []
 };
-var UNSET_PLANS_FOLDER = ".alfred-mods";
-var FILE_PLANS_FOLDER = ".alfred-mods";
-var NO_PLAN_FILES_READ = 'plansFolder "default" reads no plan file.';
-var PLANS_SUBFOLDER = "plans";
-var SCORES_SUBFOLDER = "scores";
-var ALFRED_PLANS_DIR = ".alfred/docs/work/plans";
-var ALFRED_STATUS_FILE = "status.json";
-var ALFRED_SCORING_FILE = "scoring.json";
-var ALFRED_PLANS_READ = 20;
-var MAX_PLAN_BYTES = 4 * 1024 * 1024;
-var SEVERITIES = ["BLOCKER", "MATERIAL", "MINOR"];
-var MINUTE_MS = 6e4;
-
-// hooks/plan/plan.ts
-var STATUSES = ["pending", "in_progress", "done", "failed", "blocked", "skipped"];
-var KINDS = ["created", "step_added", "step_changed", "step_removed", "integrated"];
-var SOURCES = ["user", "claude"];
-var SUBJECTS = ["plan", "diagnosis", "reply"];
-var FINDING_STATUSES = ["open", "fixed", "improved", "wontfix"];
-var NOTE_MAX = 200;
-var str = (value) => typeof value === "string" ? value : null;
-var time = (value) => {
-  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
+var stackAtom = atom({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
+function readStack($) {
+  return read($, stackAtom);
+}
+function updateStack($, change) {
+  return update($, stackAtom, change);
+}
+function resetStack($) {
+  return update($, stackAtom, () => INITIAL_STACK);
+}
+var stackMemory = {
+  prompt: null,
+  last: null,
+  keepUntil: 0,
+  reading: Promise.resolve(false),
+  reread: null,
+  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
+  startRoot: null
 };
-var num = (value) => typeof value === "number" && Number.isFinite(value);
-var isSeverity = (value) => typeof value === "string" && SEVERITIES.includes(value);
-function json(text) {
-  try {
-    const value = JSON.parse(text.replace(/^﻿/, ""));
-    return isRecord2(value) ? value : null;
-  } catch {
-    return null;
+async function readScoreLevel($) {
+  const stack = await readStack($);
+  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
+}
+async function rememberStartRoot($) {
+  stackMemory.startRoot = await $.session.root().catch(() => null);
+}
+function readStatusFile($, keep, after) {
+  const next = stackMemory.reading.then(() => readStatusFileNow($, keep, after));
+  stackMemory.reading = next.catch(() => false);
+  return next;
+}
+async function readStatusFileNow($, keep, after) {
+  const id = await $.session.id();
+  const root = await $.session.root().catch(() => null);
+  const now = await $.clock.now();
+  const inWindow = keep || now < stackMemory.keepUntil;
+  let exists = false;
+  let text = null;
+  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
+    try {
+      if (!await $.fs.exists(path)) continue;
+    } catch {
+      continue;
+    }
+    exists = true;
+    text = await $.fs.read(path).catch(() => null);
+    break;
   }
+  await writeStackFrom($, { exists, text, id, now, inWindow });
+  await after({ exists, text, id, inWindow });
+  return exists;
 }
-function stepOf(value) {
-  if (!isRecord2(value)) return null;
-  const id = str(value.id);
-  const title = str(value.title);
-  if (id === null || id === "" || title === null || typeof value.status !== "string" || !STATUSES.includes(value.status)) return null;
-  const estimate = num(value.estimateMin) && value.estimateMin >= 0 ? value.estimateMin : null;
-  return { id, title, status: value.status, estimateMin: estimate, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
-}
-function changeOf(value) {
-  if (!isRecord2(value) || typeof value.kind !== "string" || !KINDS.includes(value.kind) || typeof value.source !== "string" || !SOURCES.includes(value.source)) return null;
-  const note = str(value.note);
-  return {
-    at: time(value.at),
-    kind: value.kind,
-    source: value.source,
-    step: str(value.step),
-    note: note === null ? null : note.slice(0, NOTE_MAX)
-  };
-}
-function parsePlan(text) {
-  const value = json(text);
-  if (value === null || value.version !== 1 || str(value.title) === null || !Array.isArray(value.steps) || value.steps.length === 0) return null;
-  const steps = value.steps.map(stepOf);
-  if (steps.some((step) => step === null)) return null;
-  const changes = Array.isArray(value.changes) ? value.changes.map(changeOf).filter((change) => change !== null) : [];
-  return { title: value.title, updatedAt: time(value.updatedAt), steps, changes };
-}
-function findingOf(value) {
-  if (!isRecord2(value)) return null;
-  const text = str(value.text);
-  if (text === null) return null;
-  return {
-    id: str(value.id),
-    text,
-    severity: isSeverity(value.severity) ? value.severity : null,
-    status: typeof value.status === "string" && FINDING_STATUSES.includes(value.status) ? value.status : null,
-    by: str(value.by)
-  };
-}
-function roundOf(value) {
-  if (!isRecord2(value) || !num(value.round) || !Number.isInteger(value.round) || !num(value.total)) return null;
-  const criteria = {};
-  if (isRecord2(value.criteria)) {
-    for (const [name, score] of Object.entries(value.criteria)) if (num(score)) criteria[name] = score;
+async function writeStackFrom($, reading) {
+  if (!reading.exists && reading.inWindow) {
+    const last = stackMemory.last;
+    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
+    return;
   }
-  const findings = Array.isArray(value.findings) ? value.findings.map(findingOf).filter((finding) => finding !== null) : [];
-  return { round: value.round, at: time(value.at), total: value.total, criteria, findings };
+  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
+  const base = { ...INITIAL_STACK, readAt: reading.now };
+  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
+  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
+  stackMemory.last = next;
+  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
 }
-function parseScores(text) {
-  const value = json(text);
-  if (value === null || value.version !== 1 || !isRecord2(value.subject) || !num(value.scale) || value.scale <= 0 || !Array.isArray(value.rounds)) return null;
-  const { kind, ref } = value.subject;
-  if (typeof kind !== "string" || !SUBJECTS.includes(kind) || typeof ref !== "string") return null;
-  const rounds = value.rounds.map(roundOf);
-  if (rounds.some((round) => round === null)) return null;
-  return {
-    subject: { kind, ref },
-    updatedAt: time(value.updatedAt),
-    scale: value.scale,
-    rounds: rounds.sort((first, second) => first.round - second.round)
-  };
+async function fillStackPrompt($) {
+  const text = stackMemory.prompt;
+  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
+  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
+  return fillToast(await $.prompt.fill({ text }));
 }
-var STALE_MS = 20 * MINUTE_MS;
-var isFinishedStep = (step) => step.status === "done" || step.status === "skipped";
-var isPlanDone = (plan) => typeof plan.completedAt === "number" || plan.steps.every(isFinishedStep);
-var isAlfredFile = (file) => file.path?.endsWith(`/${file.name}/${ALFRED_STATUS_FILE}`) === true;
-var isSamePlan = (before, after) => before.path === after.path || !isAlfredFile(before) && !isAlfredFile(after);
-function isPlanRunning(file, since) {
-  const plan = file.value;
-  if (plan === null || !plan.steps.some((step) => step.status !== "pending") || isPlanDone(plan)) return false;
-  return file.isNamed === true || since !== null && file.mtimeMs >= since;
+function stackPrompt() {
+  return stackMemory.prompt;
 }
-function shownPlan(plans, pinned, hasTasks) {
-  const good = plans.planFiles.filter((file) => file.value !== null);
-  const newest = (list) => list.reduce((newestFile, file) => newestFile === null || file.mtimeMs > newestFile.mtimeMs ? file : newestFile, null);
-  const pin = pinned === null ? void 0 : good.find((file) => file.name === pinned);
-  if (pin !== void 0) return pin;
-  const named = plans.alfredFolder === null || plans.alfredFolder === void 0 ? void 0 : good.find((file) => file.name === plans.alfredFolder?.name);
-  if (named !== void 0) return named;
-  const running = newest(good.filter((file) => isPlanRunning(file, plans.watchedSince)));
-  if (running !== null) return running;
-  if (hasTasks) return "tasks";
-  return newest(good);
+function openKeepWindow(until) {
+  stackMemory.keepUntil = until;
+  stackMemory.reread?.cancel();
+  stackMemory.reread = null;
 }
-function creditedPlan(plans, pinned, hasTasks) {
-  const pin = shownPlan(plans, pinned, hasTasks);
-  return pinned === null || pin !== null && pin !== "tasks" && pin.name === pinned && isPlanRunning(pin, plans.watchedSince) ? pin : shownPlan(plans, null, hasTasks);
-}
-function planView(plan, times2, overheadMs, liveMs, now) {
-  const notes = (step) => plan.changes.filter((planChange) => planChange.kind === "integrated" && planChange.source === "user" && planChange.note !== null && planChange.step === step).map((change) => change.note);
-  const actual = (step) => (times2[step.id]?.ms ?? 0) + (liveMs[step.id] ?? 0);
-  const calibrating = plan.steps.filter((step) => step.status === "done" && step.estimateMin !== null && actual(step) > 0);
-  const isCalibrated = calibrating.length >= 2;
-  const ratio = isCalibrated ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + step.estimateMin * MINUTE_MS, 0) : 1;
-  const rows = plan.steps.map((step) => ({
-    step,
-    actualMs: actual(step),
-    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MINUTE_MS * ratio),
-    isShared: times2[step.id]?.isShared ?? false,
-    notes: notes(step.id)
-  }));
-  const open = rows.filter((row2) => !isFinishedStep(row2.step));
-  const finishedRows = rows.filter((row2) => isFinishedStep(row2.step));
-  const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
-  const isRunning = rows.some((row2) => row2.step.status === "in_progress");
-  const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
-  return {
-    title: plan.title,
-    finished: finishedRows.length,
-    total: rows.length,
-    percent: Math.round(finishedRows.length / rows.length * 100),
-    running: rows.filter((row2) => row2.step.status === "in_progress"),
-    next: rows.find((row2) => row2.step.status === "pending") ?? null,
-    lastFinished,
-    rows,
-    workedMs: rows.reduce((total, row2) => total + row2.actualMs, 0) + overheadMs,
-    overheadMs,
-    leftMs: open.reduce((total, row2) => total + Math.max(0, (row2.forecastMs ?? 0) - row2.actualMs), 0),
-    totalMs: finishedRows.reduce((total, row2) => total + row2.actualMs, 0) + open.reduce((total, row2) => total + Math.max(row2.forecastMs ?? 0, row2.actualMs), 0) + overheadMs,
-    ratio,
-    isCalibrated,
-    unestimated: open.filter((row2) => row2.step.estimateMin === null).length,
-    isFinished: open.length === 0 || typeof plan.completedAt === "number",
-    isAwaiting: plan.approvedAt === null,
-    staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
-    planNotes: notes(null)
-  };
-}
-function scoresView(scores) {
-  const at = typeof scores.released === "number" ? scores.rounds.findIndex((round) => round.round === scores.released) : -1;
-  const shownIndex = at >= 0 ? at : scores.rounds.length - 1;
-  const last = scores.rounds[shownIndex];
-  if (last === void 0) return null;
-  const prev = scores.rounds[shownIndex - 1] ?? null;
-  const count2 = (round, severity) => round === null ? 0 : round.counts !== void 0 ? round.counts[severity] ?? 0 : round.findings.filter((finding) => finding.severity === severity && finding.status !== "fixed").length;
-  const present = (round, severity) => round !== null && (round.counts !== void 0 ? round.counts[severity] !== void 0 : round.findings.some((finding) => finding.severity === severity));
-  return {
-    scale: scores.scale,
-    totals: scores.rounds.slice(-4).map((round) => ({ round: round.round, total: round.total })),
-    shown: { round: last.round, total: last.total },
-    isGrading: scores.released === null && scores.isWithheld !== true,
-    isWithheld: scores.isWithheld === true,
-    delta: prev === null ? null : last.total - prev.total,
-    criteria: Object.entries(last.criteria).map(([name, score]) => ({ name, prev: prev?.criteria[name] ?? null, last: score })),
-    severities: SEVERITIES.filter((severity) => present(prev, severity) || present(last, severity)).map((value) => ({ severity: value, prev: count2(prev, value), last: count2(last, value) })),
-    fixed: last.findings.filter((finding) => finding.status === "fixed"),
-    improved: last.findings.filter((finding) => finding.status === "improved"),
-    open: last.findings.filter((finding) => finding.status === null || finding.status === "open"),
-    hasStatus: last.findings.some((finding) => finding.status !== null)
-  };
-}
-var TASK_STATUSES = ["pending", "in_progress", "completed"];
-function tasksAfter(items, tool, input, result) {
-  if (tool === "TaskCreate") {
-    const task = isRecord2(result) && isRecord2(result.task) ? result.task : null;
-    const id = task === null ? null : str(task.id);
-    const subject = str(task?.subject) ?? str(input.subject);
-    return id === null || subject === null ? items : [...items, { id, subject, status: "pending", workedMs: 0 }];
-  }
-  if (tool === "TaskUpdate") {
-    const id = str(input.taskId);
-    if (input.status === "deleted") return items.filter((task) => task.id !== id);
-    const status2 = typeof input.status === "string" && TASK_STATUSES.includes(input.status) ? input.status : null;
-    const subject = str(input.subject);
-    return items.map((task) => task.id === id ? { ...task, status: status2 ?? task.status, subject: subject ?? task.subject } : task);
-  }
-  if (tool === "TodoWrite") {
-    if (!Array.isArray(input.todos)) return items;
-    return input.todos.filter(isRecord2).map((todo, i) => {
-      const subject = str(todo.content) ?? "";
-      const status2 = typeof todo.status === "string" && TASK_STATUSES.includes(todo.status) ? todo.status : "pending";
-      return { id: String(i), subject, status: status2, workedMs: items.find((listed) => listed.subject === subject)?.workedMs ?? 0 };
+async function readStatusAfterStartOver($, after) {
+  if (!await readStatusFile($, true, after)) {
+    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
+      stackMemory.reread = null;
+      readStatusFile($, false, after).catch(() => void 0);
     });
   }
-  return null;
 }
-function taskView(items, liveMs) {
-  const rows = items.map((task) => ({
-    step: { id: task.id, title: task.subject, status: task.status === "completed" ? "done" : task.status, estimateMin: null, startedAt: null, doneAt: null },
-    actualMs: task.workedMs + (liveMs[task.id] ?? 0),
-    forecastMs: null,
-    isShared: false,
-    notes: []
-  }));
-  const done = rows.filter((row2) => row2.step.status === "done");
-  const open = rows.filter((row2) => row2.step.status !== "done");
-  const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
-  const leftMs = done.length >= 3 ? Math.round(done.reduce((total, row2) => total + row2.actualMs, 0) / done.length * open.length) : 0;
-  return {
-    title: "Tasks",
-    finished: done.length,
-    total: rows.length,
-    percent: rows.length === 0 ? 0 : Math.round(done.length / rows.length * 100),
-    running: rows.filter((row2) => row2.step.status === "in_progress"),
-    next: rows.find((row2) => row2.step.status === "pending") ?? null,
-    lastFinished: done[done.length - 1] ?? null,
-    rows,
-    workedMs,
-    overheadMs: 0,
-    leftMs,
-    totalMs: workedMs + leftMs,
-    ratio: 1,
-    isCalibrated: true,
-    unestimated: done.length >= 3 ? 0 : open.length,
-    isFinished: rows.length > 0 && open.length === 0,
-    staleMs: null,
-    planNotes: [],
-    isAwaiting: false
-  };
-}
-var taskStatusKey = (items) => JSON.stringify(items.map((task) => [task.id, task.status]));
-var stepStatusKey = (files) => JSON.stringify(files.map((file) => [file.name, file.value?.steps.map((step) => [step.id, step.status]) ?? null]));
-var FINISH_SHOWN_MS = 10 * MINUTE_MS;
-function newUserNotes(before, after) {
-  const idOf = (note) => JSON.stringify([note.at, note.step, note.note]);
-  const isNote = (note) => note.kind === "integrated" && note.source === "user" && note.note !== null;
-  const left = /* @__PURE__ */ new Map();
-  for (const note of before.filter(isNote)) left.set(idOf(note), (left.get(idOf(note)) ?? 0) + 1);
-  return after.filter(isNote).filter((change) => {
-    const count2 = left.get(idOf(change)) ?? 0;
-    if (count2 > 0) left.set(idOf(change), count2 - 1);
-    return count2 === 0;
-  });
-}
-function plansRoots(chosen) {
-  return [chosen, ...PLANS_FOLDERS.filter((folder) => folder !== chosen)].map((folder) => PLANS_ROOTS[folder]);
-}
-var chosenPlansDir = (chosen) => `${PLANS_ROOTS[chosen]}/${PLANS_SUBFOLDER}`;
-function planSources(chosen, isSet) {
-  if (!isSet) return { fileRoots: plansRoots(chosen), isEveryAlfredPlan: false, isAlfredNamed: true };
-  const isAlfred = chosen === ".alfred";
-  return { fileRoots: chosen === FILE_PLANS_FOLDER ? [PLANS_ROOTS[chosen]] : [], isEveryAlfredPlan: isAlfred, isAlfredNamed: isAlfred };
-}
-function plansPlaces(sources) {
-  if (sources.isEveryAlfredPlan) return ALFRED_PLANS_DIR;
-  const first = sources.fileRoots[0];
-  return first === void 0 ? null : `${first}/${PLANS_SUBFOLDER}`;
-}
-function noPlanFileText(sources) {
-  const places = plansPlaces(sources);
-  return places === null ? NO_PLAN_FILES_READ : `No plan file in ${places}/.`;
-}
-var plansDirs = (roots) => roots.map((root) => `${root}/${PLANS_SUBFOLDER}`);
-var scoresDirs = (roots) => roots.map((root) => `${root}/${SCORES_SUBFOLDER}`);
-function candidatesByName(byFolder) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const file of byFolder.flat()) groups.set(file.name, [...groups.get(file.name) ?? [], file]);
-  return [...groups.values()].map((group) => group.sort((first, second) => second.mtimeMs - first.mtimeMs));
+async function readStatusAfterPrompt($, running, after) {
+  const result = await running;
+  readStatusFile($, false, after).catch(() => void 0);
+  return result;
 }
 
-// hooks/context/effects.ts
-import { atom, read, update } from "claude-code";
+// hooks/account/constants.ts
+var CONFIG_FILE_NAME = ".claude.json";
+var READ_EVERY_MS = 3e5;
+var WINDOWS_PLATFORM = "windows";
+var PERSONAL = "Personal";
+var PERSONAL_ORG_TYPES = ["claude_free", "claude_pro", "claude_max"];
+var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
+var ORG_STRICT = "\u2039org\u203A";
+
+// hooks/band/wrap.ts
+function cellsOf2(line) {
+  return line.reduce((cells, seg) => {
+    if ("text" in seg && seg.width !== void 0) return cells + seg.width;
+    if (!("button" in seg)) return cells + widthOf([seg]);
+    const button2 = seg.button;
+    return cells + buttonCells(widthOf([{ text: button2.label }]), button2.hotkey, isPlainButton(button2));
+  }, 0);
+}
+function wrapRows(label, under, items, columns, joiner) {
+  const lead = cellsOf2([label]);
+  const gap = widthOf([{ text: joiner }]);
+  const rows = [];
+  let row2 = [label];
+  let used = lead;
+  let count2 = 0;
+  for (const item of items) {
+    const itemWidth = widthOf(item);
+    if (count2 > 0 && used + gap + itemWidth > columns) {
+      rows.push(row2);
+      row2 = [under];
+      used = lead;
+      count2 = 0;
+    }
+    if (count2 > 0) {
+      row2.push({ text: joiner, tone: "dim" });
+      used += gap;
+    }
+    row2.push(...item);
+    used += itemWidth;
+    count2++;
+  }
+  rows.push(row2);
+  return rows;
+}
+function packRows(items, columns) {
+  const rows = [];
+  let row2 = [];
+  for (const item of items) {
+    if (cellsOf2(item) > columns) return null;
+    const joined = row2.length === 0 ? item : [...row2, { text: ROW_JOIN, tone: "dim" }, ...item];
+    if (cellsOf2(joined) <= columns) row2 = joined;
+    else {
+      rows.push(row2);
+      row2 = item;
+    }
+  }
+  return row2.length === 0 ? rows : [...rows, row2];
+}
+
+// hooks/band/lines.ts
+var joinItems = (items) => items.filter((item) => item.length > 0).flatMap((item, i) => i === 0 ? item : [MARK_SEP, ...item]);
+function orgMark(input) {
+  const account = input.account;
+  if (account === void 0) return [];
+  const dim = (text) => ({ text, tone: "dim" });
+  if (account.org === null) return [dim(ORG_LABEL), dim(ORG_JOIN), dim(ORG_UNKNOWN)];
+  if (account.kind === PERSONAL || (account.kind === void 0 || account.kind === null) && account.org === PERSONAL) return [dim(PERSONAL)];
+  const name = input.rec?.level === "strict" ? ORG_STRICT : fitLine(account.org, ORG_MAX_CELLS);
+  return account.kind === void 0 || account.kind === null ? [{ text: name }] : [{ text: name }, dim(ORG_JOIN), dim(account.kind)];
+}
+function identityForms(input, failures = []) {
+  const rec = input.rec !== void 0 && input.rec.level !== "off" ? [REC_MARK] : [];
+  const org = orgMark(input);
+  const version = input.session.version;
+  const withVersion = version === void 0 ? org : [...org, ...org.length === 0 ? [] : [DIM_JOIN], { text: `${CC_LABEL} ${version}`, tone: "dim" }];
+  const mcp = input.mcp ?? [];
+  return [joinItems([rec, withVersion, mcp, failures]), joinItems([rec, org, mcp, failures]), joinItems([rec, org, failures])];
+}
+function identityLine(input, failures = []) {
+  const forms = identityForms(input, failures);
+  return forms.find((form) => cellsOf2(form) <= input.columns) ?? forms[forms.length - 1] ?? [];
+}
+var labelled = (label, line) => [{ text: `${label} `, tone: "dim" }, ...line];
+function kitLines(input) {
+  const modes = input.kitModes ?? [];
+  const models = input.models ?? [];
+  if (modes.length === 0) return models.length === 0 ? [] : [labelled(SOURCE_LABELS.kit, models)];
+  if (models.length === 0) return [labelled(SOURCE_LABELS.kit, modes)];
+  const beside = labelled(SOURCE_LABELS.kit, [...modes, { text: MODES_JOIN, tone: "dim" }, ...models]);
+  return widthOf(beside) <= input.columns ? [beside] : [labelled(SOURCE_LABELS.kit, modes), [{ text: " ".repeat(SOURCE_LABEL_CELLS - 1) }, ...models]];
+}
+function sourceLines(input, keep) {
+  if (keep === "none") return [];
+  const alfred = input.alfredModes ?? [];
+  const alfredLine = alfred.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfred);
+  if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
+  const kit = input.kitModes ?? [];
+  const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
+  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
+  return form === void 0 ? [] : [form];
+}
+function leadLines(input, failures, turn) {
+  const identity = identityLine(input, failures);
+  const own = { lines: identity.length === 0 ? [] : [identity], isTurnTaken: false };
+  if (turn.forms.length === 0) return own;
+  const join = cellsOf2([{ text: ROW_JOIN }]);
+  const bases = identityForms(input).slice(0, 2);
+  const base = bases.find((form2) => form2.length > 0 && input.columns - cellsOf2(form2) - join - turn.reserveCells >= TURN_ROOM_MIN);
+  if (base === void 0) return own;
+  const failuresCells = failures.length === 0 ? 0 : join + cellsOf2(failures);
+  const room = input.columns - cellsOf2(base) - join - failuresCells;
+  const form = turn.forms.find((candidate) => cellsOf2(candidate) <= room);
+  if (form === void 0) return own;
+  const line = joinItems([base, form, failures]);
+  return cellsOf2(line) <= input.columns ? { lines: [line], isTurnTaken: true } : own;
+}
 
 // hooks/context/constants.ts
 var RULES_DIR = "/.claude/rules/";
@@ -2004,312 +1934,103 @@ function partsLines(parts) {
 var listedText = (listing) => listing.listed === listing.total ? `${listing.total} listed` : `${listing.listed} of ${listing.total} listed`;
 var loadedTexts = (skills) => Object.entries(skills ?? {}).map(([name, uses]) => `${name} \xD7${uses}`);
 
-// hooks/core/press.ts
-function pressFailedText(error) {
-  const message = error instanceof Error ? error.message : String(error);
-  return `${PRESS_FAILED} ${oneLine(message, PRESS_MESSAGE_CELLS)}`;
+// hooks/band/detail.ts
+var isSkill = (key2) => key2.startsWith(SKILL_KEY_PREFIX);
+function toolsByCalls(stats) {
+  return Object.entries(stats ?? {}).filter(([key2, stat]) => stat.calls > 0 && !isSkill(key2)).sort(([ka, leftStat], [kb, stat]) => stat.calls - leftStat.calls || (ka < kb ? -1 : ka > kb ? 1 : 0));
 }
-
-// hooks/core/effects.ts
-async function readTextFile($, path) {
-  try {
-    return await $.fs.read(path);
-  } catch {
-    return null;
-  }
+function toggleForms(input) {
+  const count2 = (amount, one) => amount === 0 ? null : `${amount} ${one}${amount === 1 ? "" : "s"}`;
+  const calls = toolsByCalls(input.stats).reduce((total, [, stat]) => total + stat.calls, 0);
+  const dispatched = Object.values(input.session.agentTypes ?? {}).reduce((total, typeCount) => total + typeCount, 0);
+  const running = input.agents.filter((row2) => isLive(row2.status)).length;
+  const drawn = rulesDrawn(input.rules ?? NO_RULES);
+  const tools = count2(calls, "tool");
+  const skills = count2(Object.keys(input.session.loadedSkills ?? {}).length, "skill");
+  const agents = count2(dispatched, "agent");
+  const rules = count2(drawn.always.length + drawn.byPath.length, "rule");
+  const compactions = count2(input.session.compactions, "compaction");
+  if (tools === null && skills === null && agents === null && rules === null && compactions === null) return [];
+  const parts = (...of) => of.filter((part) => part !== null);
+  const agentsPart = agents === null ? null : running > 0 ? `${agents} (${running} \u25D0)` : agents;
+  const forms = [parts(tools, skills, agentsPart, rules, compactions), parts(tools, skills, agentsPart, rules), parts(tools, skills, agentsPart), parts(tools, skills), parts(tools)].filter((form) => form.length > 0);
+  return [...new Set(forms.map((form) => form.join(" \xB7 ")))].map((text) => [{ text, tone: "dim" }]);
 }
-function readRootOrCwd($) {
-  return $.session.root().catch(() => $.session.cwd());
+function toolRows(input) {
+  const used = toolsByCalls(input.stats);
+  const isResumed = input.session.isResumed === true;
+  const hasSkills = Object.keys(input.session.loadedSkills ?? {}).length > 0;
+  const hasAgents = Object.keys(input.session.agentTypes ?? {}).length > 0;
+  const drawn = rulesDrawn(input.rules ?? NO_RULES);
+  const hasRules = drawn.always.length + drawn.byPath.length > 0;
+  const skills = skillSegs(input.session.loadedSkills, isResumed);
+  if (input.skillListing !== void 0 && input.skillListing !== null) skills.push({ text: listedText(input.skillListing), tone: "dim" });
+  const under = { text: " ".repeat(ROW_LABEL) };
+  const row2 = (name, items) => wrapRows(rowLabel(name), under, items, input.columns, ROW_JOIN);
+  const one = (segs) => segs.map((seg) => [seg]);
+  return [
+    ...used.length === 0 ? [] : row2("tools:", one(used.map(([key2, stat]) => ({ text: `${key2} \xD7${stat.calls}` })))),
+    ...hasSkills ? row2("skills:", one(skills)) : [],
+    ...hasAgents ? row2("agents:", agentSegs(input.agents, input.session.agentTypes, isResumed)) : [],
+    ...hasRules ? row2("rules:", ruleSegs(input.rules ?? NO_RULES, isResumed)) : []
+  ];
 }
-async function closePane($, id, name) {
-  const panes = await $.ui.panes().catch(() => []);
-  if (!panes.some((p) => p.id === id)) return `The ${name} is not open.`;
-  await $.ui.close({ id });
-  return `Closed the ${name}.`;
+var NO_RULES = { always: [], byPath: [], isTracked: true };
+function rulesDrawn(rules) {
+  const once = (entries) => [...new Map(entries.map((entry) => [entry.key, entry])).values()];
+  const always = once(rules.always);
+  return { always, byPath: once(rules.byPath).filter((entry) => !always.some((rule) => rule.key === entry.key)) };
 }
-async function isNoColor($) {
-  return (await $.env.get("NO_COLOR") ?? "") !== "";
+function ruleSegs(rules, isResumed) {
+  const { always, byPath } = rulesDrawn(rules);
+  if (rules.isTracked && always.length + byPath.length === 0) return [[{ text: "none loaded", tone: "dim" }]];
+  const counts = rules.isTracked ? `${always.length} always-on \xB7 ${byPath.length} by path${isResumed && rules.isSinceResume !== false ? " since resume" : ""}` : `${always.length} always-on \xB7 by path not tracked`;
+  const summary = rules.note === void 0 ? counts : `${counts} \xB7 ${TRANSCRIPT_NOTE[rules.note]}`;
+  return [
+    ...always.map((rule) => [{ text: rule.label }]),
+    ...byPath.map((rule) => [{ text: rule.label, tone: "handoff" }]),
+    [{ text: summary, tone: "dim" }]
+  ];
 }
-function toast($, text, timeoutMs) {
-  const shown = mask(printable(text));
-  if (timeoutMs === void 0) $.ui.toast(shown);
-  else $.ui.toast(shown, { timeoutMs });
-}
-function settlePress($, work) {
-  return async () => {
-    try {
-      await work();
-    } catch (error) {
-      try {
-        toast($, pressFailedText(error));
-      } catch {
-      }
-    }
-  };
-}
-function settlePresses($, press) {
-  return Object.fromEntries(Object.entries(press).map(([key2, work]) => [key2, settlePress($, work)]));
-}
-
-// hooks/context/effects.ts
-var INITIAL_PARTS = NO_PARTS;
-var partsAtom = atom({ plugin: "alfred-mods", key: "parts" }, INITIAL_PARTS, { shape: "parts-3" });
-function readParts($) {
-  return read($, partsAtom);
-}
-function updateParts($, change) {
-  return update($, partsAtom, change);
-}
-function resetParts($) {
-  return update($, partsAtom, () => INITIAL_PARTS);
-}
-var breakdownMemory = { lastAt: null };
-var linkMemory = { ends: [] };
-function linkEnds() {
-  return linkMemory.ends;
-}
-async function findLinkedRules($, breakdown, root) {
-  const unplaced = (breakdown.memoryFiles ?? []).filter((memoryFile) => memoryFile.type !== "AutoMem" && ruleName(memoryFile.path, memoryFile.type) === null && !/^CLAUDE(\.local)?\.md$/.test(baseName(memoryFile.path)));
-  linkMemory.ends = [];
-  if (unplaced.length === 0) return /* @__PURE__ */ new Set();
-  const ends = [];
-  const walk = async (dir, depth) => {
-    const entries = await $.fs.list(dir).catch(() => []);
-    for (const entry of entries) {
-      const path = `${dir}/${entry.name}`;
-      if (entry.isLink) {
-        const real = (await $.fs.stat(path, { resolve: true }).catch(() => void 0))?.realPath;
-        if (real !== void 0) ends.push(folderKey(real));
-      } else if (entry.kind === "dir" && depth < 3) await walk(path, depth + 1);
-    }
-  };
-  await walk(`${folderKey(root)}/.claude/rules`, 0);
-  linkMemory.ends = ends;
-  const found = /* @__PURE__ */ new Set();
-  if (ends.length === 0) return found;
-  for (const memoryFile of unplaced) {
-    const real = (await $.fs.stat(memoryFile.path, { resolve: true }).catch(() => void 0))?.realPath;
-    const file = real === void 0 ? null : slashed(real);
-    if (file !== null && ends.some((end) => file === end || file.startsWith(`${end}/`))) found.add(memoryFile.path);
-  }
-  return found;
-}
-async function readBreakdown($) {
-  let breakdown;
-  try {
-    breakdown = (await $.session.usage({ breakdown: "summary" })).context.breakdown;
-  } catch {
-    return null;
-  }
-  if (breakdown === void 0) return null;
-  const now = await $.clock.now();
-  const cwd = await $.session.cwd();
-  const root = await readRootOrCwd($);
-  const linked = await findLinkedRules($, breakdown, root);
-  const next = partsOf(breakdown, cwd, now, linked, root, linkEnds());
-  breakdownMemory.lastAt = now;
-  await updateParts($, () => next);
-  return breakdown;
-}
-function readBreakdownSoon($) {
-  $.clock.after(0, () => {
-    readBreakdown($).catch(() => void 0);
+function agentSegs(rows, types, isResumed) {
+  const names = Object.keys(types ?? {});
+  if (names.length === 0) return [[{ text: isResumed ? "none seen since resume" : "none", tone: "dim" }]];
+  const items = names.map((type) => {
+    const of = rows.filter((row2) => row2.type === type);
+    const glyph = of.some((row2) => isLive(row2.status)) ? { text: "\u25D0 ", tone: "warn" } : of.some((row2) => row2.status === "failed" || row2.status === "killed") ? { text: "\u2717 ", tone: "fail" } : { text: "\u2713 ", tone: "ok" };
+    return [glyph, { text: `${type} \xD7${types?.[type] ?? 0}` }];
   });
+  const running = rows.filter((row2) => isLive(row2.status)).length;
+  const since = isResumed ? [[{ text: "since resume", tone: "dim" }]] : [];
+  return [...items, ...since, [{ text: `${running} running`, tone: running > 0 ? "warn" : "dim" }]];
 }
-async function trackRuleLoad($, e, next) {
-  if (e.agent_id === void 0 && (e.load_reason === "path_glob_match" || e.load_reason === "nested_traversal")) {
-    const root = await readRootOrCwd($);
-    const entry = ruleEntry(e.file_path, e.memory_type, root, linkEnds()) ?? (e.load_reason === "path_glob_match" ? assumedRuleEntry(e.file_path, e.memory_type, root) : null);
-    if (entry !== null) await addPathRules($, [entry]);
-  }
-  return next(e);
-}
-async function isBreakdownStale($) {
-  return breakdownMemory.lastAt === null || await $.clock.now() - breakdownMemory.lastAt > 6e4;
-}
-function forgetBreakdown() {
-  breakdownMemory.lastAt = null;
+var rowLabel = (text) => ({ text: text.padEnd(ROW_LABEL), tone: "dim" });
+function skillSegs(skills, isResumed) {
+  const loaded = loadedTexts(skills);
+  if (loaded.length === 0) return [{ text: isResumed ? "none seen since resume" : "none loaded", tone: "dim" }];
+  const since = isResumed ? [{ text: "since resume", tone: "dim" }] : [];
+  return [...loaded.map((text) => ({ text, tone: "skill" })), ...since];
 }
 
-// hooks/agents/effects.ts
-import { atom as atom5, read as read5, update as update5 } from "claude-code";
-
-// hooks/plan/effects.ts
-import { atom as atom4, read as read4, update as update4 } from "claude-code";
-
-// hooks/plan/steptime.ts
-var KEPT_MS = 30 * 864e5;
-function targetsOf(name, plan, loop, isAgentBuilt) {
-  if (loop !== null && loop.plan === name && plan.steps.some((step) => step.id === loop.task)) return { steps: [loop.task], isShared: false };
-  if (isAgentBuilt) return "overhead";
-  const running = plan.steps.filter((step) => step.status === "in_progress").map((step) => step.id);
-  if (running.length > 0) return { steps: running, isShared: running.length > 1 };
-  const isBegun = plan.steps.some((step) => step.status !== "pending");
-  return isBegun && !plan.steps.every(isFinishedStep) ? "overhead" : null;
-}
-function sliceMs(slice, now) {
-  const open = Object.values(slice.openWaits ?? {}).reduce((total, start) => total + Math.max(0, now - Math.max(start, slice.openedAt)), 0);
-  return Math.max(0, now - slice.openedAt - slice.waitMs - open);
-}
-var isAllWait = (tool, isMain) => tool === "AskUserQuestion" || isMain && tool === "Agent";
-function openWait(credit, loop, id, at) {
-  const slice = credit.slices[loop];
-  return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: { ...slice.openWaits, [id]: at } } } };
-}
-function closeWait(credit, loop, id, now) {
-  const slice = credit.slices[loop];
-  const start = slice?.openWaits?.[id];
-  if (slice === void 0 || start === void 0) return null;
-  const waits = Object.fromEntries(Object.entries(slice.openWaits ?? {}).filter(([key2]) => key2 !== id));
-  return { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: waits, waitMs: slice.waitMs + Math.max(0, now - Math.max(start, slice.openedAt)) } } };
-}
-var stepKey = (name, step, session) => `step:${name}:${step}:${session}`;
-var overheadKey = (name, session) => `overhead:${name}:${session}`;
-var msOf = (value) => typeof value === "object" && value !== null && typeof value.ms === "number" && Number.isFinite(value.ms) ? value.ms : null;
-function sumTimes(entries, name) {
-  const times2 = {};
-  let overhead = 0;
-  for (const [key2, value] of Object.entries(entries)) {
-    const ms = msOf(value);
-    if (ms === null) continue;
-    if (key2.startsWith(`overhead:${name}:`)) overhead += ms;
-    else if (key2.startsWith(`step:${name}:`)) {
-      const rest = key2.slice(`step:${name}:`.length);
-      const step = rest.slice(0, rest.lastIndexOf(":"));
-      if (step === "") continue;
-      const isShared = value.isShared === true;
-      times2[step] = { ms: (times2[step]?.ms ?? 0) + ms, isShared: (times2[step]?.isShared ?? false) || isShared };
-    }
-  }
-  return { times: times2, overhead };
-}
-function staleKeys2(entries, now) {
-  return Object.entries(entries).filter(([key2, value]) => (key2.startsWith("step:") || key2.startsWith("overhead:")) && typeof value?.at === "number" && value.at < now - KEPT_MS).map(([key2]) => key2);
-}
-function closeSlices(before, closes, now, reopen) {
-  const slices = { ...before.slices };
-  const mine = { ...before.sessionTimes };
-  const spans2 = {};
-  for (const close of closes) {
-    const slice = slices[close.loop];
-    if (slice === void 0) continue;
-    const ms = sliceMs(slice, now);
-    spans2[close.loop] = (spans2[close.loop] ?? 0) + ms;
-    for (const key2 of close.keys) {
-      const had = mine[key2];
-      mine[key2] = { ms: (had?.ms ?? 0) + ms / close.keys.length, isShared: (had?.isShared ?? false) || close.isShared };
-    }
-    if (reopen) slices[close.loop] = { openedAt: now, waitMs: 0, namedSteps: slice.namedSteps, ...slice.openWaits === void 0 ? {} : { openWaits: slice.openWaits } };
-    else delete slices[close.loop];
-  }
-  return { credit: { slices, sessionTimes: mine }, spans: spans2 };
-}
-function liveSpans(credit, closes, now) {
-  const spans2 = {};
-  for (const close of closes) {
-    const slice = credit.slices[close.loop];
-    if (slice === void 0) continue;
-    const ms = sliceMs(slice, now);
-    for (const key2 of close.keys) spans2[key2] = (spans2[key2] ?? 0) + ms / close.keys.length;
-  }
-  return spans2;
-}
-function waitMsOf(call) {
-  if (isAllWait(call.tool, call.isMain)) return call.ms;
-  if (!call.isAsked) return 0;
-  if (call.outcome === "denied") return call.ms;
-  return call.durationMs === null ? null : Math.max(0, call.ms - call.durationMs);
-}
-function sessionTimesOf(entries, session) {
-  const mine = {};
-  for (const [key2, value] of Object.entries(entries)) {
-    const ms = msOf(value);
-    if (ms === null || !key2.endsWith(`:${session}`) || !(key2.startsWith("step:") || key2.startsWith("overhead:"))) continue;
-    mine[key2] = { ms, isShared: value.isShared === true };
-  }
-  return mine;
-}
-function closeTargetOf(loop, slice, lines, files, since, shown, session) {
-  const none = { loop, keys: [], isShared: false };
-  if (lines === void 0) return none;
-  if (lines !== null && lines.plan !== null && lines.task !== null) {
-    const named = files.find((file) => file.name === lines.plan);
-    if (named !== void 0 && named.value !== null && isPlanRunning(named, since) && named.value.steps.some((step) => step.id === lines.task)) {
-      return { loop, keys: [stepKey(named.name, lines.task, session)], isShared: false };
-    }
-  }
-  if (shown === null || shown.value === null || !isPlanRunning(shown, since)) return none;
-  const plan = shown.value;
-  const isAgentBuilt = slice.namedSteps.some((mark) => plan.steps.some((step) => mark === `${shown.name}:${step.id}`));
-  const target = targetsOf(shown.name, plan, lines, isAgentBuilt);
-  if (target === null) return none;
-  if (target === "overhead") return { loop, keys: [overheadKey(shown.name, session)], isShared: false };
-  return { loop, keys: target.steps.map((step) => stepKey(shown.name, step, session)), isShared: target.isShared };
-}
-function taskListMs(spans2, agentIds) {
-  return Object.entries(spans2).filter(([loop]) => loop === "main" || agentIds.includes(loop)).reduce((total, [, span]) => total + span, 0);
-}
-function creditRunningTasks(list, ms) {
-  const runningCount = list.filter((task) => task.status === "in_progress").length;
-  return runningCount === 0 ? list : list.map((task) => task.status === "in_progress" ? { ...task, workedMs: task.workedMs + ms / runningCount } : task);
-}
-function storedTimeOf(key2, time2, now) {
-  return key2.startsWith("overhead:") ? { ms: time2.ms, at: now } : { ms: time2.ms, isShared: time2.isShared, at: now };
-}
-function shownStepTimes(shown, spans2, session) {
-  const steps = {};
-  for (const step of shown.value?.steps ?? []) {
-    const ms = spans2[stepKey(shown.name, step.id, session)];
-    if (ms !== void 0) steps[step.id] = ms;
-  }
-  return { steps, overhead: spans2[overheadKey(shown.name, session)] ?? 0 };
-}
-
-// hooks/plan/alfredplan.ts
-var isWhole2 = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
-var STATUSES2 = { todo: "pending", in_progress: "in_progress", blocked: "blocked", done: "done", failed: "failed" };
-function taskOf(value) {
-  if (!isRecord2(value) || typeof value.id !== "string" || value.id === "" || typeof value.title !== "string") return null;
-  const status2 = typeof value.status === "string" && Object.hasOwn(STATUSES2, value.status) ? STATUSES2[value.status] : void 0;
-  if (status2 === void 0) return null;
-  if (!(value.estimateMin === null || value.estimateMin === void 0 || isWhole2(value.estimateMin))) return null;
-  return { id: value.id, title: value.title, status: status2, estimateMin: isWhole2(value.estimateMin) ? value.estimateMin : null, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
-}
-function parseAlfredStatus(text) {
-  const value = json(text);
-  if (value === null || value.schema !== 1 || typeof value.title !== "string" || value.title === "" || !Array.isArray(value.tasks) || value.tasks.length === 0) return null;
-  const steps = value.tasks.map(taskOf);
-  if (steps.some((step) => step === null)) return null;
-  return {
-    title: value.title,
-    updatedAt: time(value.updatedAt),
-    steps,
-    changes: [],
-    approvedAt: time(value.approvedAt),
-    completedAt: time(value.completedAt)
-  };
-}
-function roundOf2(value) {
-  if (!isRecord2(value) || !isWhole2(value.round) || typeof value.total !== "number" || !Number.isFinite(value.total)) return null;
-  const counts = {};
-  if (isRecord2(value.severities)) {
-    for (const severity of SEVERITIES) if (isWhole2(value.severities[severity])) counts[severity] = value.severities[severity];
-  }
-  return { round: value.round, at: time(value.at), total: value.total, criteria: {}, findings: [], counts };
-}
-function parseAlfredScoring(text, ref) {
-  const value = json(text);
-  if (value === null || value.schema !== 1 || typeof value.scale !== "number" || !(value.scale > 0) || !Array.isArray(value.rounds)) return null;
-  const rounds = value.rounds.map(roundOf2);
-  if (rounds.some((round) => round === null)) return null;
-  const sorted = rounds.sort((first, second) => first.round - second.round);
-  const released = value.released ?? null;
-  if (released !== null && !sorted.some((round) => round.round === released)) return null;
-  const newest = sorted.reduce((latest, round) => round.at !== null && (latest === null || round.at > latest) ? round.at : latest, null);
-  const scores = { subject: { kind: "plan", ref }, updatedAt: newest, scale: value.scale, rounds: sorted, released };
-  if (released === null && value.status === "withheld") scores.isWithheld = true;
-  return scores;
-}
+// hooks/plan/constants.ts
+var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
+var PLANS_ROOTS = {
+  default: ".claude/session-inspector",
+  ".alfred": ".alfred/alfred-mods",
+  ".alfred-mods": ".alfred-mods"
+};
+var UNSET_PLANS_FOLDER = ".alfred-mods";
+var FILE_PLANS_FOLDER = ".alfred-mods";
+var NO_PLAN_FILES_READ = 'plansFolder "default" reads no plan file.';
+var PLANS_SUBFOLDER = "plans";
+var SCORES_SUBFOLDER = "scores";
+var ALFRED_PLANS_DIR = ".alfred/docs/work/plans";
+var ALFRED_STATUS_FILE = "status.json";
+var ALFRED_SCORING_FILE = "scoring.json";
+var ALFRED_PLANS_READ = 20;
+var MAX_PLAN_BYTES = 4 * 1024 * 1024;
+var SEVERITIES = ["BLOCKER", "MATERIAL", "MINOR"];
+var MINUTE_MS = 6e4;
 
 // hooks/plan/planlines.ts
 var NOTE = "\u270E your note integrated";
@@ -2321,7 +2042,7 @@ var GLYPH = {
   blocked: { text: "\u2298", tone: "warn" },
   skipped: { text: "\u2013", tone: "dim" }
 };
-var num2 = (value) => String(Math.round(value * 10) / 10);
+var num = (value) => String(Math.round(value * 10) / 10);
 var ratioText = (ratio) => ratio >= 0.1 ? ratio.toFixed(1) : ratio.toPrecision(1);
 var cut = (text, max) => fitLine(text, Math.max(2, max));
 var agentCount = (count2) => `${count2} ${count2 === 1 ? "agent" : "agents"}`;
@@ -2435,18 +2156,18 @@ function planSection(view, columns) {
 }
 function deltaSegs(delta) {
   if (delta === null) return [];
-  if (delta > 0) return [{ text: ` \u25B2${num2(delta)}`, tone: "ok" }];
-  return delta < 0 ? [{ text: ` \u25BC${num2(-delta)}`, tone: "fail" }] : [{ text: " =", tone: "dim" }];
+  if (delta > 0) return [{ text: ` \u25B2${num(delta)}`, tone: "ok" }];
+  return delta < 0 ? [{ text: ` \u25BC${num(-delta)}`, tone: "fail" }] : [{ text: " =", tone: "dim" }];
 }
 var arrow = (delta) => delta > 0 ? { text: " \u25B2", tone: "ok" } : delta < 0 ? { text: " \u25BC", tone: "fail" } : { text: " =", tone: "dim" };
 function scoreSeg(scoresView2, level2 = null) {
   const total = scoresView2.shown.total;
-  const score = level2 === null ? { text: `score ${num2(total)}` } : { text: `score ${num2(total)}`, tone: total * 100 / scoresView2.scale >= level2 ? "ok" : "warn" };
+  const score = level2 === null ? { text: `score ${num(total)}` } : { text: `score ${num(total)}`, tone: total * 100 / scoresView2.scale >= level2 ? "ok" : "warn" };
   return [score, ...scoresView2.isGrading ? [{ text: " grading", tone: "dim" }] : scoresView2.isWithheld === true ? [{ text: " withheld", tone: "dim" }] : [], ...deltaSegs(scoresView2.delta)];
 }
 function scoresLabel(name, scores) {
   const last = scores.rounds[scores.rounds.length - 1];
-  return `${name} (${scores.subject.kind})${last === void 0 ? "" : ` R${last.round} ${num2(last.total)}`}`;
+  return `${name} (${scores.subject.kind})${last === void 0 ? "" : ` R${last.round} ${num(last.total)}`}`;
 }
 var findingText = (finding) => `${finding.id === null ? "" : `${fitLine(finding.id, 12)} `}${fitLine(finding.text, 80)}${finding.by === null ? "" : ` (${fitLine(finding.by, 12)})`}`;
 function findingRows(label, texts) {
@@ -2455,17 +2176,17 @@ function findingRows(label, texts) {
 function scoreLines(scoresView2) {
   const out = [[
     { text: "Scores", bold: true },
-    { text: `   ${scoresView2.totals.map((point) => `R${point.round} ${num2(point.total)}`).join(" \u2192 ")}` },
+    { text: `   ${scoresView2.totals.map((point) => `R${point.round} ${num(point.total)}`).join(" \u2192 ")}` },
     ...deltaSegs(scoresView2.delta),
-    { text: `   (scale ${num2(scoresView2.scale)})`, tone: "dim" }
+    { text: `   (scale ${num(scoresView2.scale)})`, tone: "dim" }
   ]];
   if (scoresView2.criteria.length > 0) {
     const line = [];
     for (const criterion of scoresView2.criteria) {
       line.push({ text: `${line.length === 0 ? "  " : "   "}${criterion.name} ` });
-      if (scoresView2.delta === null) line.push({ text: num2(criterion.last) });
-      else if (criterion.prev === null) line.push({ text: `${num2(criterion.last)} new`, tone: "dim" });
-      else line.push({ text: `${num2(criterion.prev)}\u2192${num2(criterion.last)}` }, arrow(criterion.last - criterion.prev));
+      if (scoresView2.delta === null) line.push({ text: num(criterion.last) });
+      else if (criterion.prev === null) line.push({ text: `${num(criterion.last)} new`, tone: "dim" });
+      else line.push({ text: `${num(criterion.prev)}\u2192${num(criterion.last)}` }, arrow(criterion.last - criterion.prev));
     }
     out.push(line);
   }
@@ -2504,1373 +2225,6 @@ function planLines(view, scoresView2, options, plansDir) {
   }
   if (options.others.length > 0) out.push([{ text: `Other plans: ${options.others.join(", ")}   /inspect plan <name>`, tone: "dim" }]);
   return out;
-}
-
-// hooks/plan/moved.ts
-function standInMtime(moved, listedMs, listedSize) {
-  if (moved === void 0) return null;
-  return listedMs === moved.copyMtimeMs && listedSize === moved.copySize ? moved.mtimeMs : null;
-}
-
-// hooks/planfiles/effects.ts
-async function readWatched($, path, name, entry, had, parse) {
-  const { mtimeMs, size } = entry;
-  if (had !== void 0 && !had.isInvalid && had.path === path && had.mtimeMs === mtimeMs && had.size === size) return had;
-  let value = null;
-  if (size <= MAX_PLAN_BYTES) {
-    try {
-      value = parse(await $.fs.read(path));
-    } catch {
-      value = null;
-    }
-  }
-  return value === null ? { name, mtimeMs, size, value: had?.value ?? null, isInvalid: true, path } : { name, mtimeMs, size, value, isInvalid: false, path };
-}
-var movedFiles = /* @__PURE__ */ new Map();
-function noteMovedFiles(moves) {
-  for (const move of moves) movedFiles.set(move.path, move);
-}
-function originalMtime(path, listedMs, listedSize) {
-  return standInMtime(movedFiles.get(path), listedMs, listedSize) ?? listedMs;
-}
-function effectiveMtime(path, listedMs, listedSize) {
-  const standIn = standInMtime(movedFiles.get(path), listedMs, listedSize);
-  if (standIn !== null) return standIn;
-  movedFiles.delete(path);
-  return listedMs;
-}
-async function listJsonFolder($, dir) {
-  try {
-    return (await $.fs.list(dir)).filter((entry) => entry.kind === "file" && entry.name.endsWith(".json")).map((entry) => {
-      const path = `${dir}/${entry.name}`;
-      return { name: entry.name.slice(0, -".json".length), mtimeMs: effectiveMtime(path, entry.mtimeMs, entry.size), size: entry.size, path };
-    });
-  } catch {
-    return [];
-  }
-}
-async function readJsonFolders($, dirs, known, parse) {
-  const byFolder = [];
-  for (const dir of dirs) byFolder.push(await listJsonFolder($, dir));
-  const out = [];
-  for (const candidates of candidatesByName(byFolder)) {
-    let first = null;
-    for (const candidate of candidates) {
-      const read19 = await readWatched($, candidate.path, candidate.name, candidate, known.find((knownFile) => knownFile.path === candidate.path), parse);
-      first ??= read19;
-      if (!read19.isInvalid || read19.value !== null) {
-        first = read19;
-        break;
-      }
-    }
-    if (first !== null) out.push(first);
-  }
-  return out;
-}
-async function readAlfredFolder($, folder, known, parsePlan2, parseScores2) {
-  let entries;
-  try {
-    entries = await $.fs.list(folder);
-  } catch {
-    return { name: folderName(folder), plan: null, scores: null };
-  }
-  return readAlfredFiles($, folder, entries, known, parsePlan2, parseScores2);
-}
-var folderName = (folder) => folder.slice(folder.lastIndexOf("/") + 1);
-async function readAlfredFiles($, folder, entries, known, parsePlan2, parseScores2) {
-  const name = folderName(folder);
-  async function one(file, had, parse) {
-    const entry = entries.find((listed) => listed.kind === "file" && listed.name === file);
-    return entry === void 0 ? null : readWatched($, `${folder}/${file}`, name, entry, had, parse);
-  }
-  return {
-    name,
-    plan: await one(ALFRED_STATUS_FILE, known.plan, parsePlan2),
-    scores: await one(ALFRED_SCORING_FILE, known.scores, (text) => parseScores2(text, name))
-  };
-}
-async function readEveryAlfredPlan($, before) {
-  let folders;
-  try {
-    folders = (await $.fs.list(ALFRED_PLANS_DIR)).filter((entry) => entry.kind === "dir").map((entry) => `${ALFRED_PLANS_DIR}/${entry.name}`);
-  } catch {
-    return { plans: [], scores: [] };
-  }
-  const listed = [];
-  for (const folder of folders) {
-    const entries = await $.fs.list(folder).catch(() => []);
-    const status2 = entries.find((entry) => entry.kind === "file" && entry.name === ALFRED_STATUS_FILE);
-    if (status2 !== void 0) listed.push({ folder, entries, writtenMs: status2.mtimeMs });
-  }
-  const plans = [];
-  const scores = [];
-  for (const { folder, entries } of listed.sort((first, second) => second.writtenMs - first.writtenMs).slice(0, ALFRED_PLANS_READ)) {
-    const read19 = await readAlfredFiles($, folder, entries, {
-      plan: before.planFiles.find((file) => file.path === `${folder}/${ALFRED_STATUS_FILE}`),
-      scores: before.scoreFiles.find((file) => file.path === `${folder}/${ALFRED_SCORING_FILE}`)
-    }, parseAlfredStatus, parseAlfredScoring);
-    if (read19.plan !== null) plans.push({ ...read19.plan, isNamed: false });
-    if (read19.scores !== null) scores.push(read19.scores);
-  }
-  return { plans, scores };
-}
-
-// hooks/view/effects.ts
-import { atom as atom2, read as read2, update as update2 } from "claude-code";
-var INITIAL_VIEW = { tab: "now", expandedIds: [], pinnedPlan: null };
-var viewAtom = atom2({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
-function readView($) {
-  return read2($, viewAtom);
-}
-function updateView($, change) {
-  return update2($, viewAtom, change);
-}
-function resetView($) {
-  return update2($, viewAtom, () => INITIAL_VIEW);
-}
-async function isInspectDrawn($) {
-  return (await $.ui.panes()).some((pane) => pane.id === "inspect" && pane.isShown && pane.isPlaced);
-}
-
-// hooks/settings/constants.ts
-var USER_FILE = "~/.claude/settings.json";
-var USER_FILE_IN_CONFIG_DIR = "$CLAUDE_CONFIG_DIR/settings.json";
-
-// hooks/settings/settings.ts
-var FIELDS = ["band", "bandPlace", "bandRows", "quiet", "rec", "handoff", "handoffAt", "plansFolder"];
-var SOURCES2 = ["policy", "flag", "local", "project", "user"];
-var DEFAULTS = { band: "full", bandPlace: "above", bandRows: true, quiet: true, rec: "off", handoff: "ask", handoffAt: 80, plansFolder: UNSET_PLANS_FOLDER };
-var BAND_MODES = ["full", "calm", "off"];
-var isBool = (value) => typeof value === "boolean";
-var RULES = {
-  band: { isValid: (value) => BAND_MODES.some((mode) => mode === value), takes: '"full", "calm" or "off"' },
-  bandPlace: { isValid: (value) => value === "above" || value === "under", takes: '"above" or "under"' },
-  bandRows: { isValid: isBool, takes: "true or false" },
-  quiet: { isValid: isBool, takes: "true or false" },
-  rec: { isValid: (value) => LEVELS.some((level2) => level2 === value), takes: '"off", "on" or "strict"' },
-  handoff: { isValid: (value) => MODES.some((mode) => mode === value), takes: '"ask", "auto" or "off"' },
-  handoffAt: { isValid: isThreshold, takes: "a whole number from 10 to 95" },
-  plansFolder: { isValid: (value) => PLANS_FOLDERS.some((folder) => folder === value), takes: '"default", ".alfred" or ".alfred-mods"' }
-};
-var NAMES2 = {
-  user: USER_FILE,
-  project: ".claude/settings.json",
-  local: ".claude/settings.local.json",
-  flag: "--settings",
-  policy: "managed settings",
-  legacy: "an earlier command",
-  default: "the default"
-};
-function sourceFileName(from, isConfigDirSet2 = false) {
-  return from === "user" && isConfigDirSet2 ? USER_FILE_IN_CONFIG_DIR : NAMES2[from];
-}
-function resolveSettings(layers, legacy) {
-  const values = { ...DEFAULTS };
-  const from = {};
-  const skipped = [];
-  const userFields = [];
-  for (const field of FIELDS) {
-    const rule = RULES[field];
-    from[field] = "default";
-    let isSet = false;
-    for (const source of SOURCES2) {
-      const layer = layers[source];
-      if (!isRecord2(layer) || !Object.prototype.hasOwnProperty.call(layer, field)) continue;
-      const value = layer[field];
-      if (!rule.isValid(value)) {
-        if (!isSet) skipped.push({ field, source });
-        continue;
-      }
-      if (source === "user") userFields.push(field);
-      if (isSet) continue;
-      values[field] = value;
-      from[field] = source;
-      isSet = true;
-    }
-    if (!isSet && legacy[field] !== void 0 && rule.isValid(legacy[field])) {
-      values[field] = legacy[field];
-      from[field] = "legacy";
-    }
-  }
-  return { values, from, skipped, userFields };
-}
-function skippedToast(skip, resolved, isConfigDirSet2 = false) {
-  const using = JSON.stringify(resolved.values[skip.field]);
-  return `"${skip.field}" in ${sourceFileName(skip.source, isConfigDirSet2)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field], isConfigDirSet2)}`;
-}
-function legacyOf(raw) {
-  const out = {};
-  if (raw.band === "calm" || raw.band === "full") out.band = raw.band;
-  if (raw.place === "under") out.bandPlace = "under";
-  if (raw.tools === "open" || raw.tools === "closed") out.bandRows = raw.tools === "open";
-  if (isBool(raw.quiet)) out.quiet = raw.quiet;
-  const level2 = LEVELS.find((known) => known === raw.rec);
-  if (level2 !== void 0) out.rec = level2;
-  if (isRecord2(raw.handoff)) {
-    const mode = MODES.find((known) => known === raw.handoff.mode);
-    if (mode !== void 0) out.handoff = mode;
-    if (isThreshold(raw.handoff.threshold)) out.handoffAt = raw.handoff.threshold;
-  }
-  return out;
-}
-var ORDER2 = ["policy", "flag", "local", "project", "user", "legacy", "default"];
-function holdRec(inForce, next) {
-  if (inForce === null || LEVELS.indexOf(next.level) >= LEVELS.indexOf(inForce.level) || ORDER2.indexOf(next.from) <= ORDER2.indexOf(inForce.from)) {
-    return { ...next, isHeld: false };
-  }
-  return { ...inForce, isHeld: true };
-}
-function holdToast(level2, from, isConfigDirSet2 = false) {
-  return `REC stays ${level2}: ${sourceFileName(from, isConfigDirSet2)} no longer gives "rec" - fix the file, or set "rec": "off" in it`;
-}
-function movedToast(kept, isConfigDirSet2 = false) {
-  const fields = FIELDS.filter((name) => kept[name] !== void 0).map((field) => `"${field}": ${JSON.stringify(kept[field])}`).join(", ");
-  return `Add "alfred-mods": { ${fields} } to ${sourceFileName("user", isConfigDirSet2)} - the choices your earlier commands made`;
-}
-function writeField(text, field, value) {
-  const isBlank = text === null || text.trim() === "";
-  let parsed = {};
-  if (!isBlank) {
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return { why: "parse" };
-    }
-  }
-  if (!isRecord2(parsed)) return { why: "parse" };
-  const block = parsed["alfred-mods"];
-  if (block !== void 0 && !isRecord2(block)) return { why: "key" };
-  const indent = isBlank ? "  " : /\n([ \t]+)\S/.exec(text)?.[1] ?? "  ";
-  const out = JSON.stringify({ ...parsed, "alfred-mods": { ...block, [field]: value } }, null, indent);
-  const isCrlf = !isBlank && text.includes("\r\n");
-  const last = isBlank || /\n$/.test(text) ? "\n" : "";
-  return { text: (out + last).replace(/\n/g, isCrlf ? "\r\n" : "\n") };
-}
-var LEGACY_KEYS = {
-  band: "settings:band",
-  bandPlace: "settings:band-place",
-  bandRows: "settings:band-tools",
-  quiet: "settings:quiet",
-  rec: "settings:rec"
-};
-var sourceLabel = (from, command, isConfigDirSet2 = false) => from === "legacy" ? `an earlier ${command}` : sourceFileName(from, isConfigDirSet2);
-
-// hooks/account/effects.ts
-import { atom as atom3, read as read3, update as update3 } from "claude-code";
-
-// hooks/account/constants.ts
-var CONFIG_FILE_NAME = ".claude.json";
-var READ_EVERY_MS = 3e5;
-var WINDOWS_PLATFORM = "windows";
-var PERSONAL = "Personal";
-var PERSONAL_ORG_TYPES = ["claude_free", "claude_pro", "claude_max"];
-var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
-var ORG_STRICT = "\u2039org\u203A";
-
-// hooks/account/account.ts
-function configPathOf(location) {
-  const folder = location.configDir === "" ? location.home : location.configDir;
-  return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
-}
-function homeFolderOf(platform, profile, posixHome) {
-  const isPosix = platform !== void 0 && platform !== WINDOWS_PLATFORM;
-  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome];
-  return first === "" ? second : first;
-}
-function oauthAccountOf(text) {
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  return isRecord2(parsed) && isRecord2(parsed.oauthAccount) ? parsed.oauthAccount : null;
-}
-function orgOf(text) {
-  const account = oauthAccountOf(text);
-  if (account === null) return null;
-  const { organizationType, organizationName } = account;
-  if (typeof organizationType === "string" && PERSONAL_ORG_TYPES.includes(organizationType)) return PERSONAL;
-  if (typeof organizationName !== "string") return null;
-  const clean = printable(organizationName).replace(/[\t\n]+/g, " ").trim();
-  return clean === "" ? null : clean;
-}
-function kindOf(text) {
-  const type = oauthAccountOf(text)?.organizationType;
-  if (typeof type !== "string") return null;
-  if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL;
-  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null;
-}
-
-// hooks/account/effects.ts
-var INITIAL_ACCOUNT = { org: null, kind: null };
-var accountAtom = atom3({ plugin: "alfred-mods", key: "account" }, INITIAL_ACCOUNT, { shape: "account-2" });
-var accountMemory = { lastReadAt: null, cached: null };
-function readAccount($) {
-  return read3($, accountAtom);
-}
-async function readConfigLocation($) {
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
-  const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
-  const posixHome = await $.env.get("HOME").catch(() => void 0) ?? "";
-  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) };
-}
-async function platformOf($) {
-  try {
-    return (await $.session.info()).platform;
-  } catch {
-    return void 0;
-  }
-}
-async function readAndKeep($, path, mtimeMs) {
-  const text = await $.fs.read(path).catch(() => null);
-  accountMemory.cached = text === null || mtimeMs === null ? null : { path, mtimeMs, text };
-  return text;
-}
-async function configText($) {
-  const path = configPathOf(await readConfigLocation($));
-  if (path === null) return null;
-  const stat = await $.fs.stat(path).catch(() => null);
-  return readAndKeep($, path, stat?.mtimeMs ?? null);
-}
-async function readConfigTextCached($) {
-  const path = configPathOf(await readConfigLocation($));
-  if (path === null) return null;
-  const stat = await $.fs.stat(path).catch(() => null);
-  if (stat === null) return null;
-  const cached2 = accountMemory.cached;
-  if (cached2 !== null && cached2.path === path && cached2.mtimeMs === stat.mtimeMs) return cached2.text;
-  return readAndKeep($, path, stat.mtimeMs);
-}
-async function refreshAccount($, isForced) {
-  const now = await $.clock.now().catch(() => null);
-  if (now === null) return;
-  if (!isForced && accountMemory.lastReadAt !== null && now - accountMemory.lastReadAt < READ_EVERY_MS) return;
-  accountMemory.lastReadAt = now;
-  const text = await configText($);
-  const org = text === null ? null : orgOf(text);
-  const kind = text === null ? null : kindOf(text);
-  await update3($, accountAtom, (account) => account.org === org && account.kind === kind ? account : { org, kind }).catch(() => void 0);
-}
-
-// hooks/settings/effects.ts
-var settingsMemory = {
-  resolved: null,
-  rec: null,
-  skippedKey: "",
-  isHoldTold: false,
-  reading: Promise.resolve(),
-  isConfigDirSet: false,
-  held: null
-};
-var isConfigDirSet = () => settingsMemory.isConfigDirSet;
-var settingsInForce = () => settingsMemory.resolved?.values ?? DEFAULTS;
-function plansFolderInForce() {
-  if (settingsMemory.held !== null) return { folder: settingsMemory.held.folder, from: "project" };
-  const resolved = settingsMemory.resolved;
-  return resolved === null ? { folder: UNSET_PLANS_FOLDER, from: "default" } : { folder: resolved.values.plansFolder, from: resolved.from.plansFolder };
-}
-function recInForce() {
-  return settingsMemory.rec;
-}
-function loadSettings($, isStart = false, after) {
-  const next = settingsMemory.reading.then(async () => {
-    await readSettingsNow($, isStart);
-    if (after !== void 0) await after();
-  });
-  settingsMemory.reading = next.catch(() => void 0);
-  return next;
-}
-async function readSettingsNow($, isStart) {
-  if (isStart) {
-    settingsMemory.rec = null;
-    settingsMemory.skippedKey = "";
-    settingsMemory.isHoldTold = false;
-  }
-  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== "";
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ key: "alfred-mods", source }).catch(() => void 0);
-  const rawHandoff = await $.store.get("settings:handoff").catch(() => null);
-  const legacy = legacyOf({
-    band: await $.store.get("settings:band").catch(() => null),
-    place: await $.store.get("settings:band-place").catch(() => null),
-    tools: await $.store.get("settings:band-tools").catch(() => null),
-    quiet: await $.store.get("settings:quiet").catch(() => null),
-    rec: await $.store.get("settings:rec").catch(() => null),
-    handoff: rawHandoff
-  });
-  const resolved = resolveSettings(layers, legacy);
-  settingsMemory.resolved = resolved;
-  const stale = settingsMemory.held?.stale;
-  if (stale !== void 0 && (resolved.values.plansFolder !== stale.folder || resolved.from.plansFolder !== stale.from)) settingsMemory.held = null;
-  await retireLegacyKeys($, resolved, legacy, rawHandoff);
-  if (isStart) await toastMovedOnce($, resolved);
-  const before = settingsMemory.rec;
-  const pending = holdRec(before, { level: resolved.values.rec, from: resolved.from.rec });
-  const skips = resolved.skipped.filter((k) => !(pending.isHeld && k.field === "rec"));
-  const skippedKey = skips.map((k) => `${k.field}@${k.source}`).sort().join(",");
-  if (skippedKey !== settingsMemory.skippedKey) {
-    const told = new Set(settingsMemory.skippedKey.split(","));
-    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet));
-    settingsMemory.skippedKey = skippedKey;
-  }
-  settingsMemory.rec = { level: pending.level, from: pending.from };
-  if (!pending.isHeld) settingsMemory.isHoldTold = false;
-  else if (!settingsMemory.isHoldTold) {
-    settingsMemory.isHoldTold = true;
-    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet));
-  }
-}
-async function retireLegacyKeys($, resolved, legacy, rawHandoff) {
-  for (const field of resolved.userFields) {
-    const key2 = LEGACY_KEYS[field];
-    if (key2 !== void 0 && legacy[field] !== void 0) await $.store.delete(key2).catch(() => void 0);
-  }
-  const isMode = resolved.userFields.includes("handoff") && legacy.handoff !== void 0;
-  const isAt = resolved.userFields.includes("handoffAt") && legacy.handoffAt !== void 0;
-  if (!isMode && !isAt || typeof rawHandoff !== "object" || rawHandoff === null || Array.isArray(rawHandoff)) return;
-  const left = { ...rawHandoff };
-  if (isMode) delete left.mode;
-  if (isAt) delete left.threshold;
-  if ("mode" in left || "threshold" in left) await $.store.set("settings:handoff", left).catch(() => void 0);
-  else await $.store.delete("settings:handoff").catch(() => void 0);
-}
-async function toastMovedOnce($, resolved) {
-  const kept = {};
-  for (const field of FIELDS) if (resolved.from[field] === "legacy" && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field];
-  if (Object.keys(kept).length === 0 || await $.store.get("settings:moved").catch(() => true) === true) return;
-  toast($, movedToast(kept, settingsMemory.isConfigDirSet), 3e4);
-  await $.store.set("settings:moved", true).catch(() => void 0);
-}
-async function userSettingsPath($) {
-  const { configDir, home } = await readConfigLocation($);
-  settingsMemory.isConfigDirSet = configDir !== "";
-  if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
-  return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
-}
-async function writeUserFieldResult($, field, value) {
-  const shown = `"${field}": ${JSON.stringify(value)}`;
-  await loadSettings($);
-  const path = await userSettingsPath($);
-  const user = sourceFileName("user", settingsMemory.isConfigDirSet);
-  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
-  if (path === null) return byHand("no home folder was found");
-  const isThere = await $.fs.exists(path).catch(() => void 0);
-  const text = isThere === false ? null : isThere === true ? await $.fs.read(path).catch(() => void 0) : void 0;
-  if (text === void 0) return byHand(`${user} could not be read`);
-  const next = writeField(text, field, value);
-  if ("why" in next) return byHand(next.why === "parse" ? `${user} does not parse as JSON` : `"alfred-mods" in ${user} is not an object`);
-  const isWritten = await $.fs.write(path, next.text).then(() => true, () => false);
-  if (!isWritten) return byHand(`${user} refused the write`);
-  const resolved = settingsMemory.resolved;
-  const from = resolved?.from[field];
-  const isFirst = resolved !== null && resolved !== void 0 && (from === "policy" || from === "flag" || from === "local" || from === "project");
-  return { ok: true, text: `Set ${shown} in ${user}.${isFirst ? ` ${sourceFileName(from)} gives ${JSON.stringify(resolved.values[field])}, which comes first.` : ""}` };
-}
-async function writeUserField($, field, value) {
-  return (await writeUserFieldResult($, field, value)).text;
-}
-var SHADOWING_SOURCES = ["policy", "flag", "local"];
-async function writeProjectField($, field, value) {
-  const name = sourceFileName("project");
-  await loadSettings($);
-  const from = settingsMemory.resolved?.from[field] ?? "default";
-  const shadow = SHADOWING_SOURCES.includes(from) ? from : null;
-  const isThere = await $.fs.exists(name).catch(() => void 0);
-  const text = isThere === false ? null : isThere === true ? await $.fs.read(name).catch(() => void 0) : void 0;
-  if (text === void 0) return { ok: false, why: `${name} could not be read - ${field} not written` };
-  const next = writeField(text, field, value);
-  if ("why" in next) return { ok: false, why: next.why === "parse" ? `${name} does not parse - ${field} not written` : `"alfred-mods" in ${name} is not an object - ${field} not written` };
-  const isWritten = await $.fs.write(name, next.text).then(() => true, () => false);
-  if (!isWritten) return { ok: false, why: `${name} refused the write - ${field} not written` };
-  if (field === "plansFolder") {
-    const folder = PLANS_FOLDERS.find((known) => known === value);
-    settingsMemory.held = shadow === null && folder !== void 0 ? { folder, stale: { folder: settingsMemory.resolved?.values.plansFolder ?? UNSET_PLANS_FOLDER, from } } : null;
-  }
-  return { ok: true, shadow };
-}
-async function readSettingsLayers($) {
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => void 0);
-  return layers;
-}
-function resolvedSettings() {
-  return settingsMemory.resolved;
-}
-
-// hooks/plan/effects.ts
-var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
-var plansAtom = atom4({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
-function readPlans($) {
-  return read4($, plansAtom);
-}
-function updatePlans($, change) {
-  return update4($, plansAtom, change);
-}
-function resetPlans($) {
-  return update4($, plansAtom, () => INITIAL_PLANS);
-}
-var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
-var creditAtom = atom4({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
-function readCredit($) {
-  return read4($, creditAtom);
-}
-function updateCredit($, change) {
-  return update4($, creditAtom, change);
-}
-function resetCredit($) {
-  return update4($, creditAtom, () => INITIAL_CREDIT);
-}
-var INITIAL_TASKS = [];
-var tasksAtom = atom4({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
-function readTasks($) {
-  return read4($, tasksAtom);
-}
-function updateTasks($, change) {
-  return update4($, tasksAtom, change);
-}
-function resetTasks($) {
-  return update4($, tasksAtom, () => INITIAL_TASKS);
-}
-async function readStoredTimes($) {
-  const entries = {};
-  for (const key2 of await $.store.keys()) {
-    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
-  }
-  return entries;
-}
-async function pruneStoredTimes($, now) {
-  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
-}
-async function planTimesOf($, files) {
-  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
-  const times2 = {};
-  const overhead = {};
-  for (const file of files) {
-    const sum = sumTimes(entries, file.name);
-    times2[file.name] = sum.times;
-    overhead[file.name] = sum.overhead;
-  }
-  return { stepTimes: times2, overheadMs: overhead };
-}
-async function closeLoopSlices($, pending, loops, now, reopen, given) {
-  const credit = await readCredit($);
-  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
-  if (open.length === 0) return;
-  const plans = given ?? await readPlans($);
-  const rows = await readAgents($);
-  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
-  const closes = await closeTargetsOf($, credit, open, plans, shown);
-  let spans2 = {};
-  const after = await updateCredit($, (cur) => {
-    const closed = closeSlices(cur, closes, now, reopen);
-    spans2 = closed.spans;
-    return closed.credit;
-  });
-  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
-  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
-  const keys = [...new Set(closes.flatMap((close) => close.keys))];
-  for (const key2 of keys) {
-    const step = after.sessionTimes[key2];
-    if (step === void 0) continue;
-    const stored = storedTimeOf(key2, step, now);
-    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
-  }
-  await pending.timeWrites;
-  if (keys.length === 0) return;
-  const files = (await readPlans($)).planFiles;
-  const sums = await planTimesOf($, files);
-  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
-}
-async function closeTargetsOf($, credit, loops, plans, shown) {
-  const rows = await readAgents($);
-  const session = await $.session.id();
-  return loops.map((loop) => {
-    const row2 = rows.find((agent) => agent.id === loop);
-    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
-    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
-    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
-  });
-}
-async function liveStepTimes($, plans, shown, now) {
-  const credit = await readCredit($);
-  const loops = Object.keys(credit.slices);
-  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
-  if (shown === "tasks") {
-    const rows = await readAgents($);
-    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
-    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
-    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
-  }
-  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
-  return shownStepTimes(shown, spans2, await $.session.id());
-}
-async function readPlanDrawing($, now) {
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const pinned = (await readView($)).pinnedPlan;
-  const shown = shownPlan(plans, pinned, items.length > 0);
-  const credited = creditedPlan(plans, pinned, items.length > 0);
-  const tab = await planViewOf($, plans, items, shown, now);
-  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
-  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
-  const name = nameOf2(shown);
-  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
-  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
-  const full = name === null ? scored[0] : ownOf(name);
-  const own = ownOf(nameOf2(credited));
-  const newest = own ?? scored[0];
-  return {
-    shown: tab.view,
-    band: band.isRunning ? band.view : null,
-    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
-    scores: full === void 0 ? null : scoresView(full.value),
-    score: newest === void 0 ? null : scoresView(newest.value),
-    isPlanScore: own !== void 0,
-    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
-    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
-    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
-  };
-}
-async function planViewOf($, plans, items, choice, now) {
-  const live = await liveStepTimes($, plans, choice, now);
-  if (choice === "tasks") {
-    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
-  }
-  if (choice === null || choice.value === null) return { view: null, isRunning: false };
-  const doneAt = plans.finishedAt[choice.name];
-  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
-  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
-  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
-}
-async function openLoopSlice($, loop, now) {
-  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
-  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
-}
-async function addStepMark($, mark) {
-  if (mark === null) return;
-  const main = (await readCredit($)).slices.main;
-  if (main === void 0 || main.namedSteps.includes(mark)) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices.main;
-    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
-  });
-}
-async function addWaitTime($, loop, ms, now) {
-  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices[loop];
-    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
-  });
-}
-async function seedSessionTimes($) {
-  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
-  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
-  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
-}
-function planSourcesInForce() {
-  const inForce = plansFolderInForce();
-  return planSources(inForce.folder, inForce.from !== "default");
-}
-async function reloadPlanFiles($, pending) {
-  const before = await readPlans($);
-  const now = await $.clock.now();
-  const sources = planSourcesInForce();
-  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
-  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
-  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
-  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
-  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
-  const stack = await readStack($);
-  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
-  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
-  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
-  const folder = named ?? lingering?.folder ?? null;
-  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
-  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
-    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
-    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
-  }, parseAlfredStatus, parseAlfredScoring);
-  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
-  const alfredScores = alfredRead?.scores ?? null;
-  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
-  const namedScores = alfredScores === null ? [] : [alfredScores];
-  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
-  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
-  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
-  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
-  const seen = new Set(before.toastedKeys);
-  const finished = {};
-  const due = [];
-  for (const planFile of planFiles) {
-    const plan = planFile.value;
-    if (plan === null || planFile.isInvalid) continue;
-    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
-    if (had !== null) {
-      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
-    }
-    const key2 = `done:${planFile.name}`;
-    if (!isPlanDone(plan) || seen.has(key2)) continue;
-    seen.add(key2);
-    if (had !== null && !isPlanDone(had)) {
-      finished[planFile.name] = now;
-      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
-    }
-  }
-  const toasted = [...seen].slice(-100);
-  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
-  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
-  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
-  await updatePlans($, (current) => ({
-    ...current,
-    planFiles: keep ? planFiles : ownPlans,
-    scoreFiles: keep ? scoreFiles : ownScores,
-    stepTimes,
-    overheadMs,
-    finishedAt: { ...current.finishedAt, ...finished },
-    toastedKeys: toasted,
-    alfredFolder: alfred
-  }));
-  for (const text of due) toast($, text);
-}
-function without(list, over) {
-  return list.filter((file) => !over.some((other) => other.name === file.name));
-}
-function queuePlanReload($, pending) {
-  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
-}
-function schedulePlanReload($, pending) {
-  pending.planReload?.cancel();
-  pending.planReload = $.clock.after(300, () => {
-    pending.planReload = null;
-    queuePlanReload($, pending);
-  });
-}
-async function openCallWait($, loop, callId, at) {
-  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
-}
-async function closeCallWait($, loop, callId, at) {
-  let isClosed = false;
-  await updateCredit($, (credit) => {
-    const closed = closeWait(credit, loop, callId, at);
-    isClosed = closed !== null;
-    return closed ?? credit;
-  });
-  return isClosed;
-}
-async function followTaskTools($, pending, tool, input, result) {
-  const list = await readTasks($);
-  const after = tasksAfter(list, tool, input, result);
-  if (after !== null) {
-    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
-    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
-  }
-}
-async function restartPlanWatch($, now) {
-  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
-}
-async function startPlanWatch($, now) {
-  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
-}
-
-// hooks/agents/effects.ts
-var INITIAL_AGENTS = [];
-var agentsAtom = atom5({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
-function readAgents($) {
-  return read5($, agentsAtom);
-}
-function updateAgents($, change) {
-  return update5($, agentsAtom, change);
-}
-function resetAgents($) {
-  return update5($, agentsAtom, () => INITIAL_AGENTS);
-}
-var INITIAL_LOOPS = [];
-var loopsAtom = atom5({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
-function readLoops($) {
-  return read5($, loopsAtom);
-}
-function updateLoops($, change) {
-  return update5($, loopsAtom, change);
-}
-function resetLoops($) {
-  return update5($, loopsAtom, () => INITIAL_LOOPS);
-}
-async function isTrackedLoop($, agentId) {
-  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
-}
-async function updateAgentRow($, id, fn) {
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
-  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
-}
-async function trackAgentStep($, e, step) {
-  const stepUsage = step.usage;
-  const id = e.agentId ?? "";
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
-    const now = await $.clock.now();
-    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
-    return;
-  }
-  await updateAgentRow($, id, (row2) => ({
-    ...row2,
-    model: e.model,
-    effort: e.effort === void 0 ? row2.effort : String(e.effort),
-    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
-    lastStop: step.stopReason ?? null
-  }));
-}
-async function trackSpawn($, e, next) {
-  const spawned = await next(e);
-  if (spawned.deny !== void 0) return spawned;
-  const id = e.resume?.agentId ?? spawned.agentId;
-  if (id !== void 0) {
-    const now = await $.clock.now();
-    const row2 = newRow({
-      id,
-      parentId: e.parentAgentId ?? null,
-      type: e.subagentType,
-      description: e.description,
-      prompt: e.prompt,
-      isTeammate: e.isTeammate === true,
-      model: spawned.model
-    }, now);
-    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
-    if (!isKnown) await countAgentType($, row2.type);
-    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
-    await addStepMark($, stepMarkOf(row2));
-    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
-  }
-  return spawned;
-}
-async function finishLoop($, id) {
-  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
-}
-async function refreshLiveAgents($, rows, now) {
-  const listed = await $.agent.list();
-  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
-    await updateAgents($, (current) => refreshAgents(current, listed, now));
-  }
-}
-
-// hooks/handoff/effects.ts
-var INITIAL_HANDOFF = {
-  mode: "ask",
-  threshold: 80,
-  compactPoint: null,
-  handledStep: null,
-  isAskUp: false,
-  lastSave: null,
-  stackStatus: { state: "none", reason: null }
-};
-var handoffAtom = atom6({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
-function readHandoff($) {
-  return read6($, handoffAtom);
-}
-function updateHandoff($, change) {
-  return update6($, handoffAtom, change);
-}
-function resetHandoff($) {
-  return update6($, handoffAtom, () => INITIAL_HANDOFF);
-}
-var handoffMemory = {
-  stoodDown: false,
-  rearm: false,
-  pointKey: null,
-  saving: null,
-  savedStep: null,
-  armedAt: null,
-  // The reads of the compaction point that gave no breakdown, for one model and window
-  pointMiss: { key: null, count: 0 }
-};
-async function rearmAfterCompaction($) {
-  handoffMemory.rearm = true;
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function applyHandoffSetting($) {
-  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
-  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
-}
-async function compactPointOf($, window) {
-  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
-  const known = (await readHandoff($)).compactPoint;
-  if (handoffMemory.pointKey === key2 && known !== null) return known;
-  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
-  const breakdown = await readBreakdown($);
-  if (breakdown === null) {
-    const count2 = ++handoffMemory.pointMiss.count;
-    const point2 = count2 >= 3 ? window : null;
-    if (point2 !== null) handoffMemory.pointKey = key2;
-    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
-    return window;
-  }
-  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
-  handoffMemory.pointKey = key2;
-  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
-  return point;
-}
-function startSave($, by) {
-  if (handoffMemory.saving !== null) return handoffMemory.saving;
-  const saving = new Promise((resolve) => {
-    $.clock.after(0, () => {
-      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
-        handoffMemory.saving = null;
-      });
-    });
-  });
-  handoffMemory.saving = saving;
-  return saving;
-}
-async function writeHandoffFile($, by) {
-  const at = await $.clock.now();
-  const before = await readHandoff($);
-  let result;
-  let percent = null;
-  try {
-    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
-    else {
-      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
-      const input = await readSaveInput($, at, git);
-      percent = input.percent;
-      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
-      result = { at, isOk: true, reason: null };
-    }
-  } catch (err) {
-    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
-  }
-  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
-  if (!result.isOk) {
-    toast($, TOASTS.failed(result.reason ?? "unknown"));
-    return result;
-  }
-  handoffMemory.savedStep = (await readHandoff($)).handledStep;
-  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
-  if (by === "compact") toast($, TOASTS.compacting());
-  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
-  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
-  return result;
-}
-async function isForeignFile($) {
-  if (!await $.fs.exists(HANDOFF_PATH)) return false;
-  let text;
-  try {
-    text = await $.fs.read(HANDOFF_PATH);
-  } catch {
-    return true;
-  }
-  return text.split("\n")[0]?.trimEnd() !== MARKER;
-}
-async function readSaveInput($, at, git) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const session = await readSession($);
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
-  let plan = credited === "tasks" ? "tasks" : null;
-  let scores = null;
-  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
-    const view = (await planViewOf($, plans, items, credited, at)).view;
-    if (view !== null) {
-      const steps = view.rows.map((row2) => ({
-        id: row2.step.id,
-        title: row2.step.title,
-        status: row2.step.status,
-        actualMs: row2.actualMs,
-        forecastMs: row2.forecastMs,
-        notes: row2.notes.length
-      }));
-      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
-      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
-      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
-      if (own !== void 0 && ownScores !== null) {
-        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
-      }
-    }
-  }
-  const counted = Object.values(await readStats($));
-  const isWorking = (await readLive($)).turnId !== null;
-  return {
-    at,
-    percent: handoffPercent(stored, usage),
-    threshold: stored.threshold,
-    session: await $.session.id(),
-    model: session.model,
-    git,
-    plan,
-    scores,
-    counts: {
-      turn: session.turnCount + (isWorking ? 1 : 0),
-      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
-      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
-      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
-      agents: (await readAgents($)).length,
-      costUsd: usage.costUsd,
-      isEstimate: usage.rateWindows.length > 0
-    }
-  };
-}
-async function saveNow($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-  void startSave($, "press");
-}
-async function dismissAsk($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function fillResumePrompt($) {
-  const at = handoffMemory.armedAt;
-  handoffMemory.armedAt = null;
-  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
-  const draft = await $.prompt.read();
-  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
-  else toast($, TOASTS.fallback(at));
-}
-async function stepHandoff($, tokens, window) {
-  if (tokens === void 0) return;
-  const percent = percentOf(tokens, await compactPointOf($, window));
-  const stored = await readHandoff($);
-  const steps = stepsOf(stored.threshold);
-  if (handoffMemory.rearm) {
-    handoffMemory.rearm = false;
-    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
-    return;
-  }
-  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
-  const step = nextStep(stored.handledStep, percent, steps);
-  if (step === null) return;
-  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
-  if (stored.mode === "ask") toast($, TOASTS.ask(step));
-  else void startSave($, "auto");
-}
-async function handoffStateLine($) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const percent = handoffPercent(stored, usage);
-  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
-  if (stored.stackStatus.state === "stood-down") {
-    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
-    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
-  }
-  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
-  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
-  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
-}
-async function followStatusFile($, text, id, inWindow) {
-  let found = text === null ? null : parseStatus(text, id);
-  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
-  const wasStoodDown = handoffMemory.stoodDown;
-  handoffMemory.stoodDown = found?.state === "stood-down";
-  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
-  await updateHandoff($, (current) => {
-    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
-    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
-  });
-  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
-  const usage = await readUsage($);
-  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
-}
-function savedStep() {
-  return handoffMemory.savedStep;
-}
-function forgetHandoffSteps() {
-  handoffMemory.rearm = false;
-  handoffMemory.savedStep = null;
-}
-
-// hooks/stack/effects.ts
-var INITIAL_STACK = {
-  state: "none",
-  reason: null,
-  fullContext: null,
-  model: null,
-  window: null,
-  resumeAt: null,
-  hasNoOffer: false,
-  autoRun: null,
-  scorer: null,
-  autoCompact: null,
-  plan: null,
-  hasPrompt: false,
-  updatedAt: null,
-  readAt: null,
-  ignoredFields: []
-};
-var stackAtom = atom7({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
-function readStack($) {
-  return read7($, stackAtom);
-}
-function updateStack($, change) {
-  return update7($, stackAtom, change);
-}
-function resetStack($) {
-  return update7($, stackAtom, () => INITIAL_STACK);
-}
-var stackMemory = {
-  prompt: null,
-  last: null,
-  keepUntil: 0,
-  reading: Promise.resolve(false),
-  reread: null,
-  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
-  startRoot: null
-};
-async function readScoreLevel($) {
-  const stack = await readStack($);
-  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
-}
-async function rememberStartRoot($) {
-  stackMemory.startRoot = await $.session.root().catch(() => null);
-}
-function readStatusFile($, keep = false) {
-  const next = stackMemory.reading.then(() => readStatusFileNow($, keep));
-  stackMemory.reading = next.catch(() => false);
-  return next;
-}
-async function readStatusFileNow($, keep) {
-  const id = await $.session.id();
-  const root = await $.session.root().catch(() => null);
-  const now = await $.clock.now();
-  const inWindow = keep || now < stackMemory.keepUntil;
-  let exists = false;
-  let text = null;
-  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
-    try {
-      if (!await $.fs.exists(path)) continue;
-    } catch {
-      continue;
-    }
-    exists = true;
-    text = await $.fs.read(path).catch(() => null);
-    break;
-  }
-  await writeStackFrom($, { exists, text, id, now, inWindow });
-  await followStatusFile($, text, id, inWindow);
-  return exists;
-}
-async function writeStackFrom($, reading) {
-  if (!reading.exists && reading.inWindow) {
-    const last = stackMemory.last;
-    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
-    return;
-  }
-  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
-  const base = { ...INITIAL_STACK, readAt: reading.now };
-  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
-  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
-  stackMemory.last = next;
-  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
-}
-async function fillStackPrompt($) {
-  const text = stackMemory.prompt;
-  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
-  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
-  return fillToast(await $.prompt.fill({ text }));
-}
-function stackPrompt() {
-  return stackMemory.prompt;
-}
-function openKeepWindow(until) {
-  stackMemory.keepUntil = until;
-  stackMemory.reread?.cancel();
-  stackMemory.reread = null;
-}
-async function readStatusAfterStartOver($) {
-  if (!await readStatusFile($, true)) {
-    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
-      stackMemory.reread = null;
-      readStatusFile($).catch(() => void 0);
-    });
-  }
-}
-async function readStatusAfterPrompt($, running) {
-  const result = await running;
-  readStatusFile($).catch(() => void 0);
-  return result;
-}
-
-// hooks/band/wrap.ts
-function cellsOf2(line) {
-  return line.reduce((cells, seg) => {
-    if ("text" in seg && seg.width !== void 0) return cells + seg.width;
-    if (!("button" in seg)) return cells + widthOf([seg]);
-    const button2 = seg.button;
-    return cells + buttonCells(widthOf([{ text: button2.label }]), button2.hotkey, isPlainButton(button2));
-  }, 0);
-}
-function wrapRows(label, under, items, columns, joiner) {
-  const lead = cellsOf2([label]);
-  const gap = widthOf([{ text: joiner }]);
-  const rows = [];
-  let row2 = [label];
-  let used = lead;
-  let count2 = 0;
-  for (const item of items) {
-    const itemWidth = widthOf(item);
-    if (count2 > 0 && used + gap + itemWidth > columns) {
-      rows.push(row2);
-      row2 = [under];
-      used = lead;
-      count2 = 0;
-    }
-    if (count2 > 0) {
-      row2.push({ text: joiner, tone: "dim" });
-      used += gap;
-    }
-    row2.push(...item);
-    used += itemWidth;
-    count2++;
-  }
-  rows.push(row2);
-  return rows;
-}
-function packRows(items, columns) {
-  const rows = [];
-  let row2 = [];
-  for (const item of items) {
-    if (cellsOf2(item) > columns) return null;
-    const joined = row2.length === 0 ? item : [...row2, { text: ROW_JOIN, tone: "dim" }, ...item];
-    if (cellsOf2(joined) <= columns) row2 = joined;
-    else {
-      rows.push(row2);
-      row2 = item;
-    }
-  }
-  return row2.length === 0 ? rows : [...rows, row2];
-}
-
-// hooks/band/lines.ts
-var joinItems = (items) => items.filter((item) => item.length > 0).flatMap((item, i) => i === 0 ? item : [MARK_SEP, ...item]);
-function orgMark(input) {
-  const account = input.account;
-  if (account === void 0) return [];
-  const dim = (text) => ({ text, tone: "dim" });
-  if (account.org === null) return [dim(ORG_LABEL), dim(ORG_JOIN), dim(ORG_UNKNOWN)];
-  if (account.kind === PERSONAL || (account.kind === void 0 || account.kind === null) && account.org === PERSONAL) return [dim(PERSONAL)];
-  const name = input.rec?.level === "strict" ? ORG_STRICT : fitLine(account.org, ORG_MAX_CELLS);
-  return account.kind === void 0 || account.kind === null ? [{ text: name }] : [{ text: name }, dim(ORG_JOIN), dim(account.kind)];
-}
-function identityForms(input, failures = []) {
-  const rec = input.rec !== void 0 && input.rec.level !== "off" ? [REC_MARK] : [];
-  const org = orgMark(input);
-  const version = input.session.version;
-  const withVersion = version === void 0 ? org : [...org, ...org.length === 0 ? [] : [DIM_JOIN], { text: `${CC_LABEL} ${version}`, tone: "dim" }];
-  const mcp = input.mcp ?? [];
-  return [joinItems([rec, withVersion, mcp, failures]), joinItems([rec, org, mcp, failures]), joinItems([rec, org, failures])];
-}
-function identityLine(input, failures = []) {
-  const forms = identityForms(input, failures);
-  return forms.find((form) => cellsOf2(form) <= input.columns) ?? forms[forms.length - 1] ?? [];
-}
-var labelled = (label, line) => [{ text: `${label} `, tone: "dim" }, ...line];
-function kitLines(input) {
-  const modes = input.kitModes ?? [];
-  const models = input.models ?? [];
-  if (modes.length === 0) return models.length === 0 ? [] : [labelled(SOURCE_LABELS.kit, models)];
-  if (models.length === 0) return [labelled(SOURCE_LABELS.kit, modes)];
-  const beside = labelled(SOURCE_LABELS.kit, [...modes, { text: MODES_JOIN, tone: "dim" }, ...models]);
-  return widthOf(beside) <= input.columns ? [beside] : [labelled(SOURCE_LABELS.kit, modes), [{ text: " ".repeat(SOURCE_LABEL_CELLS - 1) }, ...models]];
-}
-function sourceLines(input, keep) {
-  if (keep === "none") return [];
-  const alfred = input.alfredModes ?? [];
-  const alfredLine = alfred.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfred);
-  if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
-  const kit = input.kitModes ?? [];
-  const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
-  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
-  return form === void 0 ? [] : [form];
-}
-function leadLines(input, failures, turn) {
-  const identity = identityLine(input, failures);
-  const own = { lines: identity.length === 0 ? [] : [identity], isTurnTaken: false };
-  if (turn.forms.length === 0) return own;
-  const join = cellsOf2([{ text: ROW_JOIN }]);
-  const bases = identityForms(input).slice(0, 2);
-  const base = bases.find((form2) => form2.length > 0 && input.columns - cellsOf2(form2) - join - turn.reserveCells >= TURN_ROOM_MIN);
-  if (base === void 0) return own;
-  const failuresCells = failures.length === 0 ? 0 : join + cellsOf2(failures);
-  const room = input.columns - cellsOf2(base) - join - failuresCells;
-  const form = turn.forms.find((candidate) => cellsOf2(candidate) <= room);
-  if (form === void 0) return own;
-  const line = joinItems([base, form, failures]);
-  return cellsOf2(line) <= input.columns ? { lines: [line], isTurnTaken: true } : own;
-}
-
-// hooks/band/detail.ts
-var isSkill = (key2) => key2.startsWith(SKILL_KEY_PREFIX);
-function toolsByCalls(stats) {
-  return Object.entries(stats ?? {}).filter(([key2, stat]) => stat.calls > 0 && !isSkill(key2)).sort(([ka, leftStat], [kb, stat]) => stat.calls - leftStat.calls || (ka < kb ? -1 : ka > kb ? 1 : 0));
-}
-function toggleForms(input) {
-  const count2 = (amount, one) => amount === 0 ? null : `${amount} ${one}${amount === 1 ? "" : "s"}`;
-  const calls = toolsByCalls(input.stats).reduce((total, [, stat]) => total + stat.calls, 0);
-  const dispatched = Object.values(input.session.agentTypes ?? {}).reduce((total, typeCount) => total + typeCount, 0);
-  const running = input.agents.filter((row2) => isLive(row2.status)).length;
-  const drawn = rulesDrawn(input.rules ?? NO_RULES);
-  const tools = count2(calls, "tool");
-  const skills = count2(Object.keys(input.session.loadedSkills ?? {}).length, "skill");
-  const agents = count2(dispatched, "agent");
-  const rules = count2(drawn.always.length + drawn.byPath.length, "rule");
-  const compactions = count2(input.session.compactions, "compaction");
-  if (tools === null && skills === null && agents === null && rules === null && compactions === null) return [];
-  const parts = (...of) => of.filter((part) => part !== null);
-  const agentsPart = agents === null ? null : running > 0 ? `${agents} (${running} \u25D0)` : agents;
-  const forms = [parts(tools, skills, agentsPart, rules, compactions), parts(tools, skills, agentsPart, rules), parts(tools, skills, agentsPart), parts(tools, skills), parts(tools)].filter((form) => form.length > 0);
-  return [...new Set(forms.map((form) => form.join(" \xB7 ")))].map((text) => [{ text, tone: "dim" }]);
-}
-function toolRows(input) {
-  const used = toolsByCalls(input.stats);
-  const isResumed = input.session.isResumed === true;
-  const hasSkills = Object.keys(input.session.loadedSkills ?? {}).length > 0;
-  const hasAgents = Object.keys(input.session.agentTypes ?? {}).length > 0;
-  const drawn = rulesDrawn(input.rules ?? NO_RULES);
-  const hasRules = drawn.always.length + drawn.byPath.length > 0;
-  const skills = skillSegs(input.session.loadedSkills, isResumed);
-  if (input.skillListing !== void 0 && input.skillListing !== null) skills.push({ text: listedText(input.skillListing), tone: "dim" });
-  const under = { text: " ".repeat(ROW_LABEL) };
-  const row2 = (name, items) => wrapRows(rowLabel(name), under, items, input.columns, ROW_JOIN);
-  const one = (segs) => segs.map((seg) => [seg]);
-  return [
-    ...used.length === 0 ? [] : row2("tools:", one(used.map(([key2, stat]) => ({ text: `${key2} \xD7${stat.calls}` })))),
-    ...hasSkills ? row2("skills:", one(skills)) : [],
-    ...hasAgents ? row2("agents:", agentSegs(input.agents, input.session.agentTypes, isResumed)) : [],
-    ...hasRules ? row2("rules:", ruleSegs(input.rules ?? NO_RULES, isResumed)) : []
-  ];
-}
-var NO_RULES = { always: [], byPath: [], isTracked: true };
-function rulesDrawn(rules) {
-  const once = (entries) => [...new Map(entries.map((entry) => [entry.key, entry])).values()];
-  const always = once(rules.always);
-  return { always, byPath: once(rules.byPath).filter((entry) => !always.some((rule) => rule.key === entry.key)) };
-}
-function ruleSegs(rules, isResumed) {
-  const { always, byPath } = rulesDrawn(rules);
-  if (rules.isTracked && always.length + byPath.length === 0) return [[{ text: "none loaded", tone: "dim" }]];
-  const counts = rules.isTracked ? `${always.length} always-on \xB7 ${byPath.length} by path${isResumed && rules.isSinceResume !== false ? " since resume" : ""}` : `${always.length} always-on \xB7 by path not tracked`;
-  const summary = rules.note === void 0 ? counts : `${counts} \xB7 ${TRANSCRIPT_NOTE[rules.note]}`;
-  return [
-    ...always.map((rule) => [{ text: rule.label }]),
-    ...byPath.map((rule) => [{ text: rule.label, tone: "handoff" }]),
-    [{ text: summary, tone: "dim" }]
-  ];
-}
-function agentSegs(rows, types, isResumed) {
-  const names = Object.keys(types ?? {});
-  if (names.length === 0) return [[{ text: isResumed ? "none seen since resume" : "none", tone: "dim" }]];
-  const items = names.map((type) => {
-    const of = rows.filter((row2) => row2.type === type);
-    const glyph = of.some((row2) => isLive(row2.status)) ? { text: "\u25D0 ", tone: "warn" } : of.some((row2) => row2.status === "failed" || row2.status === "killed") ? { text: "\u2717 ", tone: "fail" } : { text: "\u2713 ", tone: "ok" };
-    return [glyph, { text: `${type} \xD7${types?.[type] ?? 0}` }];
-  });
-  const running = rows.filter((row2) => isLive(row2.status)).length;
-  const since = isResumed ? [[{ text: "since resume", tone: "dim" }]] : [];
-  return [...items, ...since, [{ text: `${running} running`, tone: running > 0 ? "warn" : "dim" }]];
-}
-var rowLabel = (text) => ({ text: text.padEnd(ROW_LABEL), tone: "dim" });
-function skillSegs(skills, isResumed) {
-  const loaded = loadedTexts(skills);
-  if (loaded.length === 0) return [{ text: isResumed ? "none seen since resume" : "none loaded", tone: "dim" }];
-  const since = isResumed ? [{ text: "since resume", tone: "dim" }] : [];
-  return [...loaded.map((text) => ({ text, tone: "skill" })), ...since];
 }
 
 // hooks/band/project.ts
@@ -4359,17 +2713,423 @@ function bandBody(band, isNarrow, keep) {
 }
 
 // hooks/rec/effects.ts
-import { atom as atom8, read as read8, update as update8 } from "claude-code";
+import { atom as atom3, read as read3, update as update3 } from "claude-code";
+
+// hooks/settings/constants.ts
+var USER_FILE = "~/.claude/settings.json";
+var USER_FILE_IN_CONFIG_DIR = "$CLAUDE_CONFIG_DIR/settings.json";
+
+// hooks/settings/settings.ts
+var FIELDS = ["band", "bandPlace", "bandRows", "quiet", "rec", "handoff", "handoffAt", "plansFolder"];
+var SOURCES = ["policy", "flag", "local", "project", "user"];
+var DEFAULTS = { band: "full", bandPlace: "above", bandRows: true, quiet: true, rec: "off", handoff: "ask", handoffAt: 80, plansFolder: UNSET_PLANS_FOLDER };
+var BAND_MODES = ["full", "calm", "off"];
+var isBool = (value) => typeof value === "boolean";
+var RULES = {
+  band: { isValid: (value) => BAND_MODES.some((mode) => mode === value), takes: '"full", "calm" or "off"' },
+  bandPlace: { isValid: (value) => value === "above" || value === "under", takes: '"above" or "under"' },
+  bandRows: { isValid: isBool, takes: "true or false" },
+  quiet: { isValid: isBool, takes: "true or false" },
+  rec: { isValid: (value) => LEVELS.some((level2) => level2 === value), takes: '"off", "on" or "strict"' },
+  handoff: { isValid: (value) => MODES.some((mode) => mode === value), takes: '"ask", "auto" or "off"' },
+  handoffAt: { isValid: isThreshold, takes: "a whole number from 10 to 95" },
+  plansFolder: { isValid: (value) => PLANS_FOLDERS.some((folder) => folder === value), takes: '"default", ".alfred" or ".alfred-mods"' }
+};
+var NAMES2 = {
+  user: USER_FILE,
+  project: ".claude/settings.json",
+  local: ".claude/settings.local.json",
+  flag: "--settings",
+  policy: "managed settings",
+  legacy: "an earlier command",
+  default: "the default"
+};
+function sourceFileName(from, isConfigDirSet2 = false) {
+  return from === "user" && isConfigDirSet2 ? USER_FILE_IN_CONFIG_DIR : NAMES2[from];
+}
+function resolveSettings(layers, legacy) {
+  const values = { ...DEFAULTS };
+  const from = {};
+  const skipped = [];
+  const userFields = [];
+  for (const field of FIELDS) {
+    const rule = RULES[field];
+    from[field] = "default";
+    let isSet = false;
+    for (const source of SOURCES) {
+      const layer = layers[source];
+      if (!isRecord2(layer) || !Object.prototype.hasOwnProperty.call(layer, field)) continue;
+      const value = layer[field];
+      if (!rule.isValid(value)) {
+        if (!isSet) skipped.push({ field, source });
+        continue;
+      }
+      if (source === "user") userFields.push(field);
+      if (isSet) continue;
+      values[field] = value;
+      from[field] = source;
+      isSet = true;
+    }
+    if (!isSet && legacy[field] !== void 0 && rule.isValid(legacy[field])) {
+      values[field] = legacy[field];
+      from[field] = "legacy";
+    }
+  }
+  return { values, from, skipped, userFields };
+}
+function skippedToast(skip, resolved, isConfigDirSet2 = false) {
+  const using = JSON.stringify(resolved.values[skip.field]);
+  return `"${skip.field}" in ${sourceFileName(skip.source, isConfigDirSet2)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field], isConfigDirSet2)}`;
+}
+function legacyOf(raw) {
+  const out = {};
+  if (raw.band === "calm" || raw.band === "full") out.band = raw.band;
+  if (raw.place === "under") out.bandPlace = "under";
+  if (raw.tools === "open" || raw.tools === "closed") out.bandRows = raw.tools === "open";
+  if (isBool(raw.quiet)) out.quiet = raw.quiet;
+  const level2 = LEVELS.find((known) => known === raw.rec);
+  if (level2 !== void 0) out.rec = level2;
+  if (isRecord2(raw.handoff)) {
+    const mode = MODES.find((known) => known === raw.handoff.mode);
+    if (mode !== void 0) out.handoff = mode;
+    if (isThreshold(raw.handoff.threshold)) out.handoffAt = raw.handoff.threshold;
+  }
+  return out;
+}
+var ORDER2 = ["policy", "flag", "local", "project", "user", "legacy", "default"];
+function holdRec(inForce, next) {
+  if (inForce === null || LEVELS.indexOf(next.level) >= LEVELS.indexOf(inForce.level) || ORDER2.indexOf(next.from) <= ORDER2.indexOf(inForce.from)) {
+    return { ...next, isHeld: false };
+  }
+  return { ...inForce, isHeld: true };
+}
+function holdToast(level2, from, isConfigDirSet2 = false) {
+  return `REC stays ${level2}: ${sourceFileName(from, isConfigDirSet2)} no longer gives "rec" - fix the file, or set "rec": "off" in it`;
+}
+function movedToast(kept, isConfigDirSet2 = false) {
+  const fields = FIELDS.filter((name) => kept[name] !== void 0).map((field) => `"${field}": ${JSON.stringify(kept[field])}`).join(", ");
+  return `Add "alfred-mods": { ${fields} } to ${sourceFileName("user", isConfigDirSet2)} - the choices your earlier commands made`;
+}
+function writeField(text, field, value) {
+  const isBlank = text === null || text.trim() === "";
+  let parsed = {};
+  if (!isBlank) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { why: "parse" };
+    }
+  }
+  if (!isRecord2(parsed)) return { why: "parse" };
+  const block = parsed["alfred-mods"];
+  if (block !== void 0 && !isRecord2(block)) return { why: "key" };
+  const indent = isBlank ? "  " : /\n([ \t]+)\S/.exec(text)?.[1] ?? "  ";
+  const out = JSON.stringify({ ...parsed, "alfred-mods": { ...block, [field]: value } }, null, indent);
+  const isCrlf = !isBlank && text.includes("\r\n");
+  const last = isBlank || /\n$/.test(text) ? "\n" : "";
+  return { text: (out + last).replace(/\n/g, isCrlf ? "\r\n" : "\n") };
+}
+var LEGACY_KEYS = {
+  band: "settings:band",
+  bandPlace: "settings:band-place",
+  bandRows: "settings:band-tools",
+  quiet: "settings:quiet",
+  rec: "settings:rec"
+};
+var sourceLabel = (from, command, isConfigDirSet2 = false) => from === "legacy" ? `an earlier ${command}` : sourceFileName(from, isConfigDirSet2);
+
+// hooks/core/press.ts
+function pressFailedText(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return `${PRESS_FAILED} ${oneLine(message, PRESS_MESSAGE_CELLS)}`;
+}
+
+// hooks/core/effects.ts
+async function readTextFile($, path) {
+  try {
+    return await $.fs.read(path);
+  } catch {
+    return null;
+  }
+}
+function readRootOrCwd($) {
+  return $.session.root().catch(() => $.session.cwd());
+}
+async function closePane($, id, name) {
+  const panes = await $.ui.panes().catch(() => []);
+  if (!panes.some((p) => p.id === id)) return `The ${name} is not open.`;
+  await $.ui.close({ id });
+  return `Closed the ${name}.`;
+}
+async function isNoColor($) {
+  return (await $.env.get("NO_COLOR") ?? "") !== "";
+}
+function toast($, text, timeoutMs) {
+  const shown = mask(printable(text));
+  if (timeoutMs === void 0) $.ui.toast(shown);
+  else $.ui.toast(shown, { timeoutMs });
+}
+function settlePress($, work) {
+  return async () => {
+    try {
+      await work();
+    } catch (error) {
+      try {
+        toast($, pressFailedText(error));
+      } catch {
+      }
+    }
+  };
+}
+function settlePresses($, press) {
+  return Object.fromEntries(Object.entries(press).map(([key2, work]) => [key2, settlePress($, work)]));
+}
+
+// hooks/account/effects.ts
+import { atom as atom2, read as read2, update as update2 } from "claude-code";
+
+// hooks/account/account.ts
+function configPathOf(location) {
+  const folder = location.configDir === "" ? location.home : location.configDir;
+  return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
+}
+function homeFolderOf(platform, profile, posixHome) {
+  const isPosix = platform !== void 0 && platform !== WINDOWS_PLATFORM;
+  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome];
+  return first === "" ? second : first;
+}
+function oauthAccountOf(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return isRecord2(parsed) && isRecord2(parsed.oauthAccount) ? parsed.oauthAccount : null;
+}
+function orgOf(text) {
+  const account = oauthAccountOf(text);
+  if (account === null) return null;
+  const { organizationType, organizationName } = account;
+  if (typeof organizationType === "string" && PERSONAL_ORG_TYPES.includes(organizationType)) return PERSONAL;
+  if (typeof organizationName !== "string") return null;
+  const clean = printable(organizationName).replace(/[\t\n]+/g, " ").trim();
+  return clean === "" ? null : clean;
+}
+function kindOf(text) {
+  const type = oauthAccountOf(text)?.organizationType;
+  if (typeof type !== "string") return null;
+  if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL;
+  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null;
+}
+
+// hooks/account/effects.ts
+var INITIAL_ACCOUNT = { org: null, kind: null };
+var accountAtom = atom2({ plugin: "alfred-mods", key: "account" }, INITIAL_ACCOUNT, { shape: "account-2" });
+var accountMemory = { lastReadAt: null, cached: null };
+function readAccount($) {
+  return read2($, accountAtom);
+}
+async function readConfigLocation($) {
+  const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
+  const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
+  const posixHome = await $.env.get("HOME").catch(() => void 0) ?? "";
+  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) };
+}
+async function platformOf($) {
+  try {
+    return (await $.session.info()).platform;
+  } catch {
+    return void 0;
+  }
+}
+async function readAndKeep($, path, mtimeMs) {
+  const text = await $.fs.read(path).catch(() => null);
+  accountMemory.cached = text === null || mtimeMs === null ? null : { path, mtimeMs, text };
+  return text;
+}
+async function configText($) {
+  const path = configPathOf(await readConfigLocation($));
+  if (path === null) return null;
+  const stat = await $.fs.stat(path).catch(() => null);
+  return readAndKeep($, path, stat?.mtimeMs ?? null);
+}
+async function readConfigTextCached($) {
+  const path = configPathOf(await readConfigLocation($));
+  if (path === null) return null;
+  const stat = await $.fs.stat(path).catch(() => null);
+  if (stat === null) return null;
+  const cached2 = accountMemory.cached;
+  if (cached2 !== null && cached2.path === path && cached2.mtimeMs === stat.mtimeMs) return cached2.text;
+  return readAndKeep($, path, stat.mtimeMs);
+}
+async function refreshAccount($, isForced) {
+  const now = await $.clock.now().catch(() => null);
+  if (now === null) return;
+  if (!isForced && accountMemory.lastReadAt !== null && now - accountMemory.lastReadAt < READ_EVERY_MS) return;
+  accountMemory.lastReadAt = now;
+  const text = await configText($);
+  const org = text === null ? null : orgOf(text);
+  const kind = text === null ? null : kindOf(text);
+  await update2($, accountAtom, (account) => account.org === org && account.kind === kind ? account : { org, kind }).catch(() => void 0);
+}
+
+// hooks/settings/effects.ts
+var settingsMemory = {
+  resolved: null,
+  rec: null,
+  skippedKey: "",
+  isHoldTold: false,
+  reading: Promise.resolve(),
+  isConfigDirSet: false,
+  held: null
+};
+var isConfigDirSet = () => settingsMemory.isConfigDirSet;
+var settingsInForce = () => settingsMemory.resolved?.values ?? DEFAULTS;
+function plansFolderInForce() {
+  if (settingsMemory.held !== null) return { folder: settingsMemory.held.folder, from: "project" };
+  const resolved = settingsMemory.resolved;
+  return resolved === null ? { folder: UNSET_PLANS_FOLDER, from: "default" } : { folder: resolved.values.plansFolder, from: resolved.from.plansFolder };
+}
+function recInForce() {
+  return settingsMemory.rec;
+}
+function loadSettings($, isStart = false, after) {
+  const next = settingsMemory.reading.then(async () => {
+    await readSettingsNow($, isStart);
+    if (after !== void 0) await after();
+  });
+  settingsMemory.reading = next.catch(() => void 0);
+  return next;
+}
+async function readSettingsNow($, isStart) {
+  if (isStart) {
+    settingsMemory.rec = null;
+    settingsMemory.skippedKey = "";
+    settingsMemory.isHoldTold = false;
+  }
+  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== "";
+  const layers = {};
+  for (const source of SOURCES) layers[source] = await $.settings.read({ key: "alfred-mods", source }).catch(() => void 0);
+  const rawHandoff = await $.store.get("settings:handoff").catch(() => null);
+  const legacy = legacyOf({
+    band: await $.store.get("settings:band").catch(() => null),
+    place: await $.store.get("settings:band-place").catch(() => null),
+    tools: await $.store.get("settings:band-tools").catch(() => null),
+    quiet: await $.store.get("settings:quiet").catch(() => null),
+    rec: await $.store.get("settings:rec").catch(() => null),
+    handoff: rawHandoff
+  });
+  const resolved = resolveSettings(layers, legacy);
+  settingsMemory.resolved = resolved;
+  const stale = settingsMemory.held?.stale;
+  if (stale !== void 0 && (resolved.values.plansFolder !== stale.folder || resolved.from.plansFolder !== stale.from)) settingsMemory.held = null;
+  await retireLegacyKeys($, resolved, legacy, rawHandoff);
+  if (isStart) await toastMovedOnce($, resolved);
+  const before = settingsMemory.rec;
+  const pending = holdRec(before, { level: resolved.values.rec, from: resolved.from.rec });
+  const skips = resolved.skipped.filter((k) => !(pending.isHeld && k.field === "rec"));
+  const skippedKey = skips.map((k) => `${k.field}@${k.source}`).sort().join(",");
+  if (skippedKey !== settingsMemory.skippedKey) {
+    const told = new Set(settingsMemory.skippedKey.split(","));
+    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet));
+    settingsMemory.skippedKey = skippedKey;
+  }
+  settingsMemory.rec = { level: pending.level, from: pending.from };
+  if (!pending.isHeld) settingsMemory.isHoldTold = false;
+  else if (!settingsMemory.isHoldTold) {
+    settingsMemory.isHoldTold = true;
+    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet));
+  }
+}
+async function retireLegacyKeys($, resolved, legacy, rawHandoff) {
+  for (const field of resolved.userFields) {
+    const key2 = LEGACY_KEYS[field];
+    if (key2 !== void 0 && legacy[field] !== void 0) await $.store.delete(key2).catch(() => void 0);
+  }
+  const isMode = resolved.userFields.includes("handoff") && legacy.handoff !== void 0;
+  const isAt = resolved.userFields.includes("handoffAt") && legacy.handoffAt !== void 0;
+  if (!isMode && !isAt || typeof rawHandoff !== "object" || rawHandoff === null || Array.isArray(rawHandoff)) return;
+  const left = { ...rawHandoff };
+  if (isMode) delete left.mode;
+  if (isAt) delete left.threshold;
+  if ("mode" in left || "threshold" in left) await $.store.set("settings:handoff", left).catch(() => void 0);
+  else await $.store.delete("settings:handoff").catch(() => void 0);
+}
+async function toastMovedOnce($, resolved) {
+  const kept = {};
+  for (const field of FIELDS) if (resolved.from[field] === "legacy" && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field];
+  if (Object.keys(kept).length === 0 || await $.store.get("settings:moved").catch(() => true) === true) return;
+  toast($, movedToast(kept, settingsMemory.isConfigDirSet), 3e4);
+  await $.store.set("settings:moved", true).catch(() => void 0);
+}
+async function userSettingsPath($) {
+  const { configDir, home } = await readConfigLocation($);
+  settingsMemory.isConfigDirSet = configDir !== "";
+  if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
+  return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
+}
+async function writeUserFieldResult($, field, value) {
+  const shown = `"${field}": ${JSON.stringify(value)}`;
+  await loadSettings($);
+  const path = await userSettingsPath($);
+  const user = sourceFileName("user", settingsMemory.isConfigDirSet);
+  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
+  if (path === null) return byHand("no home folder was found");
+  const isThere = await $.fs.exists(path).catch(() => void 0);
+  const text = isThere === false ? null : isThere === true ? await $.fs.read(path).catch(() => void 0) : void 0;
+  if (text === void 0) return byHand(`${user} could not be read`);
+  const next = writeField(text, field, value);
+  if ("why" in next) return byHand(next.why === "parse" ? `${user} does not parse as JSON` : `"alfred-mods" in ${user} is not an object`);
+  const isWritten = await $.fs.write(path, next.text).then(() => true, () => false);
+  if (!isWritten) return byHand(`${user} refused the write`);
+  const resolved = settingsMemory.resolved;
+  const from = resolved?.from[field];
+  const isFirst = resolved !== null && resolved !== void 0 && (from === "policy" || from === "flag" || from === "local" || from === "project");
+  return { ok: true, text: `Set ${shown} in ${user}.${isFirst ? ` ${sourceFileName(from)} gives ${JSON.stringify(resolved.values[field])}, which comes first.` : ""}` };
+}
+async function writeUserField($, field, value) {
+  return (await writeUserFieldResult($, field, value)).text;
+}
+var SHADOWING_SOURCES = ["policy", "flag", "local"];
+async function writeProjectField($, field, value) {
+  const name = sourceFileName("project");
+  await loadSettings($);
+  const from = settingsMemory.resolved?.from[field] ?? "default";
+  const shadow = SHADOWING_SOURCES.includes(from) ? from : null;
+  const isThere = await $.fs.exists(name).catch(() => void 0);
+  const text = isThere === false ? null : isThere === true ? await $.fs.read(name).catch(() => void 0) : void 0;
+  if (text === void 0) return { ok: false, why: `${name} could not be read - ${field} not written` };
+  const next = writeField(text, field, value);
+  if ("why" in next) return { ok: false, why: next.why === "parse" ? `${name} does not parse - ${field} not written` : `"alfred-mods" in ${name} is not an object - ${field} not written` };
+  const isWritten = await $.fs.write(name, next.text).then(() => true, () => false);
+  if (!isWritten) return { ok: false, why: `${name} refused the write - ${field} not written` };
+  if (field === "plansFolder") {
+    const folder = PLANS_FOLDERS.find((known) => known === value);
+    settingsMemory.held = shadow === null && folder !== void 0 ? { folder, stale: { folder: settingsMemory.resolved?.values.plansFolder ?? UNSET_PLANS_FOLDER, from } } : null;
+  }
+  return { ok: true, shadow };
+}
+async function readSettingsLayers($) {
+  const layers = {};
+  for (const source of SOURCES) layers[source] = await $.settings.read({ source }).catch(() => void 0);
+  return layers;
+}
+function resolvedSettings() {
+  return settingsMemory.resolved;
+}
+
+// hooks/rec/effects.ts
 var INITIAL_REC = { level: "off", wordCount: 0, note: null };
-var recAtom = atom8({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
+var recAtom = atom3({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
 function readRec($) {
-  return read8($, recAtom);
+  return read3($, recAtom);
 }
 function updateRec($, change) {
-  return update8($, recAtom, change);
+  return update3($, recAtom, change);
 }
 function resetRec($) {
-  return update8($, recAtom, () => INITIAL_REC);
+  return update3($, recAtom, () => INITIAL_REC);
 }
 var noteMemory = { told: "off" };
 var levelMemory = { noted: null };
@@ -4506,8 +3266,940 @@ async function syncStatusLine($) {
   $.ui.status(text);
 }
 
+// hooks/agents/effects.ts
+import { atom as atom6, read as read6, update as update6 } from "claude-code";
+
+// hooks/plan/effects.ts
+import { atom as atom5, read as read5, update as update5 } from "claude-code";
+
+// hooks/plan/plan.ts
+var STATUSES = ["pending", "in_progress", "done", "failed", "blocked", "skipped"];
+var KINDS = ["created", "step_added", "step_changed", "step_removed", "integrated"];
+var SOURCES2 = ["user", "claude"];
+var SUBJECTS = ["plan", "diagnosis", "reply"];
+var FINDING_STATUSES = ["open", "fixed", "improved", "wontfix"];
+var NOTE_MAX = 200;
+var str = (value) => typeof value === "string" ? value : null;
+var time = (value) => {
+  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+};
+var num2 = (value) => typeof value === "number" && Number.isFinite(value);
+var isSeverity = (value) => typeof value === "string" && SEVERITIES.includes(value);
+function json(text) {
+  try {
+    const value = JSON.parse(text.replace(/^﻿/, ""));
+    return isRecord2(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function stepOf(value) {
+  if (!isRecord2(value)) return null;
+  const id = str(value.id);
+  const title = str(value.title);
+  if (id === null || id === "" || title === null || typeof value.status !== "string" || !STATUSES.includes(value.status)) return null;
+  const estimate = num2(value.estimateMin) && value.estimateMin >= 0 ? value.estimateMin : null;
+  return { id, title, status: value.status, estimateMin: estimate, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
+}
+function changeOf(value) {
+  if (!isRecord2(value) || typeof value.kind !== "string" || !KINDS.includes(value.kind) || typeof value.source !== "string" || !SOURCES2.includes(value.source)) return null;
+  const note = str(value.note);
+  return {
+    at: time(value.at),
+    kind: value.kind,
+    source: value.source,
+    step: str(value.step),
+    note: note === null ? null : note.slice(0, NOTE_MAX)
+  };
+}
+function parsePlan(text) {
+  const value = json(text);
+  if (value === null || value.version !== 1 || str(value.title) === null || !Array.isArray(value.steps) || value.steps.length === 0) return null;
+  const steps = value.steps.map(stepOf);
+  if (steps.some((step) => step === null)) return null;
+  const changes = Array.isArray(value.changes) ? value.changes.map(changeOf).filter((change) => change !== null) : [];
+  return { title: value.title, updatedAt: time(value.updatedAt), steps, changes };
+}
+function findingOf(value) {
+  if (!isRecord2(value)) return null;
+  const text = str(value.text);
+  if (text === null) return null;
+  return {
+    id: str(value.id),
+    text,
+    severity: isSeverity(value.severity) ? value.severity : null,
+    status: typeof value.status === "string" && FINDING_STATUSES.includes(value.status) ? value.status : null,
+    by: str(value.by)
+  };
+}
+function roundOf(value) {
+  if (!isRecord2(value) || !num2(value.round) || !Number.isInteger(value.round) || !num2(value.total)) return null;
+  const criteria = {};
+  if (isRecord2(value.criteria)) {
+    for (const [name, score] of Object.entries(value.criteria)) if (num2(score)) criteria[name] = score;
+  }
+  const findings = Array.isArray(value.findings) ? value.findings.map(findingOf).filter((finding) => finding !== null) : [];
+  return { round: value.round, at: time(value.at), total: value.total, criteria, findings };
+}
+function parseScores(text) {
+  const value = json(text);
+  if (value === null || value.version !== 1 || !isRecord2(value.subject) || !num2(value.scale) || value.scale <= 0 || !Array.isArray(value.rounds)) return null;
+  const { kind, ref } = value.subject;
+  if (typeof kind !== "string" || !SUBJECTS.includes(kind) || typeof ref !== "string") return null;
+  const rounds = value.rounds.map(roundOf);
+  if (rounds.some((round) => round === null)) return null;
+  return {
+    subject: { kind, ref },
+    updatedAt: time(value.updatedAt),
+    scale: value.scale,
+    rounds: rounds.sort((first, second) => first.round - second.round)
+  };
+}
+var STALE_MS = 20 * MINUTE_MS;
+var isFinishedStep = (step) => step.status === "done" || step.status === "skipped";
+var isPlanDone = (plan) => typeof plan.completedAt === "number" || plan.steps.every(isFinishedStep);
+var isAlfredFile = (file) => file.path?.endsWith(`/${file.name}/${ALFRED_STATUS_FILE}`) === true;
+var isSamePlan = (before, after) => before.path === after.path || !isAlfredFile(before) && !isAlfredFile(after);
+function isPlanRunning(file, since) {
+  const plan = file.value;
+  if (plan === null || !plan.steps.some((step) => step.status !== "pending") || isPlanDone(plan)) return false;
+  return file.isNamed === true || since !== null && file.mtimeMs >= since;
+}
+function shownPlan(plans, pinned, hasTasks) {
+  const good = plans.planFiles.filter((file) => file.value !== null);
+  const newest = (list) => list.reduce((newestFile, file) => newestFile === null || file.mtimeMs > newestFile.mtimeMs ? file : newestFile, null);
+  const pin = pinned === null ? void 0 : good.find((file) => file.name === pinned);
+  if (pin !== void 0) return pin;
+  const named = plans.alfredFolder === null || plans.alfredFolder === void 0 ? void 0 : good.find((file) => file.name === plans.alfredFolder?.name);
+  if (named !== void 0) return named;
+  const running = newest(good.filter((file) => isPlanRunning(file, plans.watchedSince)));
+  if (running !== null) return running;
+  if (hasTasks) return "tasks";
+  return newest(good);
+}
+function creditedPlan(plans, pinned, hasTasks) {
+  const pin = shownPlan(plans, pinned, hasTasks);
+  return pinned === null || pin !== null && pin !== "tasks" && pin.name === pinned && isPlanRunning(pin, plans.watchedSince) ? pin : shownPlan(plans, null, hasTasks);
+}
+function planView(plan, times2, overheadMs, liveMs, now) {
+  const notes = (step) => plan.changes.filter((planChange) => planChange.kind === "integrated" && planChange.source === "user" && planChange.note !== null && planChange.step === step).map((change) => change.note);
+  const actual = (step) => (times2[step.id]?.ms ?? 0) + (liveMs[step.id] ?? 0);
+  const calibrating = plan.steps.filter((step) => step.status === "done" && step.estimateMin !== null && actual(step) > 0);
+  const isCalibrated = calibrating.length >= 2;
+  const ratio = isCalibrated ? calibrating.reduce((total, step) => total + actual(step), 0) / calibrating.reduce((total, step) => total + step.estimateMin * MINUTE_MS, 0) : 1;
+  const rows = plan.steps.map((step) => ({
+    step,
+    actualMs: actual(step),
+    forecastMs: isFinishedStep(step) || step.estimateMin === null ? null : Math.round(step.estimateMin * MINUTE_MS * ratio),
+    isShared: times2[step.id]?.isShared ?? false,
+    notes: notes(step.id)
+  }));
+  const open = rows.filter((row2) => !isFinishedStep(row2.step));
+  const finishedRows = rows.filter((row2) => isFinishedStep(row2.step));
+  const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
+  const isRunning = rows.some((row2) => row2.step.status === "in_progress");
+  const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
+  return {
+    title: plan.title,
+    finished: finishedRows.length,
+    total: rows.length,
+    percent: Math.round(finishedRows.length / rows.length * 100),
+    running: rows.filter((row2) => row2.step.status === "in_progress"),
+    next: rows.find((row2) => row2.step.status === "pending") ?? null,
+    lastFinished,
+    rows,
+    workedMs: rows.reduce((total, row2) => total + row2.actualMs, 0) + overheadMs,
+    overheadMs,
+    leftMs: open.reduce((total, row2) => total + Math.max(0, (row2.forecastMs ?? 0) - row2.actualMs), 0),
+    totalMs: finishedRows.reduce((total, row2) => total + row2.actualMs, 0) + open.reduce((total, row2) => total + Math.max(row2.forecastMs ?? 0, row2.actualMs), 0) + overheadMs,
+    ratio,
+    isCalibrated,
+    unestimated: open.filter((row2) => row2.step.estimateMin === null).length,
+    isFinished: open.length === 0 || typeof plan.completedAt === "number",
+    isAwaiting: plan.approvedAt === null,
+    staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
+    planNotes: notes(null)
+  };
+}
+function scoresView(scores) {
+  const at = typeof scores.released === "number" ? scores.rounds.findIndex((round) => round.round === scores.released) : -1;
+  const shownIndex = at >= 0 ? at : scores.rounds.length - 1;
+  const last = scores.rounds[shownIndex];
+  if (last === void 0) return null;
+  const prev = scores.rounds[shownIndex - 1] ?? null;
+  const count2 = (round, severity) => round === null ? 0 : round.counts !== void 0 ? round.counts[severity] ?? 0 : round.findings.filter((finding) => finding.severity === severity && finding.status !== "fixed").length;
+  const present = (round, severity) => round !== null && (round.counts !== void 0 ? round.counts[severity] !== void 0 : round.findings.some((finding) => finding.severity === severity));
+  return {
+    scale: scores.scale,
+    totals: scores.rounds.slice(-4).map((round) => ({ round: round.round, total: round.total })),
+    shown: { round: last.round, total: last.total },
+    isGrading: scores.released === null && scores.isWithheld !== true,
+    isWithheld: scores.isWithheld === true,
+    delta: prev === null ? null : last.total - prev.total,
+    criteria: Object.entries(last.criteria).map(([name, score]) => ({ name, prev: prev?.criteria[name] ?? null, last: score })),
+    severities: SEVERITIES.filter((severity) => present(prev, severity) || present(last, severity)).map((value) => ({ severity: value, prev: count2(prev, value), last: count2(last, value) })),
+    fixed: last.findings.filter((finding) => finding.status === "fixed"),
+    improved: last.findings.filter((finding) => finding.status === "improved"),
+    open: last.findings.filter((finding) => finding.status === null || finding.status === "open"),
+    hasStatus: last.findings.some((finding) => finding.status !== null)
+  };
+}
+var TASK_STATUSES = ["pending", "in_progress", "completed"];
+function tasksAfter(items, tool, input, result) {
+  if (tool === "TaskCreate") {
+    const task = isRecord2(result) && isRecord2(result.task) ? result.task : null;
+    const id = task === null ? null : str(task.id);
+    const subject = str(task?.subject) ?? str(input.subject);
+    return id === null || subject === null ? items : [...items, { id, subject, status: "pending", workedMs: 0 }];
+  }
+  if (tool === "TaskUpdate") {
+    const id = str(input.taskId);
+    if (input.status === "deleted") return items.filter((task) => task.id !== id);
+    const status2 = typeof input.status === "string" && TASK_STATUSES.includes(input.status) ? input.status : null;
+    const subject = str(input.subject);
+    return items.map((task) => task.id === id ? { ...task, status: status2 ?? task.status, subject: subject ?? task.subject } : task);
+  }
+  if (tool === "TodoWrite") {
+    if (!Array.isArray(input.todos)) return items;
+    return input.todos.filter(isRecord2).map((todo, i) => {
+      const subject = str(todo.content) ?? "";
+      const status2 = typeof todo.status === "string" && TASK_STATUSES.includes(todo.status) ? todo.status : "pending";
+      return { id: String(i), subject, status: status2, workedMs: items.find((listed) => listed.subject === subject)?.workedMs ?? 0 };
+    });
+  }
+  return null;
+}
+function taskView(items, liveMs) {
+  const rows = items.map((task) => ({
+    step: { id: task.id, title: task.subject, status: task.status === "completed" ? "done" : task.status, estimateMin: null, startedAt: null, doneAt: null },
+    actualMs: task.workedMs + (liveMs[task.id] ?? 0),
+    forecastMs: null,
+    isShared: false,
+    notes: []
+  }));
+  const done = rows.filter((row2) => row2.step.status === "done");
+  const open = rows.filter((row2) => row2.step.status !== "done");
+  const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
+  const leftMs = done.length >= 3 ? Math.round(done.reduce((total, row2) => total + row2.actualMs, 0) / done.length * open.length) : 0;
+  return {
+    title: "Tasks",
+    finished: done.length,
+    total: rows.length,
+    percent: rows.length === 0 ? 0 : Math.round(done.length / rows.length * 100),
+    running: rows.filter((row2) => row2.step.status === "in_progress"),
+    next: rows.find((row2) => row2.step.status === "pending") ?? null,
+    lastFinished: done[done.length - 1] ?? null,
+    rows,
+    workedMs,
+    overheadMs: 0,
+    leftMs,
+    totalMs: workedMs + leftMs,
+    ratio: 1,
+    isCalibrated: true,
+    unestimated: done.length >= 3 ? 0 : open.length,
+    isFinished: rows.length > 0 && open.length === 0,
+    staleMs: null,
+    planNotes: [],
+    isAwaiting: false
+  };
+}
+var taskStatusKey = (items) => JSON.stringify(items.map((task) => [task.id, task.status]));
+var stepStatusKey = (files) => JSON.stringify(files.map((file) => [file.name, file.value?.steps.map((step) => [step.id, step.status]) ?? null]));
+var FINISH_SHOWN_MS = 10 * MINUTE_MS;
+function newUserNotes(before, after) {
+  const idOf = (note) => JSON.stringify([note.at, note.step, note.note]);
+  const isNote = (note) => note.kind === "integrated" && note.source === "user" && note.note !== null;
+  const left = /* @__PURE__ */ new Map();
+  for (const note of before.filter(isNote)) left.set(idOf(note), (left.get(idOf(note)) ?? 0) + 1);
+  return after.filter(isNote).filter((change) => {
+    const count2 = left.get(idOf(change)) ?? 0;
+    if (count2 > 0) left.set(idOf(change), count2 - 1);
+    return count2 === 0;
+  });
+}
+function plansRoots(chosen) {
+  return [chosen, ...PLANS_FOLDERS.filter((folder) => folder !== chosen)].map((folder) => PLANS_ROOTS[folder]);
+}
+var chosenPlansDir = (chosen) => `${PLANS_ROOTS[chosen]}/${PLANS_SUBFOLDER}`;
+function planSources(chosen, isSet) {
+  if (!isSet) return { fileRoots: plansRoots(chosen), isEveryAlfredPlan: false, isAlfredNamed: true };
+  const isAlfred = chosen === ".alfred";
+  return { fileRoots: chosen === FILE_PLANS_FOLDER ? [PLANS_ROOTS[chosen]] : [], isEveryAlfredPlan: isAlfred, isAlfredNamed: isAlfred };
+}
+function plansPlaces(sources) {
+  if (sources.isEveryAlfredPlan) return ALFRED_PLANS_DIR;
+  const first = sources.fileRoots[0];
+  return first === void 0 ? null : `${first}/${PLANS_SUBFOLDER}`;
+}
+function noPlanFileText(sources) {
+  const places = plansPlaces(sources);
+  return places === null ? NO_PLAN_FILES_READ : `No plan file in ${places}/.`;
+}
+var plansDirs = (roots) => roots.map((root) => `${root}/${PLANS_SUBFOLDER}`);
+var scoresDirs = (roots) => roots.map((root) => `${root}/${SCORES_SUBFOLDER}`);
+function candidatesByName(byFolder) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const file of byFolder.flat()) groups.set(file.name, [...groups.get(file.name) ?? [], file]);
+  return [...groups.values()].map((group) => group.sort((first, second) => second.mtimeMs - first.mtimeMs));
+}
+
+// hooks/plan/steptime.ts
+var KEPT_MS = 30 * 864e5;
+function targetsOf(name, plan, loop, isAgentBuilt) {
+  if (loop !== null && loop.plan === name && plan.steps.some((step) => step.id === loop.task)) return { steps: [loop.task], isShared: false };
+  if (isAgentBuilt) return "overhead";
+  const running = plan.steps.filter((step) => step.status === "in_progress").map((step) => step.id);
+  if (running.length > 0) return { steps: running, isShared: running.length > 1 };
+  const isBegun = plan.steps.some((step) => step.status !== "pending");
+  return isBegun && !plan.steps.every(isFinishedStep) ? "overhead" : null;
+}
+function sliceMs(slice, now) {
+  const open = Object.values(slice.openWaits ?? {}).reduce((total, start) => total + Math.max(0, now - Math.max(start, slice.openedAt)), 0);
+  return Math.max(0, now - slice.openedAt - slice.waitMs - open);
+}
+var isAllWait = (tool, isMain) => tool === "AskUserQuestion" || isMain && tool === "Agent";
+function openWait(credit, loop, id, at) {
+  const slice = credit.slices[loop];
+  return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: { ...slice.openWaits, [id]: at } } } };
+}
+function closeWait(credit, loop, id, now) {
+  const slice = credit.slices[loop];
+  const start = slice?.openWaits?.[id];
+  if (slice === void 0 || start === void 0) return null;
+  const waits = Object.fromEntries(Object.entries(slice.openWaits ?? {}).filter(([key2]) => key2 !== id));
+  return { ...credit, slices: { ...credit.slices, [loop]: { ...slice, openWaits: waits, waitMs: slice.waitMs + Math.max(0, now - Math.max(start, slice.openedAt)) } } };
+}
+var stepKey = (name, step, session) => `step:${name}:${step}:${session}`;
+var overheadKey = (name, session) => `overhead:${name}:${session}`;
+var msOf = (value) => typeof value === "object" && value !== null && typeof value.ms === "number" && Number.isFinite(value.ms) ? value.ms : null;
+function sumTimes(entries, name) {
+  const times2 = {};
+  let overhead = 0;
+  for (const [key2, value] of Object.entries(entries)) {
+    const ms = msOf(value);
+    if (ms === null) continue;
+    if (key2.startsWith(`overhead:${name}:`)) overhead += ms;
+    else if (key2.startsWith(`step:${name}:`)) {
+      const rest = key2.slice(`step:${name}:`.length);
+      const step = rest.slice(0, rest.lastIndexOf(":"));
+      if (step === "") continue;
+      const isShared = value.isShared === true;
+      times2[step] = { ms: (times2[step]?.ms ?? 0) + ms, isShared: (times2[step]?.isShared ?? false) || isShared };
+    }
+  }
+  return { times: times2, overhead };
+}
+function staleKeys2(entries, now) {
+  return Object.entries(entries).filter(([key2, value]) => (key2.startsWith("step:") || key2.startsWith("overhead:")) && typeof value?.at === "number" && value.at < now - KEPT_MS).map(([key2]) => key2);
+}
+function closeSlices(before, closes, now, reopen) {
+  const slices = { ...before.slices };
+  const mine = { ...before.sessionTimes };
+  const spans2 = {};
+  for (const close of closes) {
+    const slice = slices[close.loop];
+    if (slice === void 0) continue;
+    const ms = sliceMs(slice, now);
+    spans2[close.loop] = (spans2[close.loop] ?? 0) + ms;
+    for (const key2 of close.keys) {
+      const had = mine[key2];
+      mine[key2] = { ms: (had?.ms ?? 0) + ms / close.keys.length, isShared: (had?.isShared ?? false) || close.isShared };
+    }
+    if (reopen) slices[close.loop] = { openedAt: now, waitMs: 0, namedSteps: slice.namedSteps, ...slice.openWaits === void 0 ? {} : { openWaits: slice.openWaits } };
+    else delete slices[close.loop];
+  }
+  return { credit: { slices, sessionTimes: mine }, spans: spans2 };
+}
+function liveSpans(credit, closes, now) {
+  const spans2 = {};
+  for (const close of closes) {
+    const slice = credit.slices[close.loop];
+    if (slice === void 0) continue;
+    const ms = sliceMs(slice, now);
+    for (const key2 of close.keys) spans2[key2] = (spans2[key2] ?? 0) + ms / close.keys.length;
+  }
+  return spans2;
+}
+function waitMsOf(call) {
+  if (isAllWait(call.tool, call.isMain)) return call.ms;
+  if (!call.isAsked) return 0;
+  if (call.outcome === "denied") return call.ms;
+  return call.durationMs === null ? null : Math.max(0, call.ms - call.durationMs);
+}
+function sessionTimesOf(entries, session) {
+  const mine = {};
+  for (const [key2, value] of Object.entries(entries)) {
+    const ms = msOf(value);
+    if (ms === null || !key2.endsWith(`:${session}`) || !(key2.startsWith("step:") || key2.startsWith("overhead:"))) continue;
+    mine[key2] = { ms, isShared: value.isShared === true };
+  }
+  return mine;
+}
+function closeTargetOf(loop, slice, lines, files, since, shown, session) {
+  const none = { loop, keys: [], isShared: false };
+  if (lines === void 0) return none;
+  if (lines !== null && lines.plan !== null && lines.task !== null) {
+    const named = files.find((file) => file.name === lines.plan);
+    if (named !== void 0 && named.value !== null && isPlanRunning(named, since) && named.value.steps.some((step) => step.id === lines.task)) {
+      return { loop, keys: [stepKey(named.name, lines.task, session)], isShared: false };
+    }
+  }
+  if (shown === null || shown.value === null || !isPlanRunning(shown, since)) return none;
+  const plan = shown.value;
+  const isAgentBuilt = slice.namedSteps.some((mark) => plan.steps.some((step) => mark === `${shown.name}:${step.id}`));
+  const target = targetsOf(shown.name, plan, lines, isAgentBuilt);
+  if (target === null) return none;
+  if (target === "overhead") return { loop, keys: [overheadKey(shown.name, session)], isShared: false };
+  return { loop, keys: target.steps.map((step) => stepKey(shown.name, step, session)), isShared: target.isShared };
+}
+function taskListMs(spans2, agentIds) {
+  return Object.entries(spans2).filter(([loop]) => loop === "main" || agentIds.includes(loop)).reduce((total, [, span]) => total + span, 0);
+}
+function creditRunningTasks(list, ms) {
+  const runningCount = list.filter((task) => task.status === "in_progress").length;
+  return runningCount === 0 ? list : list.map((task) => task.status === "in_progress" ? { ...task, workedMs: task.workedMs + ms / runningCount } : task);
+}
+function storedTimeOf(key2, time2, now) {
+  return key2.startsWith("overhead:") ? { ms: time2.ms, at: now } : { ms: time2.ms, isShared: time2.isShared, at: now };
+}
+function shownStepTimes(shown, spans2, session) {
+  const steps = {};
+  for (const step of shown.value?.steps ?? []) {
+    const ms = spans2[stepKey(shown.name, step.id, session)];
+    if (ms !== void 0) steps[step.id] = ms;
+  }
+  return { steps, overhead: spans2[overheadKey(shown.name, session)] ?? 0 };
+}
+
+// hooks/plan/alfredplan.ts
+var isWhole2 = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+var STATUSES2 = { todo: "pending", in_progress: "in_progress", blocked: "blocked", done: "done", failed: "failed" };
+function taskOf(value) {
+  if (!isRecord2(value) || typeof value.id !== "string" || value.id === "" || typeof value.title !== "string") return null;
+  const status2 = typeof value.status === "string" && Object.hasOwn(STATUSES2, value.status) ? STATUSES2[value.status] : void 0;
+  if (status2 === void 0) return null;
+  if (!(value.estimateMin === null || value.estimateMin === void 0 || isWhole2(value.estimateMin))) return null;
+  return { id: value.id, title: value.title, status: status2, estimateMin: isWhole2(value.estimateMin) ? value.estimateMin : null, startedAt: time(value.startedAt), doneAt: time(value.doneAt) };
+}
+function parseAlfredStatus(text) {
+  const value = json(text);
+  if (value === null || value.schema !== 1 || typeof value.title !== "string" || value.title === "" || !Array.isArray(value.tasks) || value.tasks.length === 0) return null;
+  const steps = value.tasks.map(taskOf);
+  if (steps.some((step) => step === null)) return null;
+  return {
+    title: value.title,
+    updatedAt: time(value.updatedAt),
+    steps,
+    changes: [],
+    approvedAt: time(value.approvedAt),
+    completedAt: time(value.completedAt)
+  };
+}
+function roundOf2(value) {
+  if (!isRecord2(value) || !isWhole2(value.round) || typeof value.total !== "number" || !Number.isFinite(value.total)) return null;
+  const counts = {};
+  if (isRecord2(value.severities)) {
+    for (const severity of SEVERITIES) if (isWhole2(value.severities[severity])) counts[severity] = value.severities[severity];
+  }
+  return { round: value.round, at: time(value.at), total: value.total, criteria: {}, findings: [], counts };
+}
+function parseAlfredScoring(text, ref) {
+  const value = json(text);
+  if (value === null || value.schema !== 1 || typeof value.scale !== "number" || !(value.scale > 0) || !Array.isArray(value.rounds)) return null;
+  const rounds = value.rounds.map(roundOf2);
+  if (rounds.some((round) => round === null)) return null;
+  const sorted = rounds.sort((first, second) => first.round - second.round);
+  const released = value.released ?? null;
+  if (released !== null && !sorted.some((round) => round.round === released)) return null;
+  const newest = sorted.reduce((latest, round) => round.at !== null && (latest === null || round.at > latest) ? round.at : latest, null);
+  const scores = { subject: { kind: "plan", ref }, updatedAt: newest, scale: value.scale, rounds: sorted, released };
+  if (released === null && value.status === "withheld") scores.isWithheld = true;
+  return scores;
+}
+
+// hooks/plan/moved.ts
+function standInMtime(moved, listedMs, listedSize) {
+  if (moved === void 0) return null;
+  return listedMs === moved.copyMtimeMs && listedSize === moved.copySize ? moved.mtimeMs : null;
+}
+
+// hooks/planfiles/effects.ts
+async function readWatched($, path, name, entry, had, parse) {
+  const { mtimeMs, size } = entry;
+  if (had !== void 0 && !had.isInvalid && had.path === path && had.mtimeMs === mtimeMs && had.size === size) return had;
+  let value = null;
+  if (size <= MAX_PLAN_BYTES) {
+    try {
+      value = parse(await $.fs.read(path));
+    } catch {
+      value = null;
+    }
+  }
+  return value === null ? { name, mtimeMs, size, value: had?.value ?? null, isInvalid: true, path } : { name, mtimeMs, size, value, isInvalid: false, path };
+}
+var movedFiles = /* @__PURE__ */ new Map();
+function noteMovedFiles(moves) {
+  for (const move of moves) movedFiles.set(move.path, move);
+}
+function originalMtime(path, listedMs, listedSize) {
+  return standInMtime(movedFiles.get(path), listedMs, listedSize) ?? listedMs;
+}
+function effectiveMtime(path, listedMs, listedSize) {
+  const standIn = standInMtime(movedFiles.get(path), listedMs, listedSize);
+  if (standIn !== null) return standIn;
+  movedFiles.delete(path);
+  return listedMs;
+}
+async function listJsonFolder($, dir) {
+  try {
+    return (await $.fs.list(dir)).filter((entry) => entry.kind === "file" && entry.name.endsWith(".json")).map((entry) => {
+      const path = `${dir}/${entry.name}`;
+      return { name: entry.name.slice(0, -".json".length), mtimeMs: effectiveMtime(path, entry.mtimeMs, entry.size), size: entry.size, path };
+    });
+  } catch {
+    return [];
+  }
+}
+async function readJsonFolders($, dirs, known, parse) {
+  const byFolder = [];
+  for (const dir of dirs) byFolder.push(await listJsonFolder($, dir));
+  const out = [];
+  for (const candidates of candidatesByName(byFolder)) {
+    let first = null;
+    for (const candidate of candidates) {
+      const read19 = await readWatched($, candidate.path, candidate.name, candidate, known.find((knownFile) => knownFile.path === candidate.path), parse);
+      first ??= read19;
+      if (!read19.isInvalid || read19.value !== null) {
+        first = read19;
+        break;
+      }
+    }
+    if (first !== null) out.push(first);
+  }
+  return out;
+}
+async function readAlfredFolder($, folder, known, parsePlan2, parseScores2) {
+  let entries;
+  try {
+    entries = await $.fs.list(folder);
+  } catch {
+    return { name: folderName(folder), plan: null, scores: null };
+  }
+  return readAlfredFiles($, folder, entries, known, parsePlan2, parseScores2);
+}
+var folderName = (folder) => folder.slice(folder.lastIndexOf("/") + 1);
+async function readAlfredFiles($, folder, entries, known, parsePlan2, parseScores2) {
+  const name = folderName(folder);
+  async function one(file, had, parse) {
+    const entry = entries.find((listed) => listed.kind === "file" && listed.name === file);
+    return entry === void 0 ? null : readWatched($, `${folder}/${file}`, name, entry, had, parse);
+  }
+  return {
+    name,
+    plan: await one(ALFRED_STATUS_FILE, known.plan, parsePlan2),
+    scores: await one(ALFRED_SCORING_FILE, known.scores, (text) => parseScores2(text, name))
+  };
+}
+async function readEveryAlfredPlan($, before) {
+  let folders;
+  try {
+    folders = (await $.fs.list(ALFRED_PLANS_DIR)).filter((entry) => entry.kind === "dir").map((entry) => `${ALFRED_PLANS_DIR}/${entry.name}`);
+  } catch {
+    return { plans: [], scores: [] };
+  }
+  const listed = [];
+  for (const folder of folders) {
+    const entries = await $.fs.list(folder).catch(() => []);
+    const status2 = entries.find((entry) => entry.kind === "file" && entry.name === ALFRED_STATUS_FILE);
+    if (status2 !== void 0) listed.push({ folder, entries, writtenMs: status2.mtimeMs });
+  }
+  const plans = [];
+  const scores = [];
+  for (const { folder, entries } of listed.sort((first, second) => second.writtenMs - first.writtenMs).slice(0, ALFRED_PLANS_READ)) {
+    const read19 = await readAlfredFiles($, folder, entries, {
+      plan: before.planFiles.find((file) => file.path === `${folder}/${ALFRED_STATUS_FILE}`),
+      scores: before.scoreFiles.find((file) => file.path === `${folder}/${ALFRED_SCORING_FILE}`)
+    }, parseAlfredStatus, parseAlfredScoring);
+    if (read19.plan !== null) plans.push({ ...read19.plan, isNamed: false });
+    if (read19.scores !== null) scores.push(read19.scores);
+  }
+  return { plans, scores };
+}
+
+// hooks/view/effects.ts
+import { atom as atom4, read as read4, update as update4 } from "claude-code";
+var INITIAL_VIEW = { tab: "now", expandedIds: [], pinnedPlan: null };
+var viewAtom = atom4({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
+function readView($) {
+  return read4($, viewAtom);
+}
+function updateView($, change) {
+  return update4($, viewAtom, change);
+}
+function resetView($) {
+  return update4($, viewAtom, () => INITIAL_VIEW);
+}
+async function isInspectDrawn($) {
+  return (await $.ui.panes()).some((pane) => pane.id === "inspect" && pane.isShown && pane.isPlaced);
+}
+
+// hooks/plan/effects.ts
+var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
+var plansAtom = atom5({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
+function readPlans($) {
+  return read5($, plansAtom);
+}
+function updatePlans($, change) {
+  return update5($, plansAtom, change);
+}
+function resetPlans($) {
+  return update5($, plansAtom, () => INITIAL_PLANS);
+}
+var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
+var creditAtom = atom5({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
+function readCredit($) {
+  return read5($, creditAtom);
+}
+function updateCredit($, change) {
+  return update5($, creditAtom, change);
+}
+function resetCredit($) {
+  return update5($, creditAtom, () => INITIAL_CREDIT);
+}
+var INITIAL_TASKS = [];
+var tasksAtom = atom5({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
+function readTasks($) {
+  return read5($, tasksAtom);
+}
+function updateTasks($, change) {
+  return update5($, tasksAtom, change);
+}
+function resetTasks($) {
+  return update5($, tasksAtom, () => INITIAL_TASKS);
+}
+async function readStoredTimes($) {
+  const entries = {};
+  for (const key2 of await $.store.keys()) {
+    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
+  }
+  return entries;
+}
+async function pruneStoredTimes($, now) {
+  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
+}
+async function planTimesOf($, files) {
+  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
+  const times2 = {};
+  const overhead = {};
+  for (const file of files) {
+    const sum = sumTimes(entries, file.name);
+    times2[file.name] = sum.times;
+    overhead[file.name] = sum.overhead;
+  }
+  return { stepTimes: times2, overheadMs: overhead };
+}
+async function closeLoopSlices($, pending, loops, now, reopen, given) {
+  const credit = await readCredit($);
+  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
+  if (open.length === 0) return;
+  const plans = given ?? await readPlans($);
+  const rows = await readAgents($);
+  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
+  const closes = await closeTargetsOf($, credit, open, plans, shown);
+  let spans2 = {};
+  const after = await updateCredit($, (cur) => {
+    const closed = closeSlices(cur, closes, now, reopen);
+    spans2 = closed.spans;
+    return closed.credit;
+  });
+  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
+  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
+  const keys = [...new Set(closes.flatMap((close) => close.keys))];
+  for (const key2 of keys) {
+    const step = after.sessionTimes[key2];
+    if (step === void 0) continue;
+    const stored = storedTimeOf(key2, step, now);
+    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
+  }
+  await pending.timeWrites;
+  if (keys.length === 0) return;
+  const files = (await readPlans($)).planFiles;
+  const sums = await planTimesOf($, files);
+  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
+}
+async function closeTargetsOf($, credit, loops, plans, shown) {
+  const rows = await readAgents($);
+  const session = await $.session.id();
+  return loops.map((loop) => {
+    const row2 = rows.find((agent) => agent.id === loop);
+    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
+    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
+    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
+  });
+}
+async function liveStepTimes($, plans, shown, now) {
+  const credit = await readCredit($);
+  const loops = Object.keys(credit.slices);
+  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
+  if (shown === "tasks") {
+    const rows = await readAgents($);
+    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
+    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
+    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
+  }
+  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
+  return shownStepTimes(shown, spans2, await $.session.id());
+}
+async function readPlanDrawing($, now) {
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const pinned = (await readView($)).pinnedPlan;
+  const shown = shownPlan(plans, pinned, items.length > 0);
+  const credited = creditedPlan(plans, pinned, items.length > 0);
+  const tab = await planViewOf($, plans, items, shown, now);
+  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
+  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
+  const name = nameOf2(shown);
+  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
+  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
+  const full = name === null ? scored[0] : ownOf(name);
+  const own = ownOf(nameOf2(credited));
+  const newest = own ?? scored[0];
+  return {
+    shown: tab.view,
+    band: band.isRunning ? band.view : null,
+    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
+    scores: full === void 0 ? null : scoresView(full.value),
+    score: newest === void 0 ? null : scoresView(newest.value),
+    isPlanScore: own !== void 0,
+    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
+    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
+    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
+  };
+}
+async function planViewOf($, plans, items, choice, now) {
+  const live = await liveStepTimes($, plans, choice, now);
+  if (choice === "tasks") {
+    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
+  }
+  if (choice === null || choice.value === null) return { view: null, isRunning: false };
+  const doneAt = plans.finishedAt[choice.name];
+  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
+  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
+  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
+}
+async function openLoopSlice($, loop, now) {
+  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
+  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
+}
+async function addStepMark($, mark) {
+  if (mark === null) return;
+  const main = (await readCredit($)).slices.main;
+  if (main === void 0 || main.namedSteps.includes(mark)) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices.main;
+    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
+  });
+}
+async function addWaitTime($, loop, ms, now) {
+  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices[loop];
+    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
+  });
+}
+async function seedSessionTimes($) {
+  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
+  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
+  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
+}
+function planSourcesInForce() {
+  const inForce = plansFolderInForce();
+  return planSources(inForce.folder, inForce.from !== "default");
+}
+async function reloadPlanFiles($, pending) {
+  const before = await readPlans($);
+  const now = await $.clock.now();
+  const sources = planSourcesInForce();
+  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
+  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
+  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
+  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
+  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
+  const stack = await readStack($);
+  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
+  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
+  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
+  const folder = named ?? lingering?.folder ?? null;
+  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
+  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
+    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
+    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
+  }, parseAlfredStatus, parseAlfredScoring);
+  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
+  const alfredScores = alfredRead?.scores ?? null;
+  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
+  const namedScores = alfredScores === null ? [] : [alfredScores];
+  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
+  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
+  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
+  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
+  const seen = new Set(before.toastedKeys);
+  const finished = {};
+  const due = [];
+  for (const planFile of planFiles) {
+    const plan = planFile.value;
+    if (plan === null || planFile.isInvalid) continue;
+    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
+    if (had !== null) {
+      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
+    }
+    const key2 = `done:${planFile.name}`;
+    if (!isPlanDone(plan) || seen.has(key2)) continue;
+    seen.add(key2);
+    if (had !== null && !isPlanDone(had)) {
+      finished[planFile.name] = now;
+      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
+    }
+  }
+  const toasted = [...seen].slice(-100);
+  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
+  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
+  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
+  await updatePlans($, (current) => ({
+    ...current,
+    planFiles: keep ? planFiles : ownPlans,
+    scoreFiles: keep ? scoreFiles : ownScores,
+    stepTimes,
+    overheadMs,
+    finishedAt: { ...current.finishedAt, ...finished },
+    toastedKeys: toasted,
+    alfredFolder: alfred
+  }));
+  for (const text of due) toast($, text);
+}
+function without(list, over) {
+  return list.filter((file) => !over.some((other) => other.name === file.name));
+}
+function queuePlanReload($, pending) {
+  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
+}
+function schedulePlanReload($, pending) {
+  pending.planReload?.cancel();
+  pending.planReload = $.clock.after(300, () => {
+    pending.planReload = null;
+    queuePlanReload($, pending);
+  });
+}
+async function openCallWait($, loop, callId, at) {
+  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
+}
+async function closeCallWait($, loop, callId, at) {
+  let isClosed = false;
+  await updateCredit($, (credit) => {
+    const closed = closeWait(credit, loop, callId, at);
+    isClosed = closed !== null;
+    return closed ?? credit;
+  });
+  return isClosed;
+}
+async function followTaskTools($, pending, tool, input, result) {
+  const list = await readTasks($);
+  const after = tasksAfter(list, tool, input, result);
+  if (after !== null) {
+    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
+    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
+  }
+}
+async function restartPlanWatch($, now) {
+  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
+}
+async function startPlanWatch($, now) {
+  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
+}
+
+// hooks/agents/effects.ts
+var INITIAL_AGENTS = [];
+var agentsAtom = atom6({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
+function readAgents($) {
+  return read6($, agentsAtom);
+}
+function updateAgents($, change) {
+  return update6($, agentsAtom, change);
+}
+function resetAgents($) {
+  return update6($, agentsAtom, () => INITIAL_AGENTS);
+}
+var INITIAL_LOOPS = [];
+var loopsAtom = atom6({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
+function readLoops($) {
+  return read6($, loopsAtom);
+}
+function updateLoops($, change) {
+  return update6($, loopsAtom, change);
+}
+function resetLoops($) {
+  return update6($, loopsAtom, () => INITIAL_LOOPS);
+}
+async function isTrackedLoop($, agentId) {
+  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
+}
+async function updateAgentRow($, id, fn) {
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
+  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
+}
+async function trackAgentStep($, e, step) {
+  const stepUsage = step.usage;
+  const id = e.agentId ?? "";
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
+    const now = await $.clock.now();
+    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
+    return;
+  }
+  await updateAgentRow($, id, (row2) => ({
+    ...row2,
+    model: e.model,
+    effort: e.effort === void 0 ? row2.effort : String(e.effort),
+    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
+    lastStop: step.stopReason ?? null
+  }));
+}
+async function trackSpawn($, e, next) {
+  const spawned = await next(e);
+  if (spawned.deny !== void 0) return spawned;
+  const id = e.resume?.agentId ?? spawned.agentId;
+  if (id !== void 0) {
+    const now = await $.clock.now();
+    const row2 = newRow({
+      id,
+      parentId: e.parentAgentId ?? null,
+      type: e.subagentType,
+      description: e.description,
+      prompt: e.prompt,
+      isTeammate: e.isTeammate === true,
+      model: spawned.model
+    }, now);
+    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
+    if (!isKnown) await countAgentType($, row2.type);
+    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
+    await addStepMark($, stepMarkOf(row2));
+    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
+  }
+  return spawned;
+}
+async function finishLoop($, id) {
+  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
+}
+async function refreshLiveAgents($, rows, now) {
+  const listed = await $.agent.list();
+  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
+    await updateAgents($, (current) => refreshAgents(current, listed, now));
+  }
+}
+
 // hooks/kit/effects.ts
-import { atom as atom9, read as read9, update as update9 } from "claude-code";
+import { atom as atom7, read as read7, update as update7 } from "claude-code";
 
 // hooks/kit/constants.ts
 var KIT_FILE = ".claude/kit/settings.json";
@@ -4573,9 +4265,9 @@ function kitPassScore(values) {
 
 // hooks/kit/effects.ts
 var INITIAL_KIT = { values: null };
-var kitAtom = atom9({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+var kitAtom = atom7({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
 function readKit($) {
-  return read9($, kitAtom);
+  return read7($, kitAtom);
 }
 async function readKitScoreLevel($) {
   const { values } = await readKit($);
@@ -4589,14 +4281,14 @@ async function refreshKit($) {
   if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
   const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
   if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
-  await update9($, kitAtom, () => next).catch(() => void 0);
+  await update7($, kitAtom, () => next).catch(() => void 0);
 }
 
 // hooks/cache/effects.ts
-import { atom as atom11, read as read11, update as update11 } from "claude-code";
+import { atom as atom9, read as read9, update as update9 } from "claude-code";
 
 // hooks/effort/effects.ts
-import { atom as atom10, read as read10, update as update10 } from "claude-code";
+import { atom as atom8, read as read8, update as update8 } from "claude-code";
 
 // hooks/effort/constants.ts
 var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
@@ -4636,7 +4328,7 @@ function entryOf2(settings, name) {
   return isRecord2(entry) ? entry : {};
 }
 function savedLevel(layers, name, model) {
-  for (const source of SOURCES2) {
+  for (const source of SOURCES) {
     const settings = layers[source] ?? {};
     const top = source !== "user" || model.readsUserTop ? settings.effortLevel : void 0;
     const level2 = levelIn(SAVED_LEVELS, entryOf2(settings, name).effortLevel) ?? levelIn(SAVED_LEVELS, top);
@@ -4645,7 +4337,7 @@ function savedLevel(layers, name, model) {
   return void 0;
 }
 function capOf(layers, name) {
-  const caps = SOURCES2.map((source) => {
+  const caps = SOURCES.map((source) => {
     const settings = layers[source] ?? {};
     return levelIn(EFFORT_LEVELS, entryOf2(settings, name).maxEffortLevel) ?? levelIn(EFFORT_LEVELS, settings.maxEffortLevel) ?? "max";
   });
@@ -4673,7 +4365,7 @@ function predictedEffort(input) {
 
 // hooks/effort/effects.ts
 var INITIAL_PICK = { sessionLevel: null };
-var pickAtom = atom10({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
+var pickAtom = atom8({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
 var effortMemory = {
   lastModel: null,
   generation: 0,
@@ -4682,9 +4374,9 @@ var effortMemory = {
 };
 async function predictFor($, model, typed) {
   const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
+  for (const source of SOURCES) layers[source] = await $.settings.read({ source }).catch(() => ({}));
   const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
-  const { sessionLevel } = await read10($, pickAtom);
+  const { sessionLevel } = await read8($, pickAtom);
   return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
 }
 async function guessEffort($, typed) {
@@ -4723,7 +4415,7 @@ async function trackEffortCommand($, e, next) {
     }
     effortMemory.pickerBase = void 0;
     const sessionLevel = pick.kind === "session" ? pick.level : null;
-    await update10($, pickAtom, () => ({ sessionLevel }));
+    await update8($, pickAtom, () => ({ sessionLevel }));
     await releaseEffort($);
     await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
   } catch {
@@ -4757,15 +4449,15 @@ var INITIAL_CACHE = {
   sessionCounts: { read: 0, write: 0, input: 0 },
   toastedForRequestAt: null
 };
-var cacheAtom = atom11({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
+var cacheAtom = atom9({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
 function readCache($) {
-  return read11($, cacheAtom);
+  return read9($, cacheAtom);
 }
 function updateCache($, change) {
-  return update11($, cacheAtom, change);
+  return update9($, cacheAtom, change);
 }
 function resetCache($) {
-  return update11($, cacheAtom, () => INITIAL_CACHE);
+  return update9($, cacheAtom, () => INITIAL_CACHE);
 }
 async function readCacheConfig($) {
   const config = {
@@ -4839,6 +4531,314 @@ async function addCacheRequest($, usage, at) {
 }
 async function takeResumeRate($, usd, tokens, model) {
   await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
+}
+
+// hooks/handoff/effects.ts
+import { atom as atom11, read as read11, update as update11 } from "claude-code";
+
+// hooks/context/effects.ts
+import { atom as atom10, read as read10, update as update10 } from "claude-code";
+var INITIAL_PARTS = NO_PARTS;
+var partsAtom = atom10({ plugin: "alfred-mods", key: "parts" }, INITIAL_PARTS, { shape: "parts-3" });
+function readParts($) {
+  return read10($, partsAtom);
+}
+function updateParts($, change) {
+  return update10($, partsAtom, change);
+}
+function resetParts($) {
+  return update10($, partsAtom, () => INITIAL_PARTS);
+}
+var breakdownMemory = { lastAt: null };
+var linkMemory = { ends: [] };
+function linkEnds() {
+  return linkMemory.ends;
+}
+async function findLinkedRules($, breakdown, root) {
+  const unplaced = (breakdown.memoryFiles ?? []).filter((memoryFile) => memoryFile.type !== "AutoMem" && ruleName(memoryFile.path, memoryFile.type) === null && !/^CLAUDE(\.local)?\.md$/.test(baseName(memoryFile.path)));
+  linkMemory.ends = [];
+  if (unplaced.length === 0) return /* @__PURE__ */ new Set();
+  const ends = [];
+  const walk = async (dir, depth) => {
+    const entries = await $.fs.list(dir).catch(() => []);
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isLink) {
+        const real = (await $.fs.stat(path, { resolve: true }).catch(() => void 0))?.realPath;
+        if (real !== void 0) ends.push(folderKey(real));
+      } else if (entry.kind === "dir" && depth < 3) await walk(path, depth + 1);
+    }
+  };
+  await walk(`${folderKey(root)}/.claude/rules`, 0);
+  linkMemory.ends = ends;
+  const found = /* @__PURE__ */ new Set();
+  if (ends.length === 0) return found;
+  for (const memoryFile of unplaced) {
+    const real = (await $.fs.stat(memoryFile.path, { resolve: true }).catch(() => void 0))?.realPath;
+    const file = real === void 0 ? null : slashed(real);
+    if (file !== null && ends.some((end) => file === end || file.startsWith(`${end}/`))) found.add(memoryFile.path);
+  }
+  return found;
+}
+async function readBreakdown($) {
+  let breakdown;
+  try {
+    breakdown = (await $.session.usage({ breakdown: "summary" })).context.breakdown;
+  } catch {
+    return null;
+  }
+  if (breakdown === void 0) return null;
+  const now = await $.clock.now();
+  const cwd = await $.session.cwd();
+  const root = await readRootOrCwd($);
+  const linked = await findLinkedRules($, breakdown, root);
+  const next = partsOf(breakdown, cwd, now, linked, root, linkEnds());
+  breakdownMemory.lastAt = now;
+  await updateParts($, () => next);
+  return breakdown;
+}
+function readBreakdownSoon($) {
+  $.clock.after(0, () => {
+    readBreakdown($).catch(() => void 0);
+  });
+}
+async function trackRuleLoad($, e, next) {
+  if (e.agent_id === void 0 && (e.load_reason === "path_glob_match" || e.load_reason === "nested_traversal")) {
+    const root = await readRootOrCwd($);
+    const entry = ruleEntry(e.file_path, e.memory_type, root, linkEnds()) ?? (e.load_reason === "path_glob_match" ? assumedRuleEntry(e.file_path, e.memory_type, root) : null);
+    if (entry !== null) await addPathRules($, [entry]);
+  }
+  return next(e);
+}
+async function isBreakdownStale($) {
+  return breakdownMemory.lastAt === null || await $.clock.now() - breakdownMemory.lastAt > 6e4;
+}
+function forgetBreakdown() {
+  breakdownMemory.lastAt = null;
+}
+
+// hooks/handoff/effects.ts
+var INITIAL_HANDOFF = {
+  mode: "ask",
+  threshold: 80,
+  compactPoint: null,
+  handledStep: null,
+  isAskUp: false,
+  lastSave: null,
+  stackStatus: { state: "none", reason: null }
+};
+var handoffAtom = atom11({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
+function readHandoff($) {
+  return read11($, handoffAtom);
+}
+function updateHandoff($, change) {
+  return update11($, handoffAtom, change);
+}
+function resetHandoff($) {
+  return update11($, handoffAtom, () => INITIAL_HANDOFF);
+}
+var handoffMemory = {
+  stoodDown: false,
+  rearm: false,
+  pointKey: null,
+  saving: null,
+  savedStep: null,
+  armedAt: null,
+  // The reads of the compaction point that gave no breakdown, for one model and window
+  pointMiss: { key: null, count: 0 }
+};
+async function rearmAfterCompaction($) {
+  handoffMemory.rearm = true;
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function applyHandoffSetting($) {
+  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
+  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
+}
+async function compactPointOf($, window) {
+  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
+  const known = (await readHandoff($)).compactPoint;
+  if (handoffMemory.pointKey === key2 && known !== null) return known;
+  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
+  const breakdown = await readBreakdown($);
+  if (breakdown === null) {
+    const count2 = ++handoffMemory.pointMiss.count;
+    const point2 = count2 >= 3 ? window : null;
+    if (point2 !== null) handoffMemory.pointKey = key2;
+    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
+    return window;
+  }
+  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
+  handoffMemory.pointKey = key2;
+  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
+  return point;
+}
+function startSave($, by) {
+  if (handoffMemory.saving !== null) return handoffMemory.saving;
+  const saving = new Promise((resolve) => {
+    $.clock.after(0, () => {
+      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
+        handoffMemory.saving = null;
+      });
+    });
+  });
+  handoffMemory.saving = saving;
+  return saving;
+}
+async function writeHandoffFile($, by) {
+  const at = await $.clock.now();
+  const before = await readHandoff($);
+  let result;
+  let percent = null;
+  try {
+    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
+    else {
+      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
+      const input = await readSaveInput($, at, git);
+      percent = input.percent;
+      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
+      result = { at, isOk: true, reason: null };
+    }
+  } catch (err) {
+    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
+  }
+  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
+  if (!result.isOk) {
+    toast($, TOASTS.failed(result.reason ?? "unknown"));
+    return result;
+  }
+  handoffMemory.savedStep = (await readHandoff($)).handledStep;
+  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
+  if (by === "compact") toast($, TOASTS.compacting());
+  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
+  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
+  return result;
+}
+async function isForeignFile($) {
+  if (!await $.fs.exists(HANDOFF_PATH)) return false;
+  let text;
+  try {
+    text = await $.fs.read(HANDOFF_PATH);
+  } catch {
+    return true;
+  }
+  return text.split("\n")[0]?.trimEnd() !== MARKER;
+}
+async function readSaveInput($, at, git) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const session = await readSession($);
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
+  let plan = credited === "tasks" ? "tasks" : null;
+  let scores = null;
+  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
+    const view = (await planViewOf($, plans, items, credited, at)).view;
+    if (view !== null) {
+      const steps = view.rows.map((row2) => ({
+        id: row2.step.id,
+        title: row2.step.title,
+        status: row2.step.status,
+        actualMs: row2.actualMs,
+        forecastMs: row2.forecastMs,
+        notes: row2.notes.length
+      }));
+      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
+      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
+      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
+      if (own !== void 0 && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
+      }
+    }
+  }
+  const counted = Object.values(await readStats($));
+  const isWorking = (await readLive($)).turnId !== null;
+  return {
+    at,
+    percent: handoffPercent(stored, usage),
+    threshold: stored.threshold,
+    session: await $.session.id(),
+    model: session.model,
+    git,
+    plan,
+    scores,
+    counts: {
+      turn: session.turnCount + (isWorking ? 1 : 0),
+      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
+      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
+      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
+      agents: (await readAgents($)).length,
+      costUsd: usage.costUsd,
+      isEstimate: usage.rateWindows.length > 0
+    }
+  };
+}
+async function saveNow($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+  void startSave($, "press");
+}
+async function dismissAsk($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function fillResumePrompt($) {
+  const at = handoffMemory.armedAt;
+  handoffMemory.armedAt = null;
+  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
+  const draft = await $.prompt.read();
+  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
+  else toast($, TOASTS.fallback(at));
+}
+async function stepHandoff($, tokens, window) {
+  if (tokens === void 0) return;
+  const percent = percentOf(tokens, await compactPointOf($, window));
+  const stored = await readHandoff($);
+  const steps = stepsOf(stored.threshold);
+  if (handoffMemory.rearm) {
+    handoffMemory.rearm = false;
+    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
+    return;
+  }
+  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
+  const step = nextStep(stored.handledStep, percent, steps);
+  if (step === null) return;
+  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
+  if (stored.mode === "ask") toast($, TOASTS.ask(step));
+  else void startSave($, "auto");
+}
+async function handoffStateLine($) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const percent = handoffPercent(stored, usage);
+  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
+  if (stored.stackStatus.state === "stood-down") {
+    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
+    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
+  }
+  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
+  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
+  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
+}
+async function followStatusFile($, text, id, inWindow) {
+  let found = text === null ? null : parseStatus(text, id);
+  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
+  const wasStoodDown = handoffMemory.stoodDown;
+  handoffMemory.stoodDown = found?.state === "stood-down";
+  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
+  await updateHandoff($, (current) => {
+    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
+    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
+  });
+  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
+  const usage = await readUsage($);
+  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
+}
+function savedStep() {
+  return handoffMemory.savedStep;
+}
+function forgetHandoffSteps() {
+  handoffMemory.rearm = false;
+  handoffMemory.savedStep = null;
 }
 
 // hooks/band/effects.ts
@@ -5029,7 +5029,7 @@ function installedPathOf(location) {
 }
 function decided(layers) {
   const out = /* @__PURE__ */ new Map();
-  for (const source of SOURCES2) {
+  for (const source of SOURCES) {
     const layer = layers[source];
     const enabled = isRecord2(layer) ? layer[ENABLED_KEY] : void 0;
     if (!isRecord2(enabled)) continue;
@@ -6518,6 +6518,17 @@ async function resetBandFooter($) {
   bandMemory.hasStatusLine = statusLine !== null && statusLine !== void 0;
 }
 
+// hooks/status/effects.ts
+function readStatusFile2($, keep = false) {
+  return readStatusFile($, keep, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
+}
+function readStatusAfterStartOver2($) {
+  return readStatusAfterStartOver($, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
+}
+function readStatusAfterPrompt2($, running) {
+  return readStatusAfterPrompt($, running, (read19) => followStatusFile($, read19.text, read19.id, read19.inWindow));
+}
+
 // hooks/apply/effects.ts
 async function applySettings($, isStart = false) {
   await applyRec($);
@@ -6773,7 +6784,7 @@ function startOver($, source, calls, pending) {
     await refreshAccount($, true);
     await refreshKit($);
     if (!isClear) await markResumed($);
-    await readStatusAfterStartOver($);
+    await readStatusAfterStartOver2($);
     if (isClear) await fillResumePrompt($);
     const now = await $.clock.now();
     await restartPlanWatch($, now);
@@ -6809,7 +6820,7 @@ async function followSessionStart($, e, next, calls, pending) {
   await readCacheConfig($);
   if (e.source !== "startup") return next(e);
   const result = await next(e);
-  await readStatusFile($).catch(() => void 0);
+  await readStatusFile2($).catch(() => void 0);
   return result;
 }
 async function startSession($, e, next, calls, pending, isLeftOut) {
@@ -6825,7 +6836,7 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
   await seedMcp($, tickMemory.startedAt, isLeftOut).catch(() => void 0);
   await refreshKit($);
   await rememberStartRoot($);
-  await readStatusFile($);
+  await readStatusFile2($);
   forgetMidTurnRead();
   conversationMemory.id = await $.session.id();
   $.clock.every(TICK_MS, () => {
@@ -6848,7 +6859,7 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
     await startPlanWatch($, now);
     $.clock.every(FILE_POLL_MS, () => {
       queuePlanReload($, pending);
-      loadAndApply($).catch(() => void 0).then(() => readStatusFile($)).catch(() => void 0);
+      loadAndApply($).catch(() => void 0).then(() => readStatusFile2($)).catch(() => void 0);
       pollPlace($).catch(() => void 0);
     });
     schedulePlanReload($, pending);
@@ -8600,7 +8611,7 @@ export const register = (on, options) => {
     on("prompt.attachment", ($, e, next) => recordAttachment($, e, next)).catch(($, e, next) => next(e));
   }
   on("session.start", ($, e, next) => startSession($, e, next, calls, pending, isLeftOut)).catch(($, e, next) => next(e));
-  on("prompt.submit", ($, e, next) => readStatusAfterPrompt($, trackPrompt($, e, next, calls, pending))).catch(($, e, next) => next(e));
+  on("prompt.submit", ($, e, next) => readStatusAfterPrompt2($, trackPrompt($, e, next, calls, pending))).catch(($, e, next) => next(e));
   on("turn.start", ($, e, next) => trackTurnStart($, e, next)).catch(($, e, next) => next(e));
   on("turn.step", async function* ($, e, next) {
     return yield* trackTurnStep($, e, next, pending);

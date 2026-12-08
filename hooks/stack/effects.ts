@@ -3,11 +3,10 @@
 // stored, which outlives a reload.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
-import type { Stack } from './types'
+import type { Stack, StatusRead } from './types'
 import { statusPaths } from '../handoff/handoff'
 import { REREAD_AFTER_START_OVER_MS, STACK_TOASTS } from './constants'
 import { NO_FILE, UNREADABLE, fillReady, fillToast, parseStack } from './stack'
-import { followStatusFile } from '../handoff/effects'
 
 const INITIAL_STACK: Stack = {
   state: 'none', reason: null, fullContext: null, model: null, window: null, resumeAt: null, hasNoOffer: false, autoRun: null, scorer: null, autoCompact: null, plan: null,
@@ -45,9 +44,10 @@ export async function rememberStartRoot($: EngineInterface): Promise<void> {
   stackMemory.startRoot = await $.session.root().catch(() => null)
 }
 
-// Reads run one at a time; each resolves to whether the session's status file exists
-export function readStatusFile($: EngineInterface, keep = false): Promise<boolean> {
-  const next = stackMemory.reading.then(() => readStatusFileNow($, keep))
+// Reads run one at a time; each resolves to whether the session's status file exists. `after` runs inside the read's
+// place in the queue, once the stack is written, with what the read found
+export function readStatusFile($: EngineInterface, keep: boolean, after: (read: StatusRead) => Promise<void>): Promise<boolean> {
+  const next = stackMemory.reading.then(() => readStatusFileNow($, keep, after))
   stackMemory.reading = next.catch(() => false)
   return next
 }
@@ -55,7 +55,7 @@ export function readStatusFile($: EngineInterface, keep = false): Promise<boolea
 // The stack's status file for this session, one read for both atoms. F8's stand-down (Decision 13): a missing or
 // unreadable file is no file, unless `keep` or the window holds a stand-down across a /clear until a later read. The
 // `stack` atom (Phase 5): no file, unreadable, ignored with Phase 4's reason, or used field by field.
-async function readStatusFileNow($: EngineInterface, keep: boolean): Promise<boolean> {
+async function readStatusFileNow($: EngineInterface, keep: boolean, after: (read: StatusRead) => Promise<void>): Promise<boolean> {
   const id = await $.session.id()
   const root = await $.session.root().catch(() => null)
   const now = await $.clock.now()
@@ -75,7 +75,7 @@ async function readStatusFileNow($: EngineInterface, keep: boolean): Promise<boo
     break
   }
   await writeStackFrom($, { exists, text, id, now, inWindow })
-  await followStatusFile($, text, id, inWindow)
+  await after({ exists, text, id, inWindow })
   return exists
 }
 
@@ -123,19 +123,21 @@ export function openKeepWindow(until: number): void {
 }
 
 // After a start-over: this read, finding no file, reads once more at 2 s
-export async function readStatusAfterStartOver($: EngineInterface): Promise<void> {
-  if (!(await readStatusFile($, true))) {
+export async function readStatusAfterStartOver($: EngineInterface, after: (read: StatusRead) => Promise<void>): Promise<void> {
+  if (!(await readStatusFile($, true, after))) {
     stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
       stackMemory.reread = null
-      readStatusFile($).catch(() => undefined)
+      readStatusFile($, false, after).catch(() => undefined)
     })
   }
 }
 
 // After a prompt: `next` runs the UserPromptSubmit settings hooks, where Alfred Code writes its modes, so the file is
 // read once the hook that called `next` has its result; the read runs on, and the prompt is not held for it
-export async function readStatusAfterPrompt<Result>($: EngineInterface, running: Promise<Result>): Promise<Result> {
+export async function readStatusAfterPrompt<Result>(
+  $: EngineInterface, running: Promise<Result>, after: (read: StatusRead) => Promise<void>,
+): Promise<Result> {
   const result = await running
-  readStatusFile($).catch(() => undefined)
+  readStatusFile($, false, after).catch(() => undefined)
   return result
 }

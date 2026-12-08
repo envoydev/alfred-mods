@@ -28,7 +28,7 @@ import { followSessionStart, startSession } from './lifecycle/effects'
 import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
 import { trackEffortCommand } from './effort/effects'
-import { readStatusAfterPrompt } from './stack/effects'
+import { readStatusAfterPrompt } from './status/effects'
 
 export const register: Register = (on, options) => {
   // The person's word that a managed plugin sends these events on past the mod: Claude Code then tells the model, once

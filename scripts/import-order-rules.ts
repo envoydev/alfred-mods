@@ -21,7 +21,6 @@ export const KNOWN: readonly KnownImport[] = [
     { from: 'session', to: 'rec', task: 8 },
     { from: 'session', to: 'lifecycle', task: 8 },
     { from: 'session', to: 'prompt', task: 8 },
-    { from: 'stack', to: 'handoff', task: 6 },
     { from: 'tools', to: 'statusline', task: 7 },
 ];
 
