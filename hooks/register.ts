@@ -14,7 +14,7 @@ import { isPlanRunning } from './plan/plan'
 import { trackSkillPrompt, drawToolGroup, drawToolResult, drawToolUse, notePermissionRequest, notePromptMode, noteToolCheck, noteToolFailure, noteToolDuration } from './tools/effects'
 import { notePermissionDenied, trackToolCall } from './calls/effects'
 import { trackModelSwitch, trackModelSwitchAsk } from './cache/effects'
-import { runHandoffCommand, trackCompaction } from './compaction/effects'
+import { trackCompaction } from './compaction/effects'
 import { maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage } from './rec/effects'
 import { drawBandAbove, drawBandAboveFailed, drawBandUnder, drawBandUnderFailed, drawSpinner } from './band/effects'
 import { trackRuleLoad } from './context/effects'
@@ -22,7 +22,7 @@ import { drawInspectPane } from './inspect/effects'
 import { drawSetupPane, runConfigureCommand, runInitCommand, runUpdateCommand } from './setup/effects'
 import type { ToolCall } from './tools/types'
 import type { Pending } from './core/types'
-import { answerInspect, answerRec, drawRecPaneSynced, reloadSettingsSoon } from './apply/effects'
+import { answerHandoff, answerInspect, answerRec, drawRecPaneSynced, reloadSettingsSoon } from './apply/effects'
 import { followSessionStart, startSession } from './lifecycle/effects'
 import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
@@ -151,7 +151,7 @@ export const register: Register = (on, options) => {
   // '/auto-handoff [ask|auto|off|at <percent>|now]': the mode and the first ask are settings values (S5) that ask, auto,
   // off and at <percent> write into the user file (the user's ruling, 2026-11-12); a bare form reads the files first
   // and prints the state with each value's source, and while Alfred Code owns the handoff, its state alone
-  on('command.run', { command: 'auto-handoff' }, ($, e) => runHandoffCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/auto-handoff', next.error.kind) }))
+  on('command.run', { command: 'auto-handoff' }, ($, e) => answerHandoff($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/auto-handoff', next.error.kind) }))
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => drawBandAbove($, e, next, pending, isLeftOut)).catch(($, e, next) => drawBandAboveFailed($, e, next))
 

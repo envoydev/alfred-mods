@@ -6003,7 +6003,7 @@ async function saveThenCompact($, pending) {
   }
   await compactNow($, pending);
 }
-async function runHandoffCommand($, e, pending) {
+async function runHandoffCommand($, e, pending, refresh) {
   const args = e.args.trim().toLowerCase();
   if (args === "now") {
     await saveNow($);
@@ -6028,8 +6028,7 @@ async function runHandoffCommand($, e, pending) {
 ${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
     return { text: mask(await writeUserField($, "handoffAt", percent)) };
   }
-  await loadSettings($);
-  await applyHandoffSetting($);
+  await refresh();
   const state = await handoffStateLine($);
   const from = resolvedSettings()?.from;
   const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
@@ -7712,6 +7711,9 @@ function answerRec($, e) {
 function answerInspect($, e) {
   return runInspectCommand($, e, () => loadAndApply($));
 }
+function answerHandoff($, e, pending) {
+  return runHandoffCommand($, e, pending, () => loadAndApply($));
+}
 function drawRecPaneSynced($, e) {
   return drawRecPane($, e, () => syncStatusLine($));
 }
@@ -8710,7 +8712,7 @@ export const register = (on, options) => {
   on("command.run", { command: "alfred-mods:init" }, ($, e) => runInitCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:init", next.error.kind) }));
   on("command.run", { command: "alfred-mods:configure" }, ($, e) => runConfigureCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:configure", next.error.kind) }));
   on("command.run", { command: "alfred-mods:update" }, ($, e) => runUpdateCommand($, e)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:update", next.error.kind) }));
-  on("command.run", { command: "auto-handoff" }, ($, e) => runHandoffCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/auto-handoff", next.error.kind) }));
+  on("command.run", { command: "auto-handoff" }, ($, e) => answerHandoff($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/auto-handoff", next.error.kind) }));
   on("ui.render", { component: "AbovePrompt" }, ($, e, next) => drawBandAbove($, e, next, pending, isLeftOut)).catch(($, e, next) => drawBandAboveFailed($, e, next));
   on("ui.render", { component: "PromptHint" }, ($, e, next) => drawBandUnder($, e, next, pending, isLeftOut)).catch(($, e, next) => drawBandUnderFailed($, e, next));
   on("ui.render", { component: "Spinner" }, ($, e, next) => drawSpinner($, e, next)).catch(($, e, next) => recLevel() === "off" ? next(e) : next({ ...e, props: { ...e.props, word: SPINNER_WORD, message: null } }));

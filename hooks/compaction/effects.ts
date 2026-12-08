@@ -8,10 +8,10 @@ import { retellRecNote } from '../rec/effects'
 import { noteCompaction } from '../session/effects'
 import { armCacheToast, markCompacted } from '../cache/effects'
 import { readBreakdownSoon } from '../context/effects'
-import { dismissAsk, handoffStateLine, applyHandoffSetting, readHandoff, rearmAfterCompaction, saveNow, savedStep, startSave } from '../handoff/effects'
+import { dismissAsk, handoffStateLine, readHandoff, rearmAfterCompaction, saveNow, savedStep, startSave } from '../handoff/effects'
 import { HANDOFF_PATH, MODES, handoffUsage, isThreshold } from '../handoff/handoff'
 import { mask } from '../rec/mask'
-import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
+import { isConfigDirSet, resolvedSettings, writeUserField } from '../settings/effects'
 import { sourceFileName, sourceLabel } from '../settings/settings'
 
 // A main-loop compaction that stands: counted, and the cache cold, as its cached prefix is gone; a compaction can drop
@@ -67,7 +67,8 @@ export async function saveThenCompact($: EngineInterface, pending: Pending): Pro
   await compactNow($, pending)
 }
 
-export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'auto-handoff' }>, pending: Pending) {
+// `refresh` reads the settings and applies them, so a change the bare command sees first is shown and told at once
+export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'auto-handoff' }>, pending: Pending, refresh: () => Promise<void>) {
   const args = e.args.trim().toLowerCase()
   if (args === 'now') {
     await saveNow($)
@@ -93,8 +94,7 @@ export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'com
     if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.\n${handoffUsage(sourceFileName('user', isConfigDirSet()))}` }
     return { text: mask(await writeUserField($, 'handoffAt', percent)) }
   }
-  await loadSettings($)
-  await applyHandoffSetting($)
+  await refresh()
   const state = await handoffStateLine($)
   const from = resolvedSettings()?.from
   const sources = (await readHandoff($)).stackStatus.state === 'stood-down' || from === undefined

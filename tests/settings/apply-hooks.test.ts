@@ -63,6 +63,15 @@ test('a word added in the REC words pane reaches the status line at once, with n
   await ui.unmount()
 })
 
+test('bare /auto-handoff tells a REC level it sees first, once', async ($, on) => {
+  const { toasts, clock, sources } = await start($, on, { sources: { user: mod({ rec: 'off' }) } })
+  sources.user['alfred-mods'] = { rec: 'on' }
+  await command($, 'auto-handoff', '')
+  expect(toasts).toEqual([REC_ON])
+  await clock.advance(30_000)
+  expect(toasts).toEqual([REC_ON])
+})
+
 test('two applies close together tell a REC change once', async ($, on) => {
   const { toasts, clock, sources } = await start($, on)
   sources.user['alfred-mods'] = { rec: 'on' }

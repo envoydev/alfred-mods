@@ -6,6 +6,7 @@ import { loadSettings, recInForce } from '../settings/effects'
 import { recStatus } from '../rec/rec'
 import { applyRec, drawRecPane, noteRecLevel, recWordCount, runRecCommand } from '../rec/effects'
 import { runInspectCommand } from '../inspect/effects'
+import { runHandoffCommand } from '../compaction/effects'
 import { applyQuiet } from '../tools/effects'
 import { applyBandSetting } from '../band/effects'
 import { applyHandoffSetting } from '../handoff/effects'
@@ -38,13 +39,17 @@ export function reloadSettingsSoon($: EngineInterface, e: HookInput<'classic.Con
   return next(e)
 }
 
-// /rec, /inspect and the REC words pane, each followed by the apply or the status line sync that shows what it read or changed
+// /rec, /inspect, /auto-handoff and the REC words pane, each followed by the apply or the status line sync that shows what it read or changed
 export function answerRec($: EngineInterface, e: Parameters<typeof runRecCommand>[1]) {
   return runRecCommand($, e, () => loadAndApply($))
 }
 
 export function answerInspect($: EngineInterface, e: Parameters<typeof runInspectCommand>[1]) {
   return runInspectCommand($, e, () => loadAndApply($))
+}
+
+export function answerHandoff($: EngineInterface, e: Parameters<typeof runHandoffCommand>[1], pending: Parameters<typeof runHandoffCommand>[2]) {
+  return runHandoffCommand($, e, pending, () => loadAndApply($))
 }
 
 export function drawRecPaneSynced($: EngineInterface, e: Parameters<typeof drawRecPane>[1]) {
