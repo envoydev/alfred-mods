@@ -53,7 +53,9 @@ its tests to the run or takes it past `claude plugin test`'s limit of 1000 test 
 - `hooks/hooks.json` names the one module, `../dist/register.mjs`, the bundle of `hooks/register.ts` (the wiring only,
   each `on(...)` calling one function of a feature folder). `dist/` is committed: `register.mjs` and its `register.d.mts`.
 - `hooks/<folder>/` - one feature each (`band`, `inspect`, `handoff`, `plan`, `tools`, `agents`, `cache`, ...):
-  `types.ts`, logic files that take no `$`, and `effects.ts`, the folder's only file that touches `$`.
+  `types.ts`, logic files that take no `$`, and `effects.ts`, the folder's only file that touches `$`. A flow folder
+  (`apply`, `calls`, `compaction`, `status`, `turn`) holds handlers whose work reaches several features, and owns no
+  atom and no module memory.
 - `tests/` - each hook's `*.test.ts` at the same path as its source, with shared helpers in `tests/kit.ts`.
 - `types/` - the mod's own `index.d.ts`; `scripts/validate.ts` and `scripts/test.ts` - the validate and test runs,
   on Node's type stripping, `scripts/shipped-copy.ts`, the copy both run on, and `scripts/build.ts`, the bundle build;
@@ -137,6 +139,9 @@ its tests to the run or takes it past `claude plugin test`'s limit of 1000 test 
   file (checked 2026-11-13, Claude Code 2.1.323), so each `$.state` atom is made, read and updated in one
   `hooks/<folder>/effects.ts`, and other folders call its exported functions. A logic file takes no `$`. A stored
   field renamed means its atom's `shape` tag moves; a `$.store` key or a stored value's field is never renamed.
+- **The imports between `effects.ts` files follow one order** (`ORDER` in `scripts/import-order-rules.ts`): a folder
+  imports only an earlier one, so the graph has no cycle. `npm test` runs the check first (`scripts/import-order.ts`)
+  and fails an import against the order; a new folder takes its place in `ORDER` in the same change.
 - **A relative import names its file with no extension** (`from './format'` for `format.ts`), in `hooks/` and
   `tests/`. From Claude Code 2.1.323 `claude plugin validate` type-checks every file on its own options and fails
   `--strict` on a `.ts` path (TS5097), whatever `tsconfig.json` says; validate, `claude plugin test` and the loader
