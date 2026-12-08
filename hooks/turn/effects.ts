@@ -88,8 +88,13 @@ export async function* trackTurnStep($: EngineInterface, e: HookInput<'turn.step
 }
 
 export async function trackTurnEnd($: EngineInterface, e: HookInput<'turn.complete'>, next: HookNext<'turn.complete'>, pending: Pending) {
-  const done = await next(e)
-  if (e.agentId === undefined) endTurnRecord()
+  let done: Awaited<ReturnType<typeof next>>
+  try {
+    done = await next(e)
+  } finally {
+    // Before anything else can throw, so a failed hook beneath never leaves the main turn open
+    if (e.agentId === undefined) endTurnRecord()
+  }
   await closeLoopSlices($, pending, [e.agentId ?? 'main'], await $.clock.now(), false)
   if (e.agentId !== undefined && !(await readAgents($)).some(agentRow => agentRow.id === e.agentId)) {
     const id = e.agentId

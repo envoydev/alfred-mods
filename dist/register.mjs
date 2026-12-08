@@ -6667,6 +6667,11 @@ async function refreshKit($) {
 }
 
 // hooks/prompt/record.ts
+function carryPart(carry, part) {
+  const next = [...carry, part];
+  const over = Math.max(0, next.length - MAX_PARTS);
+  return { carry: next.slice(over), dropped: over };
+}
 function startRecord(typedChars, at, carried = []) {
   return carried.reduce(addPart, { startedAt: at, typedChars, parts: [], dropped: 0 });
 }
@@ -6704,7 +6709,7 @@ function addPart(record, part) {
 
 // hooks/prompt/effects.ts
 var promptAtom = atom14({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
-var promptMemory = { record: EMPTY_RECORD, flush: null, carry: [], isTurnOpen: false };
+var promptMemory = { record: EMPTY_RECORD, flush: null, carry: [], carryDropped: 0, isTurnOpen: false };
 function readPrompt($) {
   return read14($, promptAtom);
 }
@@ -6717,20 +6722,25 @@ async function writeRecord($, record) {
   promptMemory.record = record;
   await update14($, promptAtom, () => record);
 }
-function resetPrompt($) {
+function dropCarry() {
   promptMemory.carry = [];
+  promptMemory.carryDropped = 0;
+}
+function resetPrompt($, isAtPrompt = false) {
+  if (!isAtPrompt) dropCarry();
   promptMemory.isTurnOpen = false;
   return writeRecord($, EMPTY_RECORD);
 }
 function startTurnRecord($, typedChars, now) {
   const record = startRecord(typedChars, now, promptMemory.carry);
-  promptMemory.carry = [];
+  const dropped = promptMemory.carryDropped;
+  dropCarry();
   promptMemory.isTurnOpen = true;
-  return writeRecord($, record);
+  return writeRecord($, { ...record, dropped: record.dropped + dropped });
 }
 function endTurnRecord() {
   promptMemory.isTurnOpen = false;
-  promptMemory.carry = [];
+  dropCarry();
 }
 function scheduleFlush($) {
   if (promptMemory.flush !== null) return;
@@ -6752,7 +6762,11 @@ async function recordAttachment($, e, next) {
     }
     const part = partOf(e.type, e.origin, text, now);
     promptMemory.record = addPart(promptMemory.record, part);
-    if (!promptMemory.isTurnOpen) promptMemory.carry.push(part);
+    if (!promptMemory.isTurnOpen) {
+      const carried = carryPart(promptMemory.carry, part);
+      promptMemory.carry = carried.carry;
+      promptMemory.carryDropped += carried.dropped;
+    }
     scheduleFlush($);
   } catch {
   }
@@ -8422,7 +8436,7 @@ async function runTick($) {
   await readTranscriptIfDue($, now);
   await pollMcpIfDue($, now, tickMemory.startedAt);
 }
-async function resetState($) {
+async function resetState($, isAtPrompt) {
   forgetTurnSpend();
   await resetStats($);
   await resetFailures($);
@@ -8446,7 +8460,7 @@ async function resetState($) {
   await resetBlockers($);
   await resetParts($);
   await resetLoops($);
-  await resetPrompt($);
+  await resetPrompt($, isAtPrompt);
   forgetBreakdown();
   await resetTranscript($);
 }
@@ -8460,7 +8474,7 @@ function startOver($, source, calls, pending) {
     calls.clear();
     forgetRecNote();
     forgetHandoffSteps();
-    await resetState($);
+    await resetState($, source === "prompt");
     await keepMcp($);
     await loadAndApply($);
     await refreshAccount($, true);
@@ -8606,8 +8620,12 @@ async function* trackTurnStep($, e, next, pending) {
   return step;
 }
 async function trackTurnEnd($, e, next, pending) {
-  const done = await next(e);
-  if (e.agentId === void 0) endTurnRecord();
+  let done;
+  try {
+    done = await next(e);
+  } finally {
+    if (e.agentId === void 0) endTurnRecord();
+  }
   await closeLoopSlices($, pending, [e.agentId ?? "main"], await $.clock.now(), false);
   if (e.agentId !== void 0 && !(await readAgents($)).some((agentRow) => agentRow.id === e.agentId)) {
     const id = e.agentId;

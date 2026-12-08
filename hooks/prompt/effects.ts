@@ -8,7 +8,7 @@ import { refreshKit } from '../kit/effects'
 import { KIT_HOOK_EVENT } from '../kit/constants'
 import type { PromptPart, PromptRecord } from './types'
 import { EMPTY_RECORD, FLUSH_MS } from './constants'
-import { addPart, partOf, startRecord } from './record'
+import { addPart, carryPart, partOf, startRecord } from './record'
 
 const promptAtom = atom({ plugin: 'alfred-mods', key: 'prompt' } as const, EMPTY_RECORD, { shape: 'prompt-1' })
 
@@ -17,7 +17,7 @@ const promptAtom = atom({ plugin: 'alfred-mods', key: 'prompt' } as const, EMPTY
 // $.state and starts a record afresh at the next turn.
 // The engine raises a turn's attachments before its turn.start, which writes a fresh record: `carry` holds the parts raised
 // while no main turn is open, and the next turn start puts them in its record.
-const promptMemory = { record: EMPTY_RECORD, flush: null as Timer | null, carry: [] as PromptPart[], isTurnOpen: false }
+const promptMemory = { record: EMPTY_RECORD, flush: null as Timer | null, carry: [] as PromptPart[], carryDropped: 0, isTurnOpen: false }
 
 export function readPrompt($: EngineInterface): Promise<PromptRecord> {
   return read($, promptAtom)
@@ -34,9 +34,15 @@ async function writeRecord($: EngineInterface, record: PromptRecord): Promise<vo
   await update($, promptAtom, () => record)
 }
 
-// A start-over (a /clear, a resume, a branch): the record and any flush waiting for it are dropped
-export function resetPrompt($: EngineInterface): Promise<void> {
+function dropCarry(): void {
   promptMemory.carry = []
+  promptMemory.carryDropped = 0
+}
+
+// A start-over (a /clear, a resume, a branch): the record and any flush waiting for it are dropped. One found at a prompt
+// keeps the parts raised for that prompt, as they belong to the new conversation's first turn
+export function resetPrompt($: EngineInterface, isAtPrompt = false): Promise<void> {
+  if (!isAtPrompt) dropCarry()
   promptMemory.isTurnOpen = false
   return writeRecord($, EMPTY_RECORD)
 }
@@ -44,15 +50,16 @@ export function resetPrompt($: EngineInterface): Promise<void> {
 // A main turn began: a new record with the parts raised before it, written at once
 export function startTurnRecord($: EngineInterface, typedChars: number, now: number): Promise<void> {
   const record = startRecord(typedChars, now, promptMemory.carry)
-  promptMemory.carry = []
+  const dropped = promptMemory.carryDropped
+  dropCarry()
   promptMemory.isTurnOpen = true
-  return writeRecord($, record)
+  return writeRecord($, { ...record, dropped: record.dropped + dropped })
 }
 
 // A main turn ended: the parts raised from now on belong to the next one
 export function endTurnRecord(): void {
   promptMemory.isTurnOpen = false
-  promptMemory.carry = []
+  dropCarry()
 }
 
 function scheduleFlush($: EngineInterface): void {
@@ -80,7 +87,11 @@ export async function recordAttachment($: EngineInterface, e: HookInput<'prompt.
     }
     const part = partOf(e.type, e.origin, text, now)
     promptMemory.record = addPart(promptMemory.record, part)
-    if (!promptMemory.isTurnOpen) promptMemory.carry.push(part)
+    if (!promptMemory.isTurnOpen) {
+      const carried = carryPart(promptMemory.carry, part)
+      promptMemory.carry = carried.carry
+      promptMemory.carryDropped += carried.dropped
+    }
     scheduleFlush($)
   } catch {
     // the mod's own recording failed: the engine's answer stands

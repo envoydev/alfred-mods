@@ -207,3 +207,46 @@ test('a /clear drops what was waiting to be carried', async ($, on) => {
   expect(record.typedChars).toBe(6)
   expect(record.parts).toEqual([])
 })
+
+test('a subagent\'s turn end leaves the main turn open, so its later parts are not carried', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await startTurn($, 'first')
+  await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 'a-t1', reason: 'answer', agentId: 'agent-1' })
+  await $.prompt.attachment(hookAttachment(HOOK_TEXT))
+  await endTurn($)
+  await startTurn($, 'second', 't2')
+  await clock.advance(FLUSH_MS)
+  expect((state.get('prompt') as PromptRecord).parts).toEqual([])
+})
+
+test('a start-over found at the prompt keeps the parts raised for that prompt', async ($, on) => {
+  const { clock, session } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await startTurn($, 'first')
+  await endTurn($)
+  session.id = 's2'
+  await $.prompt.attachment(hookAttachment(HOOK_TEXT))
+  await submitPrompt($, 'second')
+  await startTurn($, 'second', 't2')
+  await clock.advance(FLUSH_MS)
+  expect((state.get('prompt') as PromptRecord).parts.map(part => part.type)).toEqual(['hook_additional_context'])
+})
+
+test('parts waiting for the next turn are capped as a turn\'s are, and the rest counted', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  for (let i = 0; i < MAX_PARTS + 5; i++) await $.prompt.attachment(engineAttachment(`part ${i}`))
+  await startTurn($, 'hello')
+  await clock.advance(FLUSH_MS)
+  const record = state.get('prompt') as PromptRecord
+  expect(record.parts).toHaveLength(MAX_PARTS)
+  expect(record.dropped).toBe(5)
+  expect(record.parts[0]?.text).toBe('part 5')
+})

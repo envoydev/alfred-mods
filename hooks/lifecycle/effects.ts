@@ -92,7 +92,7 @@ async function runTick($: EngineInterface): Promise<void> {
   await pollMcpIfDue($, now, tickMemory.startedAt)
 }
 
-async function resetState($: EngineInterface): Promise<void> {
+async function resetState($: EngineInterface, isAtPrompt: boolean): Promise<void> {
   forgetTurnSpend()
   await resetStats($)
   await resetFailures($)
@@ -116,7 +116,7 @@ async function resetState($: EngineInterface): Promise<void> {
   await resetBlockers($)
   await resetParts($)
   await resetLoops($)
-  await resetPrompt($)
+  await resetPrompt($, isAtPrompt)
   forgetBreakdown()
   // Last, so a run that began before the start-over ends with no write and the next one reads the new conversation from 0
   await resetTranscript($)
@@ -143,7 +143,7 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
     // Its first reading steps afresh: a compaction's pending re-arm and the step saved at belong to the conversation
     // before
     forgetHandoffSteps()
-    await resetState($)
+    await resetState($, source === 'prompt')
     // The servers stay connected across it and no mcp.connect comes again
     await keepMcp($)
     await loadAndApply($)
