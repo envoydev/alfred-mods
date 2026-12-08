@@ -142,8 +142,8 @@ export const register: Register = (on, options) => {
 
   // '/alfred-mods:init [folder]', '/alfred-mods:configure [folder]' and '/alfred-mods:update': the plans folder, a
   // project setting written only here, and the files moved to it. The plugin's commands/ folder names each command; the
-  // hook answers it, and init and configure offer the same choices as buttons in a pane that closes only when the
-  // person closes it
+  // hook answers it, and init and configure offer the same choices as buttons in a pane that stays until the
+  // person closes it or a later init or configure resolves a folder
   on('command.run', { command: 'alfred-mods:init' }, ($, e) => runInitCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:init', next.error.kind) }))
   on('command.run', { command: 'alfred-mods:configure' }, ($, e) => runConfigureCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:configure', next.error.kind) }))
   on('command.run', { command: 'alfred-mods:update' }, ($, e) => runUpdateCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/alfred-mods:update', next.error.kind) }))

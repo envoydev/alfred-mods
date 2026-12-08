@@ -60,10 +60,18 @@ async function offerChoices($: EngineInterface): Promise<string> {
   return opened === undefined || opened.isPlaced ? text : `${text}\n${unplacedLine(opened.reason)}`
 }
 
+// An init or configure that resolves a folder answers in chat, so the pane an earlier no-answer init opened goes: on the
+// terminal's main screen nothing in it takes a press. A press never calls this.
+async function closeSetupPane($: EngineInterface): Promise<void> {
+  const panes = await $.ui.panes().catch(() => [])
+  if (panes.some(pane => pane.id === SETUP_PANE_ID)) await $.ui.close({ id: SETUP_PANE_ID }).catch(() => undefined)
+}
+
 // The two commands that take a folder differ in what they do with it: init also runs update, configure only writes
 async function writeFolder($: EngineInterface, verb: 'init' | 'configure', folder: PlansFolder, pending: Pending): Promise<string> {
   const chosen = await chooseFolder($, folder, pending)
   if (!chosen.ok) return chosen.why
+  await closeSetupPane($)
   if (verb === 'init') {
     const lines = [chosen.first, ...(await runUpdate($, chosen.folder))]
     // Read again once the update moved files into the folder
@@ -78,6 +86,7 @@ async function writeFolder($: EngineInterface, verb: 'init' | 'configure', folde
 async function keepFolder($: EngineInterface, verb: 'init' | 'configure'): Promise<string | null> {
   const inForce = plansFolderInForce()
   if (inForce.from === 'default') return null
+  await closeSetupPane($)
   const line = livesLine(inForce.folder, sourceFileName(inForce.from), verb === 'init')
   return verb === 'init' ? [line, ...(await runUpdate($, inForce.folder))].join('\n') : line
 }
