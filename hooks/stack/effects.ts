@@ -131,3 +131,11 @@ export async function readStatusAfterStartOver($: EngineInterface): Promise<void
     })
   }
 }
+
+// After a prompt: `next` runs the UserPromptSubmit settings hooks, where Alfred Code writes its modes, so the file is
+// read once the hook that called `next` has its result; the read runs on, and the prompt is not held for it
+export async function readStatusAfterPrompt<Result>($: EngineInterface, running: Promise<Result>): Promise<Result> {
+  const result = await running
+  readStatusFile($).catch(() => undefined)
+  return result
+}

@@ -28,6 +28,7 @@ import { followSessionStart, startSession } from './lifecycle/effects'
 import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
 import { trackEffortCommand } from './effort/effects'
+import { readStatusAfterPrompt } from './stack/effects'
 
 export const register: Register = (on, options) => {
   // The person's word that a managed plugin sends these events on past the mod: Claude Code then tells the model, once
@@ -95,7 +96,10 @@ export const register: Register = (on, options) => {
   // Your prompt, typed at the terminal or sent through Remote Control, waits for the turn that answers it: the engine
   // queues one typed during a turn, and a slash command may start no turn at all. It waits before `next`, as the
   // engine may start its turn before this hook resumes; a prompt dropped beneath leaves, one rewritten is re-keyed.
-  on('prompt.submit', ($, e, next) => trackPrompt($, e, next, calls, pending)).catch(($, e, next) => next(e))
+  // The loader takes one prompt.submit hook without a matcher, so the status read joins this one. Its `next` runs the
+  // UserPromptSubmit settings hooks, where Alfred Code writes its modes, so the file is read once they are done, not at
+  // the 30 s poll.
+  on('prompt.submit', ($, e, next) => readStatusAfterPrompt($, trackPrompt($, e, next, calls, pending))).catch(($, e, next) => next(e))
 
   on('turn.start', ($, e, next) => trackTurnStart($, e, next)).catch(($, e, next) => next(e))
 
