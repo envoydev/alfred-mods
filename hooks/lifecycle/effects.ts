@@ -7,7 +7,7 @@ import { readAgents, refreshLiveAgents, resetAgents, resetLoops } from '../agent
 import { notePermissionMode, resetBlockers, resetFailures, resetQuiet, resetStats } from '../tools/effects'
 import { refreshAccount } from '../account/effects'
 import { openKeepWindow, readStatusFile, readStatusAfterStartOver, rememberStartRoot, resetStack } from '../stack/effects'
-import { queuePlanReload, resetCredit, resetPlans, resetTasks, restartPlanWatch, schedulePlanReload, seedSessionTimes, startPlanWatch, readStoredTimes } from '../plan/effects'
+import { queuePlanReload, resetCredit, resetPlans, resetTasks, restartPlanWatch, schedulePlanReload, seedSessionTimes, startPlanWatch, pruneStoredTimes } from '../plan/effects'
 import { forgetRecNote, readRecHome, resetRec } from '../rec/effects'
 import { fillResumePrompt, forgetHandoffSteps, resetHandoff } from '../handoff/effects'
 import { isLive } from '../agents/agents'
@@ -19,7 +19,6 @@ import { pollPlace, readPlace } from '../place/effects'
 import { resetView } from '../inspect/effects'
 import type { ToolCall } from '../tools/types'
 import type { Pending, HookInput, HookNext } from '../core/types'
-import { staleKeys } from '../plan/steptime'
 import { resetPrompt } from '../prompt/effects'
 import { refreshKit } from '../kit/effects'
 import { readTranscriptIfDue, resetTranscript } from '../transcript/effects'
@@ -223,27 +222,31 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
     followConversation($, null, calls, pending).then(() => runTick($)).catch(() => undefined)
   })
   const now = await $.clock.now()
-  await pruneCost($, now)
-  for (const key of staleKeys(await readStoredTimes($), now)) await $.store.delete(key)
-  await seedSessionTimes($)
-  forgetStoredWindows()
-  // A process that starts on a conversation with prompts in it resumed one; a reload keeps $.state and its last reading
-  const isFresh = (await readUsage($)).readingAt === 0
-  const reading = await refreshUsage($, await readTodayUsd($, now))
-  await setCostBaseline($, reading)
-  await readStartFacts($)
-  if (isFresh && (await $.session.turns().catch(() => 0)) > 0) await markResumed($)
-  await readCacheConfig($)
-  // A reload keeps $.state but not the module's timer: a cache still warm gets its toast armed again
-  await armCacheToast($, pending)
-  // A plan's file must be written after this to run; a reload keeps the first start's time
-  await startPlanWatch($, now)
-  $.clock.every(30_000, () => {
-    queuePlanReload($, pending)
-    // The status file is read whatever the settings read did
-    loadSettings($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
-    pollPlace($).catch(() => undefined)
-  })
-  schedulePlanReload($, pending)
+  try {
+    await pruneCost($, now)
+    await pruneStoredTimes($, now)
+    await seedSessionTimes($)
+    forgetStoredWindows()
+    // A process that starts on a conversation with prompts in it resumed one; a reload keeps $.state and its last reading
+    const isFresh = (await readUsage($)).readingAt === 0
+    const reading = await refreshUsage($, await readTodayUsd($, now))
+    await setCostBaseline($, reading)
+    await readStartFacts($)
+    if (isFresh && (await $.session.turns().catch(() => 0)) > 0) await markResumed($)
+    await readCacheConfig($)
+    // A reload keeps $.state but not the module's timer: a cache still warm gets its toast armed again
+    await armCacheToast($, pending)
+  } finally {
+    // A plan's file must be written after this to run; a reload keeps the first start's time. A refused store or usage
+    // read above fails this hook after next, and the watch and the 30 s poll are still armed for the session
+    await startPlanWatch($, now)
+    $.clock.every(30_000, () => {
+      queuePlanReload($, pending)
+      // The status file is read whatever the settings read did
+      loadSettings($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
+      pollPlace($).catch(() => undefined)
+    })
+    schedulePlanReload($, pending)
+  }
   return started
 }

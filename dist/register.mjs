@@ -5304,6 +5304,9 @@ async function readStoredTimes($) {
   }
   return entries;
 }
+async function pruneStoredTimes($, now) {
+  for (const key2 of staleKeys(await readStoredTimes($), now)) await $.store.delete(key2);
+}
 async function planTimesOf($, files) {
   const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
   const times2 = {};
@@ -6723,24 +6726,27 @@ async function startSession($, e, next, calls, pending, isLeftOut) {
     followConversation($, null, calls, pending).then(() => runTick($)).catch(() => void 0);
   });
   const now = await $.clock.now();
-  await pruneCost($, now);
-  for (const key2 of staleKeys(await readStoredTimes($), now)) await $.store.delete(key2);
-  await seedSessionTimes($);
-  forgetStoredWindows();
-  const isFresh = (await readUsage($)).readingAt === 0;
-  const reading = await refreshUsage($, await readTodayUsd($, now));
-  await setCostBaseline($, reading);
-  await readStartFacts($);
-  if (isFresh && await $.session.turns().catch(() => 0) > 0) await markResumed($);
-  await readCacheConfig($);
-  await armCacheToast($, pending);
-  await startPlanWatch($, now);
-  $.clock.every(3e4, () => {
-    queuePlanReload($, pending);
-    loadSettings($).catch(() => void 0).then(() => readStatusFile($)).catch(() => void 0);
-    pollPlace($).catch(() => void 0);
-  });
-  schedulePlanReload($, pending);
+  try {
+    await pruneCost($, now);
+    await pruneStoredTimes($, now);
+    await seedSessionTimes($);
+    forgetStoredWindows();
+    const isFresh = (await readUsage($)).readingAt === 0;
+    const reading = await refreshUsage($, await readTodayUsd($, now));
+    await setCostBaseline($, reading);
+    await readStartFacts($);
+    if (isFresh && await $.session.turns().catch(() => 0) > 0) await markResumed($);
+    await readCacheConfig($);
+    await armCacheToast($, pending);
+  } finally {
+    await startPlanWatch($, now);
+    $.clock.every(3e4, () => {
+      queuePlanReload($, pending);
+      loadSettings($).catch(() => void 0).then(() => readStatusFile($)).catch(() => void 0);
+      pollPlace($).catch(() => void 0);
+    });
+    schedulePlanReload($, pending);
+  }
   return started;
 }
 
