@@ -3,7 +3,7 @@ import type { Tab } from './types'
 import { copyWhy, ordinalOf, outOfRange } from './commands'
 import { TAB_NAMES, bandHelp, inspectHelp } from './constants'
 import { oneLine, printable } from '../core/format'
-import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
+import { isConfigDirSet, resolvedSettings, writeUserField } from '../settings/effects'
 import { closePane, isNoColor, settlePresses, toast } from '../core/effects'
 import { isBreakdownStale, readBreakdownSoon, readParts } from '../context/effects'
 import { readAgents, readLoops } from '../agents/effects'
@@ -53,10 +53,10 @@ async function showPaneOn($: EngineInterface, tab: Tab, tabs: Tab[]): Promise<st
 }
 
 // '/inspect band [off|calm|full]': writes "band" into the user file, or names the mode in force and its source
-async function runBandCommand($: EngineInterface, word: string): Promise<string> {
+async function runBandCommand($: EngineInterface, word: string, refresh: () => Promise<void>): Promise<string> {
   const mode = BAND_MODES.find(bandMode => bandMode === word)
   if (mode !== undefined) return writeUserField($, 'band', mode)
-  await loadSettings($)
+  await refresh()
   const resolved = resolvedSettings()
   return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? 'default', '/band', isConfigDirSet())}. ${bandHelp(sourceFileName('user', isConfigDirSet()))}`
 }
@@ -119,11 +119,11 @@ async function toggleExpanded($: EngineInterface, id: string): Promise<void> {
     ? view.expandedIds.filter(expandedId => expandedId !== id) : [...view.expandedIds, id] }))
 }
 
-export async function runInspectCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'inspect' }>) {
+export async function runInspectCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'inspect' }>, refresh: () => Promise<void>) {
   const words = e.args.trim().split(/\s+/)
   const word = (words[0] ?? '').toLowerCase()
   if (word === 'close') return { text: await closePane($, 'inspect', 'inspect pane') }
-  if (word === 'band') return { text: mask(await runBandCommand($, (words[1] ?? '').toLowerCase())) }
+  if (word === 'band') return { text: mask(await runBandCommand($, (words[1] ?? '').toLowerCase(), refresh)) }
   if (word === 'show' || word === 'copy') return { text: mask(await runFailureCommand($, word, words[1])) }
   if (word === 'report') return { text: mask(await runReportCommand($, words[1])) }
   if (word === 'fill') return { text: await fillStackPrompt($) }

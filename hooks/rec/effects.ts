@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { RecLevel, RecNoteTaken, RecState } from './types'
 import { mask, maskSpans, recLevel, setRec } from './mask'
-import { isConfigDirSet, loadSettings, recInForce, writeUserField } from '../settings/effects'
+import { isConfigDirSet, recInForce, writeUserField } from '../settings/effects'
 import { LEVELS, addWord, parseWords, recNote, recHelp, recPaneLines, recStatus, recTest } from './rec'
 import type { MatchedInput, MatchedNext } from '../core/types'
 import { printable } from '../core/format'
@@ -82,17 +82,19 @@ export async function isRecOn($: EngineInterface): Promise<boolean> {
 }
 
 // An add or a remove reads the stored words again, applies its one change and writes, so no stale copy is written back
-async function addRecWord($: EngineInterface, raw: string): Promise<void> {
+async function addRecWord($: EngineInterface, raw: string, afterWord: () => Promise<void>): Promise<void> {
   const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw)
   if ('reason' in added) return applyRec($, added.reason)
   await $.store.set(WORDS_KEY, added.words)
   await applyRec($)
+  await afterWord()
 }
 
-async function removeRecWord($: EngineInterface, word: string): Promise<void> {
+async function removeRecWord($: EngineInterface, word: string, afterWord: () => Promise<void>): Promise<void> {
   const words = parseWords(await $.store.get(WORDS_KEY))
   await $.store.set(WORDS_KEY, words.filter(listed => listed.toLowerCase() !== word.toLowerCase()))
   await applyRec($)
+  await afterWord()
 }
 
 // A message row's text under REC: masked and printable, or null while REC is off or masking changes nothing
@@ -123,17 +125,19 @@ export async function maskQuestions($: EngineInterface, e: MatchedInput<'ui.rend
   return questions === e.props.questions ? next(e) : next({ ...e, props: { ...e.props, questions } })
 }
 
-export async function drawRecPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'rec' }>) {
+// `afterWord` runs once a word change has settled, so what shows the words outside the pane follows at once
+export async function drawRecPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'rec' }>, afterWord: () => Promise<void>) {
   const rec = await readRec($)
   const words = wordsMemory.words
   const press: Record<string, () => unknown> = {}
-  if (rec.level === 'off') words.forEach((listed, i) => { press[`remove-${i}`] = () => removeRecWord($, listed) })
+  if (rec.level === 'off') words.forEach((listed, i) => { press[`remove-${i}`] = () => removeRecWord($, listed, afterWord) })
   const note = rec.note === null ? [] : [[{ text: rec.note, tone: 'warn' as const }]]
-  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void settlePress($, () => addRecWord($, value))() } }
+  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void settlePress($, () => addRecWord($, value, afterWord))() } }
   return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }
 
-export async function runRecCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'rec' }>) {
+// `refresh` reads the settings and applies them, so a level the command shows is the level in force
+export async function runRecCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'rec' }>, refresh: () => Promise<void>) {
   const word = e.args.trim().toLowerCase()
   const target = LEVELS.find(level => level === word)
   if (target !== undefined) return { text: mask(await writeUserField($, 'rec', target)) }
@@ -142,8 +146,7 @@ export async function runRecCommand($: EngineInterface, e: MatchedInput<'command
     const opened = await $.ui.open({ id: 'rec', title: 'REC words', focus: true, closeOnEscape: true })
     return { text: opened.isPlaced ? 'Opened the REC words pane.' : `The REC words pane is open but not drawn: ${opened.reason}.` }
   }
-  await loadSettings($)
-  await applyRec($)
+  await refresh()
   const level = recInForce()?.level ?? 'off'
   if (word === 'test') return { text: mask(recTest(level === 'off' ? 'on' : level, wordsMemory.words, wordsMemory.home)) }
   const from = sourceLabel(recInForce()?.from ?? 'default', '/rec', isConfigDirSet())

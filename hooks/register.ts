@@ -15,14 +15,14 @@ import { trackSkillPrompt, drawToolGroup, drawToolResult, drawToolUse, notePermi
 import { notePermissionDenied, trackToolCall } from './calls/effects'
 import { trackModelSwitch, trackModelSwitchAsk } from './cache/effects'
 import { runHandoffCommand, trackCompaction } from './compaction/effects'
-import { drawRecPane, maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage, runRecCommand } from './rec/effects'
+import { maskAssistantMessage, maskCommandOutput, maskQuestions, maskUserMessage } from './rec/effects'
 import { drawBandAbove, drawBandAboveFailed, drawBandUnder, drawBandUnderFailed, drawSpinner } from './band/effects'
 import { trackRuleLoad } from './context/effects'
-import { drawInspectPane, runInspectCommand } from './inspect/effects'
+import { drawInspectPane } from './inspect/effects'
 import { drawSetupPane, runConfigureCommand, runInitCommand, runUpdateCommand } from './setup/effects'
 import type { ToolCall } from './tools/types'
 import type { Pending } from './core/types'
-import { reloadSettingsSoon } from './apply/effects'
+import { answerInspect, answerRec, drawRecPaneSynced, reloadSettingsSoon } from './apply/effects'
 import { followSessionStart, startSession } from './lifecycle/effects'
 import { recordAttachment } from './prompt/effects'
 import { trackMcpConnect } from './mcp/effects'
@@ -133,12 +133,12 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'effort' }, ($, e, next) => trackEffortCommand($, e, next)).catch(($, e, next) => next(e))
 
   // '/inspect [tab]': opens the pane, never on its own. '/inspect plan <name>' pins that plan; 'plan' alone clears it.
-  on('command.run', { command: 'inspect' }, ($, e) => runInspectCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/inspect', next.error.kind) }))
+  on('command.run', { command: 'inspect' }, ($, e) => answerInspect($, e)).catch(($, e, next) => ({ text: commandFailed('/inspect', next.error.kind) }))
 
   // '/rec [on|strict|off|test|words]': the level is a settings value (S5) that on, strict and off write into the user
   // file (the user's ruling, 2026-11-12); every form but words reads the files first, so a session that has not polled
   // answers with the level in force, never its own copy
-  on('command.run', { command: 'rec' }, ($, e) => runRecCommand($, e)).catch(($, e, next) => ({ text: commandFailed('/rec', next.error.kind) }))
+  on('command.run', { command: 'rec' }, ($, e) => answerRec($, e)).catch(($, e, next) => ({ text: commandFailed('/rec', next.error.kind) }))
 
   // '/alfred-mods:init [folder]', '/alfred-mods:configure [folder]' and '/alfred-mods:update': the plans folder, a
   // project setting written only here, and the files moved to it. The plugin's commands/ folder names each command; the
@@ -193,7 +193,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: 'inspect' }, ($, e) => drawInspectPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
 
   // The private-words pane: words are added only here, never through a command's arguments, which the transcript echoes
-  on('ui.render', { component: 'Pane', requestId: 'rec' }, ($, e) => drawRecPane($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
+  on('ui.render', { component: 'Pane', requestId: 'rec' }, ($, e) => drawRecPaneSynced($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))
 
   // The plans folder pane: one button per choice, the last update's report under them
   on('ui.render', { component: 'Pane', requestId: 'alfred-mods-setup' }, ($, e) => drawSetupPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== 'off')))

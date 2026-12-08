@@ -7,6 +7,7 @@ import { isNoColor, settlePresses } from '../core/effects'
 import type { PlansFolder } from '../plan/types'
 import { isConfigDirSet, loadSettings, plansFolderInForce, writeProjectField } from '../settings/effects'
 import { sourceFileName } from '../settings/settings'
+import { loadAndApply } from '../apply/effects'
 import { runUpdate } from '../update/effects'
 import { queuePlanReload } from '../plan/effects'
 import { ASK_HEADER, ASK_QUESTION, BUTTON_KEY_PREFIX, CHOICE_ORDER, SETUP_PANE_ID, SETUP_PANE_TITLE, SETUP_USAGE } from './constants'
@@ -116,8 +117,8 @@ async function askFolder($: EngineInterface, verb: 'init' | 'configure', pending
 async function runFolderCommand($: EngineInterface, verb: 'init' | 'configure', args: string, pending: Pending): Promise<{ text: string }> {
   const value = parseFolderValue(args)
   if (!value.ok) return { text: SETUP_USAGE }
-  // The files are read first, so a session that has not polled answers from what they hold now
-  await loadSettings($)
+  // The files are read and applied first, so a session that has not polled answers from what they hold now
+  await loadAndApply($)
   return { text: value.folder === null ? await askFolder($, verb, pending) : await writeFolder($, verb, value.folder, pending) }
 }
 

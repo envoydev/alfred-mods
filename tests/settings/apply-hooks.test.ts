@@ -10,6 +10,7 @@ import type { Handoff } from '../../hooks/handoff/types'
 const REC_ON = recStatus('on', 0)
 const MOVED = 'Add "alfred-mods": { "rec": "strict" } to ~/.claude/settings.json - the choices your earlier commands made'
 
+const PANE = { title: 'REC words', isFocused: false, bodyColumns: 100, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 30 }, view: {} }
 const mod = (fields: Record<string, unknown>): Record<string, unknown> => ({ 'alfred-mods': fields })
 const command = async ($: Engine, name: string, args: string): Promise<string> =>
   (await $.command.run({ command: name, args, origin: { kind: 'composer' }, presentation: PRESENTATION })).text ?? ''
@@ -22,16 +23,44 @@ async function start($: Engine, on: On, o: Parameters<typeof stubAll>[1] = {}) {
   return { ...kit, state, handoff: (): Handoff => state.get('handoff') as Handoff }
 }
 
-test('a REC level a read-only command saw first is still told once at the apply', async ($, on) => {
+test('a REC level /rec sees is told by /rec, once', async ($, on) => {
   const { toasts, clock, sources } = await start($, on, { sources: { user: mod({ rec: 'off' }) } })
   sources.user['alfred-mods'] = { rec: 'on' }
   await command($, 'rec', '')
-  expect(toasts).toEqual([])
+  expect(toasts).toEqual([REC_ON])
   await $.classic.ConfigChange({ source: 'user_settings' })
   await clock.advance(0)
   expect(toasts).toEqual([REC_ON])
   await clock.advance(30_000)
   expect(toasts).toEqual([REC_ON])
+})
+
+test('bare /inspect band applies a band mode set by hand, with no ConfigChange', async ($, on) => {
+  const { sources, state } = await start($, on)
+  const before = state.get('band') as { mode: string }
+  sources.user['alfred-mods'] = { band: before.mode === 'full' ? 'off' : 'full' }
+  await command($, 'inspect', 'band')
+  expect((state.get('band') as { mode: string }).mode).not.toBe(before.mode)
+})
+
+for (const verb of ['alfred-mods:init', 'alfred-mods:configure']) {
+  test(`bare /${verb} applies a band mode set by hand, with no ConfigChange`, async ($, on) => {
+    const { sources, state } = await start($, on)
+    const before = state.get('band') as { mode: string }
+    sources.user['alfred-mods'] = { band: before.mode === 'full' ? 'off' : 'full' }
+    await command($, verb, '')
+    expect((state.get('band') as { mode: string }).mode).not.toBe(before.mode)
+  })
+}
+
+test('a word added in the REC words pane reaches the status line at once, with no clock tick', async ($, on) => {
+  const { statuses, sources } = await start($, on, { sources: { user: mod({ rec: 'on' }) } })
+  expect(statuses[statuses.length - 1]).toBe('● REC')
+  const ui = await $.ui.mount({ plugin: 'alfred-mods', surface: 'terminal', component: 'Pane', requestId: 'rec', props: PANE })
+  await ui.input({ key: 'word', text: 'REC' })
+  expect(sources.user['alfred-mods']).toEqual({ rec: 'on' })
+  expect(statuses[statuses.length - 1]).not.toBe('● REC')
+  await ui.unmount()
 })
 
 test('two applies close together tell a REC change once', async ($, on) => {

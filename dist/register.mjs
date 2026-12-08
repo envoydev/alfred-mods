@@ -4165,16 +4165,18 @@ async function isRecOn($) {
   await readRec($);
   return recLevel() !== "off";
 }
-async function addRecWord($, raw) {
+async function addRecWord($, raw, afterWord) {
   const added = addWord(parseWords(await $.store.get(WORDS_KEY)), raw);
   if ("reason" in added) return applyRec($, added.reason);
   await $.store.set(WORDS_KEY, added.words);
   await applyRec($);
+  await afterWord();
 }
-async function removeRecWord($, word) {
+async function removeRecWord($, word, afterWord) {
   const words = parseWords(await $.store.get(WORDS_KEY));
   await $.store.set(WORDS_KEY, words.filter((listed) => listed.toLowerCase() !== word.toLowerCase()));
   await applyRec($);
+  await afterWord();
 }
 async function maskedRowText($, text) {
   if (!await isRecOn($)) return null;
@@ -4198,20 +4200,20 @@ async function maskQuestions($, e, next) {
   const questions = maskDialog(e.props.questions, maskSpans);
   return questions === e.props.questions ? next(e) : next({ ...e, props: { ...e.props, questions } });
 }
-async function drawRecPane($, e) {
+async function drawRecPane($, e, afterWord) {
   const rec = await readRec($);
   const words = wordsMemory.words;
   const press = {};
   if (rec.level === "off") words.forEach((listed, i) => {
-    press[`remove-${i}`] = () => removeRecWord($, listed);
+    press[`remove-${i}`] = () => removeRecWord($, listed, afterWord);
   });
   const note = rec.note === null ? [] : [[{ text: rec.note, tone: "warn" }]];
   const input = { key: "word", label: "Add a word", submitLabel: "Add", onSubmit: (value) => {
-    void settlePress($, () => addRecWord($, value))();
+    void settlePress($, () => addRecWord($, value, afterWord))();
   } };
   return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
 }
-async function runRecCommand($, e) {
+async function runRecCommand($, e, refresh) {
   const word = e.args.trim().toLowerCase();
   const target = LEVELS.find((level3) => level3 === word);
   if (target !== void 0) return { text: mask(await writeUserField($, "rec", target)) };
@@ -4220,8 +4222,7 @@ async function runRecCommand($, e) {
     const opened = await $.ui.open({ id: "rec", title: "REC words", focus: true, closeOnEscape: true });
     return { text: opened.isPlaced ? "Opened the REC words pane." : `The REC words pane is open but not drawn: ${opened.reason}.` };
   }
-  await loadSettings($);
-  await applyRec($);
+  await refresh();
   const level2 = recInForce()?.level ?? "off";
   if (word === "test") return { text: mask(recTest(level2 === "off" ? "on" : level2, wordsMemory.words, wordsMemory.home)) };
   const from = sourceLabel(recInForce()?.from ?? "default", "/rec", isConfigDirSet());
@@ -7157,10 +7158,10 @@ async function showPaneOn($, tab, tabs) {
   const opened = await openInspect($, tab);
   return opened.isPlaced ? "" : ` The pane is open but not drawn: ${opened.reason}.`;
 }
-async function runBandCommand($, word) {
+async function runBandCommand($, word, refresh) {
   const mode = BAND_MODES.find((bandMode) => bandMode === word);
   if (mode !== void 0) return writeUserField($, "band", mode);
-  await loadSettings($);
+  await refresh();
   const resolved = resolvedSettings();
   return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? "default", "/band", isConfigDirSet())}. ${bandHelp(sourceFileName("user", isConfigDirSet()))}`;
 }
@@ -7210,11 +7211,11 @@ async function openInspectFromBand($) {
 async function toggleExpanded($, id) {
   await updateView($, (view) => ({ ...view, expandedIds: view.expandedIds.includes(id) ? view.expandedIds.filter((expandedId) => expandedId !== id) : [...view.expandedIds, id] }));
 }
-async function runInspectCommand($, e) {
+async function runInspectCommand($, e, refresh) {
   const words = e.args.trim().split(/\s+/);
   const word = (words[0] ?? "").toLowerCase();
   if (word === "close") return { text: await closePane($, "inspect", "inspect pane") };
-  if (word === "band") return { text: mask(await runBandCommand($, (words[1] ?? "").toLowerCase())) };
+  if (word === "band") return { text: mask(await runBandCommand($, (words[1] ?? "").toLowerCase(), refresh)) };
   if (word === "show" || word === "copy") return { text: mask(await runFailureCommand($, word, words[1])) };
   if (word === "report") return { text: mask(await runReportCommand($, words[1])) };
   if (word === "fill") return { text: await fillStackPrompt($) };
@@ -7683,6 +7684,36 @@ async function resetBandFooter($) {
   bandMemory.columns = null;
   const statusLine = await $.settings.read({ key: "statusLine" }).catch(() => null);
   bandMemory.hasStatusLine = statusLine !== null && statusLine !== void 0;
+}
+
+// hooks/apply/effects.ts
+async function applySettings($, isStart = false) {
+  await applyRec($);
+  const level2 = recInForce()?.level ?? "off";
+  if (noteRecLevel(level2, isStart)) toast($, recStatus(level2, recWordCount()));
+  await applyQuiet($);
+  await applyBandSetting($);
+  await applyHandoffSetting($);
+  await guessEffort($);
+  await syncStatusLine($);
+}
+function loadAndApply($, isStart = false) {
+  return loadSettings($, isStart, () => applySettings($, isStart));
+}
+function reloadSettingsSoon($, e, next) {
+  $.clock.after(0, () => {
+    loadAndApply($).catch(() => void 0);
+  });
+  return next(e);
+}
+function answerRec($, e) {
+  return runRecCommand($, e, () => loadAndApply($));
+}
+function answerInspect($, e) {
+  return runInspectCommand($, e, () => loadAndApply($));
+}
+function drawRecPaneSynced($, e) {
+  return drawRecPane($, e, () => syncStatusLine($));
 }
 
 // hooks/setup/constants.ts
@@ -8297,7 +8328,7 @@ async function askFolder($, verb, pending) {
 async function runFolderCommand($, verb, args, pending) {
   const value = parseFolderValue(args);
   if (!value.ok) return { text: SETUP_USAGE };
-  await loadSettings($);
+  await loadAndApply($);
   return { text: value.folder === null ? await askFolder($, verb, pending) : await writeFolder($, verb, value.folder, pending) };
 }
 function runInitCommand($, e, pending) {
@@ -8316,27 +8347,6 @@ async function drawSetupPane($, e, pending) {
   for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending);
   const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
   return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
-}
-
-// hooks/apply/effects.ts
-async function applySettings($, isStart = false) {
-  await applyRec($);
-  const level2 = recInForce()?.level ?? "off";
-  if (noteRecLevel(level2, isStart)) toast($, recStatus(level2, recWordCount()));
-  await applyQuiet($);
-  await applyBandSetting($);
-  await applyHandoffSetting($);
-  await guessEffort($);
-  await syncStatusLine($);
-}
-function loadAndApply($, isStart = false) {
-  return loadSettings($, isStart, () => applySettings($, isStart));
-}
-function reloadSettingsSoon($, e, next) {
-  $.clock.after(0, () => {
-    loadAndApply($).catch(() => void 0);
-  });
-  return next(e);
 }
 
 // hooks/status/effects.ts
@@ -8695,8 +8705,8 @@ export const register = (on, options) => {
     on("mcp.connect", ($, e, next) => trackMcpConnect($, e, next)).catch(($, e, next) => next(e));
   }
   on("command.run", { command: "effort" }, ($, e, next) => trackEffortCommand($, e, next)).catch(($, e, next) => next(e));
-  on("command.run", { command: "inspect" }, ($, e) => runInspectCommand($, e)).catch(($, e, next) => ({ text: commandFailed("/inspect", next.error.kind) }));
-  on("command.run", { command: "rec" }, ($, e) => runRecCommand($, e)).catch(($, e, next) => ({ text: commandFailed("/rec", next.error.kind) }));
+  on("command.run", { command: "inspect" }, ($, e) => answerInspect($, e)).catch(($, e, next) => ({ text: commandFailed("/inspect", next.error.kind) }));
+  on("command.run", { command: "rec" }, ($, e) => answerRec($, e)).catch(($, e, next) => ({ text: commandFailed("/rec", next.error.kind) }));
   on("command.run", { command: "alfred-mods:init" }, ($, e) => runInitCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:init", next.error.kind) }));
   on("command.run", { command: "alfred-mods:configure" }, ($, e) => runConfigureCommand($, e, pending)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:configure", next.error.kind) }));
   on("command.run", { command: "alfred-mods:update" }, ($, e) => runUpdateCommand($, e)).catch(($, e, next) => ({ text: commandFailed("/alfred-mods:update", next.error.kind) }));
@@ -8712,6 +8722,6 @@ export const register = (on, options) => {
   on("ui.render", { component: "ToolGroup" }, ($, e, next) => drawToolGroup($, e, next)).catch(($, e, next) => recLevel() === "off" ? next(e) : drawNote($.ui.resolve(e), REC_HIDDEN));
   on("ui.render", { component: "AskUserQuestion" }, ($, e, next) => maskQuestions($, e, next)).catch(($, e, next) => recLevel() === "off" ? next(e) : next({ ...e, props: { ...e.props, questions: neutralDialog(e.props.questions) } }));
   on("ui.render", { component: "Pane", requestId: "inspect" }, ($, e) => drawInspectPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== "off")));
-  on("ui.render", { component: "Pane", requestId: "rec" }, ($, e) => drawRecPane($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== "off")));
+  on("ui.render", { component: "Pane", requestId: "rec" }, ($, e) => drawRecPaneSynced($, e)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== "off")));
   on("ui.render", { component: "Pane", requestId: "alfred-mods-setup" }, ($, e) => drawSetupPane($, e, pending)).catch(($, e, next) => drawNote($.ui.resolve(e), paneFailed(next.error.kind, next.error.message, recLevel() !== "off")));
 };
