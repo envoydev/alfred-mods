@@ -14,8 +14,8 @@ export interface KnownImport
 export const KNOWN: readonly KnownImport[] = [
     { from: 'agents', to: 'plan', task: 8 },
     { from: 'cache', to: 'handoff', task: 5 },
-    { from: 'rec', to: 'band', task: 3 },
-    { from: 'session', to: 'band', task: 3 },
+    { from: 'rec', to: 'statusline', task: 4 },
+    { from: 'session', to: 'statusline', task: 8 },
     { from: 'session', to: 'agents', task: 8 },
     { from: 'session', to: 'plan', task: 8 },
     { from: 'session', to: 'cache', task: 8 },
@@ -28,7 +28,7 @@ export const KNOWN: readonly KnownImport[] = [
     { from: 'settings', to: 'band', task: 4 },
     { from: 'settings', to: 'handoff', task: 4 },
     { from: 'stack', to: 'handoff', task: 6 },
-    { from: 'tools', to: 'band', task: 3 },
+    { from: 'tools', to: 'statusline', task: 7 },
 ];
 
 export interface ValueImport

@@ -1150,112 +1150,8 @@ function dropPassed(usage, now) {
 var storedMark = (windowsAt) => windowsAt === void 0 || windowsAt === null ? "" : "\u2248";
 var rateWindowsOf = (limits) => limits.map((limit) => ({ kind: limit.kind, percentUsed: limit.percentUsed, resetsAt: limit.resetsAt ?? null }));
 
-// hooks/band/effects.ts
-import { atom as atom16, read as read16, update as update16 } from "claude-code";
-
-// hooks/account/effects.ts
-import { atom, read, update } from "claude-code";
-
-// hooks/core/guards.ts
-var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-
-// hooks/account/constants.ts
-var CONFIG_FILE_NAME = ".claude.json";
-var READ_EVERY_MS = 3e5;
-var WINDOWS_PLATFORM = "windows";
-var PERSONAL = "Personal";
-var PERSONAL_ORG_TYPES = ["claude_free", "claude_pro", "claude_max"];
-var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
-var ORG_STRICT = "\u2039org\u203A";
-
-// hooks/account/account.ts
-function configPathOf(location) {
-  const folder = location.configDir === "" ? location.home : location.configDir;
-  return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
-}
-function homeFolderOf(platform, profile, posixHome) {
-  const isPosix = platform !== void 0 && platform !== WINDOWS_PLATFORM;
-  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome];
-  return first === "" ? second : first;
-}
-function oauthAccountOf(text) {
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  return isRecord2(parsed) && isRecord2(parsed.oauthAccount) ? parsed.oauthAccount : null;
-}
-function orgOf(text) {
-  const account = oauthAccountOf(text);
-  if (account === null) return null;
-  const { organizationType, organizationName } = account;
-  if (typeof organizationType === "string" && PERSONAL_ORG_TYPES.includes(organizationType)) return PERSONAL;
-  if (typeof organizationName !== "string") return null;
-  const clean = printable(organizationName).replace(/[\t\n]+/g, " ").trim();
-  return clean === "" ? null : clean;
-}
-function kindOf(text) {
-  const type = oauthAccountOf(text)?.organizationType;
-  if (typeof type !== "string") return null;
-  if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL;
-  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null;
-}
-
-// hooks/account/effects.ts
-var INITIAL_ACCOUNT = { org: null, kind: null };
-var accountAtom = atom({ plugin: "alfred-mods", key: "account" }, INITIAL_ACCOUNT, { shape: "account-2" });
-var accountMemory = { lastReadAt: null, cached: null };
-function readAccount($) {
-  return read($, accountAtom);
-}
-async function readConfigLocation($) {
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
-  const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
-  const posixHome = await $.env.get("HOME").catch(() => void 0) ?? "";
-  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) };
-}
-async function platformOf($) {
-  try {
-    return (await $.session.info()).platform;
-  } catch {
-    return void 0;
-  }
-}
-async function readAndKeep($, path, mtimeMs) {
-  const text = await $.fs.read(path).catch(() => null);
-  accountMemory.cached = text === null || mtimeMs === null ? null : { path, mtimeMs, text };
-  return text;
-}
-async function configText($) {
-  const path = configPathOf(await readConfigLocation($));
-  if (path === null) return null;
-  const stat = await $.fs.stat(path).catch(() => null);
-  return readAndKeep($, path, stat?.mtimeMs ?? null);
-}
-async function readConfigTextCached($) {
-  const path = configPathOf(await readConfigLocation($));
-  if (path === null) return null;
-  const stat = await $.fs.stat(path).catch(() => null);
-  if (stat === null) return null;
-  const cached2 = accountMemory.cached;
-  if (cached2 !== null && cached2.path === path && cached2.mtimeMs === stat.mtimeMs) return cached2.text;
-  return readAndKeep($, path, stat.mtimeMs);
-}
-async function refreshAccount($, isForced) {
-  const now = await $.clock.now().catch(() => null);
-  if (now === null) return;
-  if (!isForced && accountMemory.lastReadAt !== null && now - accountMemory.lastReadAt < READ_EVERY_MS) return;
-  accountMemory.lastReadAt = now;
-  const text = await configText($);
-  const org = text === null ? null : orgOf(text);
-  const kind = text === null ? null : kindOf(text);
-  await update($, accountAtom, (account) => account.org === org && account.kind === kind ? account : { org, kind }).catch(() => void 0);
-}
-
 // hooks/stack/effects.ts
-import { atom as atom10, read as read10, update as update10 } from "claude-code";
+import { atom as atom16, read as read16, update as update16 } from "claude-code";
 
 // hooks/band/gauges.ts
 var ORDER = ["five_hour", "seven_day"];
@@ -1343,6 +1239,9 @@ function times(input, upTo = 2) {
   const parts = timeParts(input, upTo);
   return parts.length === 0 ? [] : [{ text: `${ROW_JOIN}${parts.join(" \xB7 ")}`, tone: "dim" }];
 }
+
+// hooks/core/guards.ts
+var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 // hooks/handoff/handoff.ts
 var MODES = ["ask", "auto", "off"];
@@ -1678,7 +1577,7 @@ function fillToast(result) {
 }
 
 // hooks/handoff/effects.ts
-import { atom as atom9, read as read9, update as update9 } from "claude-code";
+import { atom as atom15, read as read15, update as update15 } from "claude-code";
 
 // hooks/plan/constants.ts
 var PLANS_FOLDERS = [".alfred-mods", "default", ".alfred"];
@@ -1973,7 +1872,7 @@ function candidatesByName(byFolder) {
 }
 
 // hooks/context/effects.ts
-import { atom as atom2, read as read2, update as update2 } from "claude-code";
+import { atom, read, update } from "claude-code";
 
 // hooks/context/constants.ts
 var RULES_DIR = "/.claude/rules/";
@@ -2154,15 +2053,15 @@ function settlePresses($, press) {
 
 // hooks/context/effects.ts
 var INITIAL_PARTS = NO_PARTS;
-var partsAtom = atom2({ plugin: "alfred-mods", key: "parts" }, INITIAL_PARTS, { shape: "parts-3" });
+var partsAtom = atom({ plugin: "alfred-mods", key: "parts" }, INITIAL_PARTS, { shape: "parts-3" });
 function readParts($) {
-  return read2($, partsAtom);
+  return read($, partsAtom);
 }
 function updateParts($, change) {
-  return update2($, partsAtom, change);
+  return update($, partsAtom, change);
 }
 function resetParts($) {
-  return update2($, partsAtom, () => INITIAL_PARTS);
+  return update($, partsAtom, () => INITIAL_PARTS);
 }
 var breakdownMemory = { lastAt: null };
 var linkMemory = { ends: [] };
@@ -2233,10 +2132,10 @@ function forgetBreakdown() {
 }
 
 // hooks/agents/effects.ts
-import { atom as atom7, read as read7, update as update7 } from "claude-code";
+import { atom as atom14, read as read14, update as update14 } from "claude-code";
 
 // hooks/plan/effects.ts
-import { atom as atom6, read as read6, update as update6 } from "claude-code";
+import { atom as atom13, read as read13, update as update13 } from "claude-code";
 
 // hooks/plan/steptime.ts
 var KEPT_MS = 30 * 864e5;
@@ -2717,17 +2616,17 @@ async function readEveryAlfredPlan($, before) {
 }
 
 // hooks/view/effects.ts
-import { atom as atom3, read as read3, update as update3 } from "claude-code";
+import { atom as atom2, read as read2, update as update2 } from "claude-code";
 var INITIAL_VIEW = { tab: "now", expandedIds: [], pinnedPlan: null };
-var viewAtom = atom3({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
+var viewAtom = atom2({ plugin: "alfred-mods", key: "view" }, INITIAL_VIEW, { shape: "view-4" });
 function readView($) {
-  return read3($, viewAtom);
+  return read2($, viewAtom);
 }
 function updateView($, change) {
-  return update3($, viewAtom, change);
+  return update2($, viewAtom, change);
 }
 function resetView($) {
-  return update3($, viewAtom, () => INITIAL_VIEW);
+  return update2($, viewAtom, () => INITIAL_VIEW);
 }
 async function isInspectDrawn($) {
   return (await $.ui.panes()).some((pane) => pane.id === "inspect" && pane.isShown && pane.isPlaced);
@@ -2858,6 +2757,106 @@ var sourceLabel = (from, command, isConfigDirSet2 = false) => from === "legacy" 
 
 // hooks/rec/effects.ts
 import { atom as atom4, read as read4, update as update4 } from "claude-code";
+
+// hooks/account/effects.ts
+import { atom as atom3, read as read3, update as update3 } from "claude-code";
+
+// hooks/account/constants.ts
+var CONFIG_FILE_NAME = ".claude.json";
+var READ_EVERY_MS = 3e5;
+var WINDOWS_PLATFORM = "windows";
+var PERSONAL = "Personal";
+var PERSONAL_ORG_TYPES = ["claude_free", "claude_pro", "claude_max"];
+var TEAM_TYPES = { claude_team: "Team", claude_enterprise: "Enterprise" };
+var ORG_STRICT = "\u2039org\u203A";
+
+// hooks/account/account.ts
+function configPathOf(location) {
+  const folder = location.configDir === "" ? location.home : location.configDir;
+  return folder === "" ? null : `${withoutTrailingSeparators(folder)}/${CONFIG_FILE_NAME}`;
+}
+function homeFolderOf(platform, profile, posixHome) {
+  const isPosix = platform !== void 0 && platform !== WINDOWS_PLATFORM;
+  const [first, second] = isPosix ? [posixHome, profile] : [profile, posixHome];
+  return first === "" ? second : first;
+}
+function oauthAccountOf(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return isRecord2(parsed) && isRecord2(parsed.oauthAccount) ? parsed.oauthAccount : null;
+}
+function orgOf(text) {
+  const account = oauthAccountOf(text);
+  if (account === null) return null;
+  const { organizationType, organizationName } = account;
+  if (typeof organizationType === "string" && PERSONAL_ORG_TYPES.includes(organizationType)) return PERSONAL;
+  if (typeof organizationName !== "string") return null;
+  const clean = printable(organizationName).replace(/[\t\n]+/g, " ").trim();
+  return clean === "" ? null : clean;
+}
+function kindOf(text) {
+  const type = oauthAccountOf(text)?.organizationType;
+  if (typeof type !== "string") return null;
+  if (PERSONAL_ORG_TYPES.includes(type)) return PERSONAL;
+  return Object.hasOwn(TEAM_TYPES, type) ? TEAM_TYPES[type] ?? null : null;
+}
+
+// hooks/account/effects.ts
+var INITIAL_ACCOUNT = { org: null, kind: null };
+var accountAtom = atom3({ plugin: "alfred-mods", key: "account" }, INITIAL_ACCOUNT, { shape: "account-2" });
+var accountMemory = { lastReadAt: null, cached: null };
+function readAccount($) {
+  return read3($, accountAtom);
+}
+async function readConfigLocation($) {
+  const configDir = await $.env.get("CLAUDE_CONFIG_DIR").catch(() => void 0) ?? "";
+  const profile = await $.env.get("USERPROFILE").catch(() => void 0) ?? "";
+  const posixHome = await $.env.get("HOME").catch(() => void 0) ?? "";
+  return { configDir, home: homeFolderOf(await platformOf($), profile, posixHome) };
+}
+async function platformOf($) {
+  try {
+    return (await $.session.info()).platform;
+  } catch {
+    return void 0;
+  }
+}
+async function readAndKeep($, path, mtimeMs) {
+  const text = await $.fs.read(path).catch(() => null);
+  accountMemory.cached = text === null || mtimeMs === null ? null : { path, mtimeMs, text };
+  return text;
+}
+async function configText($) {
+  const path = configPathOf(await readConfigLocation($));
+  if (path === null) return null;
+  const stat = await $.fs.stat(path).catch(() => null);
+  return readAndKeep($, path, stat?.mtimeMs ?? null);
+}
+async function readConfigTextCached($) {
+  const path = configPathOf(await readConfigLocation($));
+  if (path === null) return null;
+  const stat = await $.fs.stat(path).catch(() => null);
+  if (stat === null) return null;
+  const cached2 = accountMemory.cached;
+  if (cached2 !== null && cached2.path === path && cached2.mtimeMs === stat.mtimeMs) return cached2.text;
+  return readAndKeep($, path, stat.mtimeMs);
+}
+async function refreshAccount($, isForced) {
+  const now = await $.clock.now().catch(() => null);
+  if (now === null) return;
+  if (!isForced && accountMemory.lastReadAt !== null && now - accountMemory.lastReadAt < READ_EVERY_MS) return;
+  accountMemory.lastReadAt = now;
+  const text = await configText($);
+  const org = text === null ? null : orgOf(text);
+  const kind = text === null ? null : kindOf(text);
+  await update3($, accountAtom, (account) => account.org === org && account.kind === kind ? account : { org, kind }).catch(() => void 0);
+}
+
+// hooks/rec/effects.ts
 var INITIAL_REC = { level: "off", wordCount: 0, note: null };
 var recAtom = atom4({ plugin: "alfred-mods", key: "rec" }, INITIAL_REC, { shape: "rec-2" });
 function readRec($) {
@@ -2974,1293 +2973,8 @@ async function readRecHome($) {
   wordsMemory.home = home === "" ? null : home;
 }
 
-// hooks/effort/effects.ts
-import { atom as atom5, read as read5, update as update5 } from "claude-code";
-
-// hooks/effort/constants.ts
-var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-var SAVED_LEVELS = ["low", "medium", "high", "xhigh"];
-var NO_LEVEL_WORDS = ["auto", "unset"];
-var CLEAR_PICK_WORD = "auto";
-var REREAD_WINDOW_MS = 3e4;
-var NO_XHIGH = ["low", "medium", "high", "max"];
-var newer = (fallback) => ({ fallback, levels: EFFORT_LEVELS, readsUserTop: false });
-var older = (fallback, levels = EFFORT_LEVELS) => ({ fallback, levels, readsUserTop: true });
-var EFFORT_MODELS = {
-  "fable 5.2": newer("medium"),
-  "opus 5.5": newer("medium"),
-  "sonnet 5.5": newer("medium"),
-  "haiku 5.5": newer("medium"),
-  "fable 5.1": older("high"),
-  "fable 5": older("high"),
-  "opus 5": older("high"),
-  "sonnet 5": older("high"),
-  "opus 4.8": older("high"),
-  "opus 4.7": older("xhigh"),
-  "opus 4.6": older("high", NO_XHIGH),
-  "sonnet 4.6": older("high", NO_XHIGH)
-};
-var MODEL_DATE = /-\d{8}/;
-
-// hooks/effort/effort.ts
-var nameOf = (model) => {
-  const parts = modelParts(model.replace(MODEL_DATE, ""));
-  return parts === null ? "" : `${parts.family} ${parts.version}`;
-};
-var levelIn = (levels, value) => levels.find((level2) => level2 === value);
-var rankOf = (level2) => EFFORT_LEVELS.indexOf(level2);
-function entryOf2(settings, name) {
-  const all = isRecord2(settings.modelSettings) ? settings.modelSettings : {};
-  const entry = Object.entries(all).find(([model]) => nameOf(model) === name)?.[1];
-  return isRecord2(entry) ? entry : {};
-}
-function savedLevel(layers, name, model) {
-  for (const source of SOURCES2) {
-    const settings = layers[source] ?? {};
-    const top = source !== "user" || model.readsUserTop ? settings.effortLevel : void 0;
-    const level2 = levelIn(SAVED_LEVELS, entryOf2(settings, name).effortLevel) ?? levelIn(SAVED_LEVELS, top);
-    if (level2 !== void 0) return level2;
-  }
-  return void 0;
-}
-function capOf(layers, name) {
-  const caps = SOURCES2.map((source) => {
-    const settings = layers[source] ?? {};
-    return levelIn(EFFORT_LEVELS, entryOf2(settings, name).maxEffortLevel) ?? levelIn(EFFORT_LEVELS, settings.maxEffortLevel) ?? "max";
-  });
-  return caps.reduce((lowest, cap) => rankOf(cap) < rankOf(lowest) ? cap : lowest, "max");
-}
-function pickOf(args) {
-  const word = args.trim().toLowerCase();
-  if (word === CLEAR_PICK_WORD) return { kind: "clear" };
-  const level2 = levelIn(EFFORT_LEVELS, word);
-  if (level2 === void 0) return { kind: "none" };
-  return { kind: SAVED_LEVELS.includes(level2) ? "saved" : "session", level: level2 };
-}
-function predictedEffort(input) {
-  const name = nameOf(input.model);
-  const model = EFFORT_MODELS[name];
-  if (model === void 0) return null;
-  const cap = capOf(input.layers, name);
-  const word = input.envLevel?.trim().toLowerCase() ?? "";
-  const isNoLevel = NO_LEVEL_WORDS.includes(word);
-  if (isNoLevel && cap === "max") return null;
-  const wanted = isNoLevel ? model.fallback : levelIn(EFFORT_LEVELS, word) ?? input.picked ?? savedLevel(input.layers, name, model) ?? model.fallback;
-  const highest = Math.min(rankOf(wanted), rankOf(cap));
-  return model.levels.filter((level2) => rankOf(level2) <= highest).at(-1) ?? null;
-}
-
-// hooks/effort/effects.ts
-var INITIAL_PICK = { sessionLevel: null };
-var pickAtom = atom5({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
-var effortMemory = {
-  lastModel: null,
-  generation: 0,
-  rereadUntil: 0,
-  pickerBase: void 0
-};
-async function predictFor($, model, typed) {
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
-  const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
-  const { sessionLevel } = await read5($, pickAtom);
-  return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
-}
-async function guessEffort($, typed) {
-  try {
-    const generation = effortMemory.generation;
-    const { model, effortFrom } = await readSession($);
-    if (model === null || effortFrom === "step") return;
-    await setEffortGuess($, model, await predictFor($, model, typed), () => effortMemory.generation === generation);
-  } catch {
-  }
-}
-async function followModel($) {
-  try {
-    const model = await $.session.model();
-    const last = effortMemory.lastModel;
-    effortMemory.lastModel = model;
-    if (last === null || last === model) return null;
-    await setModel($, model);
-    await guessEffort($);
-    return model;
-  } catch {
-    return null;
-  }
-}
-async function trackEffortCommand($, e, next) {
-  const done = await next(e);
-  try {
-    const pick = pickOf(e.args);
-    effortMemory.generation += 1;
-    effortMemory.rereadUntil = await $.clock.now() + REREAD_WINDOW_MS;
-    const { model } = await readSession($);
-    if (pick.kind === "none") {
-      effortMemory.pickerBase = model === null ? void 0 : await predictFor($, model);
-      await guessEffort($);
-      return done;
-    }
-    effortMemory.pickerBase = void 0;
-    const sessionLevel = pick.kind === "session" ? pick.level : null;
-    await update5($, pickAtom, () => ({ sessionLevel }));
-    await releaseEffort($);
-    await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
-  } catch {
-  }
-  return done;
-}
-async function rereadEffortIfDue($, now) {
-  if (now >= effortMemory.rereadUntil) return;
-  try {
-    const { model, effortFrom } = await readSession($);
-    const base = effortMemory.pickerBase;
-    if (model !== null && effortFrom === "step" && base !== void 0 && await predictFor($, model) !== base) {
-      effortMemory.pickerBase = void 0;
-      await releaseEffort($);
-    }
-  } catch {
-  }
-  await guessEffort($);
-}
-
-// hooks/settings/effects.ts
-var settingsMemory = {
-  resolved: null,
-  rec: null,
-  skippedKey: "",
-  isHoldTold: false,
-  reading: Promise.resolve(),
-  isConfigDirSet: false,
-  held: null
-};
-var isConfigDirSet = () => settingsMemory.isConfigDirSet;
-var settingsInForce = () => settingsMemory.resolved?.values ?? DEFAULTS;
-function plansFolderInForce() {
-  if (settingsMemory.held !== null) return { folder: settingsMemory.held.folder, from: "project" };
-  const resolved = settingsMemory.resolved;
-  return resolved === null ? { folder: UNSET_PLANS_FOLDER, from: "default" } : { folder: resolved.values.plansFolder, from: resolved.from.plansFolder };
-}
-function recInForce() {
-  return settingsMemory.rec;
-}
-function loadSettings($, isStart = false) {
-  const next = settingsMemory.reading.then(() => readSettingsNow($, isStart));
-  settingsMemory.reading = next.catch(() => void 0);
-  return next;
-}
-async function readSettingsNow($, isStart) {
-  if (isStart) {
-    settingsMemory.rec = null;
-    settingsMemory.skippedKey = "";
-    settingsMemory.isHoldTold = false;
-  }
-  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== "";
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ key: "alfred-mods", source }).catch(() => void 0);
-  const rawHandoff = await $.store.get("settings:handoff").catch(() => null);
-  const legacy = legacyOf({
-    band: await $.store.get("settings:band").catch(() => null),
-    place: await $.store.get("settings:band-place").catch(() => null),
-    tools: await $.store.get("settings:band-tools").catch(() => null),
-    quiet: await $.store.get("settings:quiet").catch(() => null),
-    rec: await $.store.get("settings:rec").catch(() => null),
-    handoff: rawHandoff
-  });
-  const resolved = resolveSettings(layers, legacy);
-  settingsMemory.resolved = resolved;
-  const stale = settingsMemory.held?.stale;
-  if (stale !== void 0 && (resolved.values.plansFolder !== stale.folder || resolved.from.plansFolder !== stale.from)) settingsMemory.held = null;
-  await retireLegacyKeys($, resolved, legacy, rawHandoff);
-  if (isStart) await toastMovedOnce($, resolved);
-  const before = settingsMemory.rec;
-  const pending = holdRec(before, { level: resolved.values.rec, from: resolved.from.rec });
-  const skips = resolved.skipped.filter((k) => !(pending.isHeld && k.field === "rec"));
-  const skippedKey = skips.map((k) => `${k.field}@${k.source}`).sort().join(",");
-  if (skippedKey !== settingsMemory.skippedKey) {
-    const told = new Set(settingsMemory.skippedKey.split(","));
-    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet));
-    settingsMemory.skippedKey = skippedKey;
-  }
-  settingsMemory.rec = { level: pending.level, from: pending.from };
-  if (!pending.isHeld) settingsMemory.isHoldTold = false;
-  else if (!settingsMemory.isHoldTold) {
-    settingsMemory.isHoldTold = true;
-    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet));
-  }
-  await applyRec($);
-  if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()));
-  await applyQuiet($);
-  await applyBandSetting($);
-  await applyHandoffSetting($);
-  await guessEffort($);
-}
-async function retireLegacyKeys($, resolved, legacy, rawHandoff) {
-  for (const field of resolved.userFields) {
-    const key2 = LEGACY_KEYS[field];
-    if (key2 !== void 0 && legacy[field] !== void 0) await $.store.delete(key2).catch(() => void 0);
-  }
-  const isMode = resolved.userFields.includes("handoff") && legacy.handoff !== void 0;
-  const isAt = resolved.userFields.includes("handoffAt") && legacy.handoffAt !== void 0;
-  if (!isMode && !isAt || typeof rawHandoff !== "object" || rawHandoff === null || Array.isArray(rawHandoff)) return;
-  const left = { ...rawHandoff };
-  if (isMode) delete left.mode;
-  if (isAt) delete left.threshold;
-  if ("mode" in left || "threshold" in left) await $.store.set("settings:handoff", left).catch(() => void 0);
-  else await $.store.delete("settings:handoff").catch(() => void 0);
-}
-async function toastMovedOnce($, resolved) {
-  const kept = {};
-  for (const field of FIELDS) if (resolved.from[field] === "legacy" && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field];
-  if (Object.keys(kept).length === 0 || await $.store.get("settings:moved").catch(() => true) === true) return;
-  toast($, movedToast(kept, settingsMemory.isConfigDirSet), 3e4);
-  await $.store.set("settings:moved", true).catch(() => void 0);
-}
-async function userSettingsPath($) {
-  const { configDir, home } = await readConfigLocation($);
-  settingsMemory.isConfigDirSet = configDir !== "";
-  if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
-  return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
-}
-async function writeUserFieldResult($, field, value) {
-  const shown = `"${field}": ${JSON.stringify(value)}`;
-  await loadSettings($);
-  const path = await userSettingsPath($);
-  const user = sourceFileName("user", settingsMemory.isConfigDirSet);
-  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
-  if (path === null) return byHand("no home folder was found");
-  const isThere = await $.fs.exists(path).catch(() => void 0);
-  const text = isThere === false ? null : isThere === true ? await $.fs.read(path).catch(() => void 0) : void 0;
-  if (text === void 0) return byHand(`${user} could not be read`);
-  const next = writeField(text, field, value);
-  if ("why" in next) return byHand(next.why === "parse" ? `${user} does not parse as JSON` : `"alfred-mods" in ${user} is not an object`);
-  const isWritten = await $.fs.write(path, next.text).then(() => true, () => false);
-  if (!isWritten) return byHand(`${user} refused the write`);
-  const resolved = settingsMemory.resolved;
-  const from = resolved?.from[field];
-  const isFirst = resolved !== null && resolved !== void 0 && (from === "policy" || from === "flag" || from === "local" || from === "project");
-  return { ok: true, text: `Set ${shown} in ${user}.${isFirst ? ` ${sourceFileName(from)} gives ${JSON.stringify(resolved.values[field])}, which comes first.` : ""}` };
-}
-async function writeUserField($, field, value) {
-  return (await writeUserFieldResult($, field, value)).text;
-}
-var SHADOWING_SOURCES = ["policy", "flag", "local"];
-async function writeProjectField($, field, value) {
-  const name = sourceFileName("project");
-  await loadSettings($);
-  const from = settingsMemory.resolved?.from[field] ?? "default";
-  const shadow = SHADOWING_SOURCES.includes(from) ? from : null;
-  const isThere = await $.fs.exists(name).catch(() => void 0);
-  const text = isThere === false ? null : isThere === true ? await $.fs.read(name).catch(() => void 0) : void 0;
-  if (text === void 0) return { ok: false, why: `${name} could not be read - ${field} not written` };
-  const next = writeField(text, field, value);
-  if ("why" in next) return { ok: false, why: next.why === "parse" ? `${name} does not parse - ${field} not written` : `"alfred-mods" in ${name} is not an object - ${field} not written` };
-  const isWritten = await $.fs.write(name, next.text).then(() => true, () => false);
-  if (!isWritten) return { ok: false, why: `${name} refused the write - ${field} not written` };
-  if (field === "plansFolder") {
-    const folder = PLANS_FOLDERS.find((known) => known === value);
-    settingsMemory.held = shadow === null && folder !== void 0 ? { folder, stale: { folder: settingsMemory.resolved?.values.plansFolder ?? UNSET_PLANS_FOLDER, from } } : null;
-  }
-  return { ok: true, shadow };
-}
-function reloadSettingsSoon($, e, next) {
-  $.clock.after(0, () => {
-    loadSettings($).catch(() => void 0);
-  });
-  return next(e);
-}
-async function readSettingsLayers($) {
-  const layers = {};
-  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => void 0);
-  return layers;
-}
-function resolvedSettings() {
-  return settingsMemory.resolved;
-}
-
-// hooks/plan/effects.ts
-var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
-var plansAtom = atom6({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
-function readPlans($) {
-  return read6($, plansAtom);
-}
-function updatePlans($, change) {
-  return update6($, plansAtom, change);
-}
-function resetPlans($) {
-  return update6($, plansAtom, () => INITIAL_PLANS);
-}
-var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
-var creditAtom = atom6({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
-function readCredit($) {
-  return read6($, creditAtom);
-}
-function updateCredit($, change) {
-  return update6($, creditAtom, change);
-}
-function resetCredit($) {
-  return update6($, creditAtom, () => INITIAL_CREDIT);
-}
-var INITIAL_TASKS = [];
-var tasksAtom = atom6({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
-function readTasks($) {
-  return read6($, tasksAtom);
-}
-function updateTasks($, change) {
-  return update6($, tasksAtom, change);
-}
-function resetTasks($) {
-  return update6($, tasksAtom, () => INITIAL_TASKS);
-}
-async function readStoredTimes($) {
-  const entries = {};
-  for (const key2 of await $.store.keys()) {
-    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
-  }
-  return entries;
-}
-async function pruneStoredTimes($, now) {
-  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
-}
-async function planTimesOf($, files) {
-  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
-  const times2 = {};
-  const overhead = {};
-  for (const file of files) {
-    const sum = sumTimes(entries, file.name);
-    times2[file.name] = sum.times;
-    overhead[file.name] = sum.overhead;
-  }
-  return { stepTimes: times2, overheadMs: overhead };
-}
-async function closeLoopSlices($, pending, loops, now, reopen, given) {
-  const credit = await readCredit($);
-  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
-  if (open.length === 0) return;
-  const plans = given ?? await readPlans($);
-  const rows = await readAgents($);
-  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
-  const closes = await closeTargetsOf($, credit, open, plans, shown);
-  let spans2 = {};
-  const after = await updateCredit($, (cur) => {
-    const closed = closeSlices(cur, closes, now, reopen);
-    spans2 = closed.spans;
-    return closed.credit;
-  });
-  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
-  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
-  const keys = [...new Set(closes.flatMap((close) => close.keys))];
-  for (const key2 of keys) {
-    const step = after.sessionTimes[key2];
-    if (step === void 0) continue;
-    const stored = storedTimeOf(key2, step, now);
-    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
-  }
-  await pending.timeWrites;
-  if (keys.length === 0) return;
-  const files = (await readPlans($)).planFiles;
-  const sums = await planTimesOf($, files);
-  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
-}
-async function closeTargetsOf($, credit, loops, plans, shown) {
-  const rows = await readAgents($);
-  const session = await $.session.id();
-  return loops.map((loop) => {
-    const row2 = rows.find((agent) => agent.id === loop);
-    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
-    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
-    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
-  });
-}
-async function liveStepTimes($, plans, shown, now) {
-  const credit = await readCredit($);
-  const loops = Object.keys(credit.slices);
-  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
-  if (shown === "tasks") {
-    const rows = await readAgents($);
-    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
-    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
-    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
-  }
-  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
-  return shownStepTimes(shown, spans2, await $.session.id());
-}
-async function readPlanDrawing($, now) {
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const pinned = (await readView($)).pinnedPlan;
-  const shown = shownPlan(plans, pinned, items.length > 0);
-  const credited = creditedPlan(plans, pinned, items.length > 0);
-  const tab = await planViewOf($, plans, items, shown, now);
-  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
-  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
-  const name = nameOf2(shown);
-  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
-  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
-  const full = name === null ? scored[0] : ownOf(name);
-  const own = ownOf(nameOf2(credited));
-  const newest = own ?? scored[0];
-  return {
-    shown: tab.view,
-    band: band.isRunning ? band.view : null,
-    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
-    scores: full === void 0 ? null : scoresView(full.value),
-    score: newest === void 0 ? null : scoresView(newest.value),
-    isPlanScore: own !== void 0,
-    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
-    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
-    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
-  };
-}
-async function planViewOf($, plans, items, choice, now) {
-  const live = await liveStepTimes($, plans, choice, now);
-  if (choice === "tasks") {
-    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
-  }
-  if (choice === null || choice.value === null) return { view: null, isRunning: false };
-  const doneAt = plans.finishedAt[choice.name];
-  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
-  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
-  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
-}
-async function openLoopSlice($, loop, now) {
-  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
-  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
-}
-async function addStepMark($, mark) {
-  if (mark === null) return;
-  const main = (await readCredit($)).slices.main;
-  if (main === void 0 || main.namedSteps.includes(mark)) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices.main;
-    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
-  });
-}
-async function addWaitTime($, loop, ms, now) {
-  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
-  await updateCredit($, (credit) => {
-    const slice = credit.slices[loop];
-    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
-  });
-}
-async function seedSessionTimes($) {
-  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
-  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
-  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
-}
-function planSourcesInForce() {
-  const inForce = plansFolderInForce();
-  return planSources(inForce.folder, inForce.from !== "default");
-}
-async function reloadPlanFiles($, pending) {
-  const before = await readPlans($);
-  const now = await $.clock.now();
-  const sources = planSourcesInForce();
-  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
-  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
-  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
-  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
-  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
-  const stack = await readStack($);
-  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
-  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
-  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
-  const folder = named ?? lingering?.folder ?? null;
-  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
-  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
-    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
-    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
-  }, parseAlfredStatus, parseAlfredScoring);
-  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
-  const alfredScores = alfredRead?.scores ?? null;
-  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
-  const namedScores = alfredScores === null ? [] : [alfredScores];
-  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
-  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
-  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
-  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
-  const seen = new Set(before.toastedKeys);
-  const finished = {};
-  const due = [];
-  for (const planFile of planFiles) {
-    const plan = planFile.value;
-    if (plan === null || planFile.isInvalid) continue;
-    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
-    if (had !== null) {
-      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
-    }
-    const key2 = `done:${planFile.name}`;
-    if (!isPlanDone(plan) || seen.has(key2)) continue;
-    seen.add(key2);
-    if (had !== null && !isPlanDone(had)) {
-      finished[planFile.name] = now;
-      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
-    }
-  }
-  const toasted = [...seen].slice(-100);
-  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
-  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
-  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
-  await updatePlans($, (current) => ({
-    ...current,
-    planFiles: keep ? planFiles : ownPlans,
-    scoreFiles: keep ? scoreFiles : ownScores,
-    stepTimes,
-    overheadMs,
-    finishedAt: { ...current.finishedAt, ...finished },
-    toastedKeys: toasted,
-    alfredFolder: alfred
-  }));
-  for (const text of due) toast($, text);
-}
-function without(list, over) {
-  return list.filter((file) => !over.some((other) => other.name === file.name));
-}
-function queuePlanReload($, pending) {
-  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
-}
-function schedulePlanReload($, pending) {
-  pending.planReload?.cancel();
-  pending.planReload = $.clock.after(300, () => {
-    pending.planReload = null;
-    queuePlanReload($, pending);
-  });
-}
-async function openCallWait($, loop, callId, at) {
-  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
-}
-async function closeCallWait($, loop, callId, at) {
-  let isClosed = false;
-  await updateCredit($, (credit) => {
-    const closed = closeWait(credit, loop, callId, at);
-    isClosed = closed !== null;
-    return closed ?? credit;
-  });
-  return isClosed;
-}
-async function followTaskTools($, pending, tool, input, result) {
-  const list = await readTasks($);
-  const after = tasksAfter(list, tool, input, result);
-  if (after !== null) {
-    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
-    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
-  }
-}
-async function restartPlanWatch($, now) {
-  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
-}
-async function startPlanWatch($, now) {
-  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
-}
-
-// hooks/agents/effects.ts
-var INITIAL_AGENTS = [];
-var agentsAtom = atom7({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
-function readAgents($) {
-  return read7($, agentsAtom);
-}
-function updateAgents($, change) {
-  return update7($, agentsAtom, change);
-}
-function resetAgents($) {
-  return update7($, agentsAtom, () => INITIAL_AGENTS);
-}
-var INITIAL_LOOPS = [];
-var loopsAtom = atom7({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
-function readLoops($) {
-  return read7($, loopsAtom);
-}
-function updateLoops($, change) {
-  return update7($, loopsAtom, change);
-}
-function resetLoops($) {
-  return update7($, loopsAtom, () => INITIAL_LOOPS);
-}
-async function isTrackedLoop($, agentId) {
-  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
-}
-async function updateAgentRow($, id, fn) {
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
-  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
-}
-async function trackAgentStep($, e, step) {
-  const stepUsage = step.usage;
-  const id = e.agentId ?? "";
-  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
-    const now = await $.clock.now();
-    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
-    return;
-  }
-  await updateAgentRow($, id, (row2) => ({
-    ...row2,
-    model: e.model,
-    effort: e.effort === void 0 ? row2.effort : String(e.effort),
-    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
-    lastStop: step.stopReason ?? null
-  }));
-}
-async function trackSpawn($, e, next) {
-  const spawned = await next(e);
-  if (spawned.deny !== void 0) return spawned;
-  const id = e.resume?.agentId ?? spawned.agentId;
-  if (id !== void 0) {
-    const now = await $.clock.now();
-    const row2 = newRow({
-      id,
-      parentId: e.parentAgentId ?? null,
-      type: e.subagentType,
-      description: e.description,
-      prompt: e.prompt,
-      isTeammate: e.isTeammate === true,
-      model: spawned.model
-    }, now);
-    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
-    if (!isKnown) await countAgentType($, row2.type);
-    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
-    await addStepMark($, stepMarkOf(row2));
-    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
-  }
-  return spawned;
-}
-async function finishLoop($, id) {
-  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
-}
-async function refreshLiveAgents($, rows, now) {
-  const listed = await $.agent.list();
-  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
-    await updateAgents($, (current) => refreshAgents(current, listed, now));
-  }
-}
-
-// hooks/cache/effects.ts
-import { atom as atom8, read as read8, update as update8 } from "claude-code";
-
-// hooks/cache/constants.ts
-var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
-var TOAST_HOP_MS = 5 * 6e4;
-var IDLE_COMPACT_DEFAULT_TOKENS = 2e5;
-var IDLE_COMPACT_FLOOR_TOKENS = 1e5;
-
-// hooks/cache/cache.ts
-var TTL_MS = { "5m": 3e5, "1h": 36e5 };
-var CLOSE_MS = { "5m": 6e4, "1h": 3e5 };
-var IDLE_COMPACT_MS = 324e4;
-var SELF_CLOSE_MS = 18e4;
-var WARN_MIN_TOKENS = 1e5;
-function billingOf(windows) {
-  const plan = windows.filter((rateWindow) => rateWindow.kind === "five_hour" || rateWindow.kind === "seven_day");
-  if (plan.length === 0) return "other";
-  return plan.some((rateWindow) => rateWindow.percentUsed >= 100) ? "credits" : "plan";
-}
-function pinOf(sources) {
-  const tier = (raw) => raw === "5m" || raw === "1h" ? raw : null;
-  if (sources.force5m === "1") return { tier: "5m", from: "FORCE_PROMPT_CACHING_5M" };
-  const ttl = tier(sources.ttl);
-  if (ttl !== null) return { tier: ttl, from: "CLAUDE_CODE_PROMPT_CACHE_TTL" };
-  const setting = tier(sources.setting);
-  if (setting !== null) return { tier: setting, from: "promptCacheTtl" };
-  if (sources.enable1h === "1") return { tier: "1h", from: "ENABLE_PROMPT_CACHING_1H" };
-  return null;
-}
-function idleOf(sources) {
-  const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? "") !== "";
-  const minTokens = /^\d+$/.test(sources.minTokens ?? "") ? Number(sources.minTokens) : 0;
-  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS };
-}
-function tierOf(cache2, billing) {
-  if (cache2.config.pin !== null) return { tier: cache2.config.pin.tier, from: "pin", isEstimate: false };
-  if (cache2.tier !== null && cache2.tierBilling === billing) return { tier: cache2.tier, from: "switch", isEstimate: false };
-  return { tier: billing === "plan" ? "1h" : "5m", from: "default", isEstimate: true };
-}
-function addRequest(cache2, usage, at) {
-  const last = { read: usage.cache_read_input_tokens, write: usage.cache_creation_input_tokens, input: usage.input_tokens };
-  if (last.read === 0 && last.write === 0 && last.input === 0) return cache2;
-  const counts = cache2.sessionCounts;
-  const lastAt = last.read + last.write > 0 ? at : cache2.lastRequestAt;
-  return {
-    ...cache2,
-    lastRequestAt: lastAt,
-    lastRequest: last,
-    sessionCounts: { read: counts.read + last.read, write: counts.write + last.write, input: counts.input + last.input }
-  };
-}
-var rateOf = (usdCost, contextTokens) => contextTokens > 0 ? usdCost / contextTokens : null;
-function takeSwitch(cache2, change, at, hasSwitched) {
-  const out = {
-    ...cache2,
-    tier: change.ttl,
-    tierAt: at,
-    tierBilling: change.billing,
-    rateModel: change.model,
-    ratePerToken: rateOf(change.usd, change.contextTokens)
-  };
-  return hasSwitched ? { ...out, lastRequestAt: null } : out;
-}
-function forfeitFor(cache2, model) {
-  return cache2.rateModel === model ? cache2 : { ...cache2, lastRequestAt: null, rateModel: model, ratePerToken: null };
-}
-function takeRate(cache2, usdCost, contextTokens, model) {
-  return { ...cache2, ratePerToken: rateOf(usdCost, contextTokens), rateModel: model };
-}
-function afterCompact(cache2) {
-  return { ...cache2, lastRequestAt: null, lastRequest: null };
-}
-var cachedOf = (cache2) => cache2.lastRequest === null ? 0 : cache2.lastRequest.read + cache2.lastRequest.write;
-var reuseOf = (counts) => {
-  const all = counts === null ? 0 : counts.read + counts.write + counts.input;
-  return counts === null || all === 0 ? null : counts.read / all * 100;
-};
-function cacheView(cache2, billing, now, contextTokens = null) {
-  const tier = tierOf(cache2, billing);
-  const endsAt = cache2.lastRequestAt === null ? null : cache2.lastRequestAt + TTL_MS[tier.tier];
-  const leftMs = endsAt === null || now >= endsAt ? null : endsAt - now;
-  const cached2 = cachedOf(cache2);
-  return {
-    tier,
-    state: leftMs === null ? "cold" : "warm",
-    leftMs,
-    reuseLast: reuseOf(cache2.lastRequest),
-    reuseSession: reuseOf(cache2.sessionCounts),
-    cached: cached2,
-    rewriteUsd: cache2.ratePerToken !== null && cached2 > 0 ? cached2 * cache2.ratePerToken : null,
-    isClosing: leftMs !== null && cached2 >= WARN_MIN_TOKENS && leftMs <= closeMs(cache2, billing, contextTokens)
-  };
-}
-function isIdleSurfaceOf(surfaces) {
-  return surfaces.some((surface) => IDLE_COMPACT_SURFACES.has(surface));
-}
-function selfCompacts(cache2, billing, contextTokens) {
-  return cache2.config.isIdleSurface && tierOf(cache2, billing).tier === "1h" && !cache2.config.isIdleCompactOff && contextTokens !== null && contextTokens >= cache2.config.idleMinTokens;
-}
-function closeMs(cache2, billing, contextTokens) {
-  const tier = tierOf(cache2, billing).tier;
-  return tier === "1h" && selfCompacts(cache2, billing, contextTokens) ? SELF_CLOSE_MS : CLOSE_MS[tier];
-}
-function toastAt(cache2, billing, contextTokens) {
-  return cache2.lastRequestAt !== null && tierOf(cache2, billing).tier === "1h" && cachedOf(cache2) >= WARN_MIN_TOKENS ? cache2.lastRequestAt + TTL_MS["1h"] - closeMs(cache2, billing, contextTokens) : null;
-}
-function needsTick(cache2, billing, now) {
-  if (cache2.lastRequestAt === null) return false;
-  const endsAt = cache2.lastRequestAt + TTL_MS[tierOf(cache2, billing).tier];
-  if (now >= endsAt) return now < endsAt + 1e3;
-  return (now - cache2.lastRequestAt) % 6e4 < 1e3 || endsAt - now <= CLOSE_MS[tierOf(cache2, billing).tier];
-}
-function minutesLeftText(ms) {
-  return `${Math.ceil(ms / 6e4)}m`;
-}
-function reuseTone(percent) {
-  return toneOf(100 - percent);
-}
-function cacheLine(cacheState) {
-  const line = cacheState.state === "warm" ? [{ text: `warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}`, tone: "ok" }] : [{ text: "cold", tone: "warn" }];
-  if (cacheState.reuseLast !== null) {
-    const [filled, empty] = barText(cacheState.reuseLast);
-    const tone = reuseTone(cacheState.reuseLast);
-    line.push({ text: " " }, { text: filled, tone }, { text: empty, tone: "dim" }, { text: ` ${Math.round(cacheState.reuseLast)}% reused`, tone });
-  }
-  if (cacheState.cached > 0) line.push({ text: ` \xB7 ${tokensText(cacheState.cached)} cached` });
-  if (cacheState.rewriteUsd !== null) line.push({ text: ` \xB7 rewrite \u2248 ${usdText(cacheState.rewriteUsd)}` });
-  return line;
-}
-
-// hooks/cache/effects.ts
-var INITIAL_CACHE = {
-  tier: null,
-  tierAt: null,
-  tierBilling: null,
-  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
-  ratePerToken: null,
-  rateModel: null,
-  lastRequestAt: null,
-  lastRequest: null,
-  sessionCounts: { read: 0, write: 0, input: 0 },
-  toastedForRequestAt: null
-};
-var cacheAtom = atom8({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
-function readCache($) {
-  return read8($, cacheAtom);
-}
-function updateCache($, change) {
-  return update8($, cacheAtom, change);
-}
-function resetCache($) {
-  return update8($, cacheAtom, () => INITIAL_CACHE);
-}
-async function readCacheConfig($) {
-  const config = {
-    pin: pinOf({
-      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
-      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
-      setting: await $.settings.read({ key: "promptCacheTtl" }),
-      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
-    }),
-    ...idleOf({
-      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
-      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
-      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
-      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
-    }),
-    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
-  };
-  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
-}
-async function armCacheToast($, pending) {
-  pending.cacheToast?.cancel();
-  pending.cacheToast = null;
-  const cache2 = await readCache($);
-  const usage = await readUsage($);
-  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
-  if (at === null) return;
-  const wait = Math.max(0, at - await $.clock.now());
-  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
-    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
-  });
-}
-async function toastCacheClosing($) {
-  const stored = await readCache($);
-  const usage = await readUsage($);
-  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
-  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
-  if ((await readLive($)).turnId !== null) return;
-  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
-  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
-  const lastAt = stored.lastRequestAt;
-  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
-}
-async function countCompaction($, pending) {
-  pending.compactionsCounted++;
-  retellRecNote();
-  await rearmAfterCompaction($);
-  const at = await $.clock.now();
-  await noteCompaction($, at);
-  await updateCache($, afterCompact);
-  await armCacheToast($, pending);
-}
-async function compactNow($, pending) {
-  if (pending.isCompacting) {
-    toast($, "Compact is already running.");
-    return;
-  }
-  pending.isCompacting = true;
-  const seen = pending.compactionsCounted;
-  try {
-    const done = await $.session.compact();
-    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
-    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
-  } catch (err) {
-    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    pending.isCompacting = false;
-  }
-}
-async function trackCompaction($, e, next, pending) {
-  const compacted = await next(e);
-  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
-    await countCompaction($, pending);
-    readBreakdownSoon($);
-  }
-  return compacted;
-}
-async function takeSwitchReport($, e, hasSwitched, pending) {
-  const billing = billingOf((await readUsage($)).rateWindows);
-  const now = await $.clock.now();
-  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
-  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
-  await armCacheToast($, pending);
-}
-async function trackModelSwitch($, e, next, pending) {
-  const done = await next(e);
-  await setModel($, e.to_model);
-  await guessEffort($);
-  await takeSwitchReport($, e, true, pending);
-  return done;
-}
-async function trackModelSwitchAsk($, e, next, pending) {
-  const done = await next(e);
-  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
-  await takeSwitchReport($, e, false, pending);
-  return done;
-}
-async function forfeitCacheFor($, model) {
-  await updateCache($, (cache2) => forfeitFor(cache2, model));
-}
-async function addCacheRequest($, usage, at) {
-  await updateCache($, (cache2) => addRequest(cache2, usage, at));
-}
-async function takeResumeRate($, usd, tokens, model) {
-  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
-}
-
-// hooks/handoff/effects.ts
-var INITIAL_HANDOFF = {
-  mode: "ask",
-  threshold: 80,
-  compactPoint: null,
-  handledStep: null,
-  isAskUp: false,
-  lastSave: null,
-  stackStatus: { state: "none", reason: null }
-};
-var handoffAtom = atom9({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
-function readHandoff($) {
-  return read9($, handoffAtom);
-}
-function updateHandoff($, change) {
-  return update9($, handoffAtom, change);
-}
-function resetHandoff($) {
-  return update9($, handoffAtom, () => INITIAL_HANDOFF);
-}
-var handoffMemory = {
-  stoodDown: false,
-  rearm: false,
-  pointKey: null,
-  saving: null,
-  savedStep: null,
-  armedAt: null,
-  // The reads of the compaction point that gave no breakdown, for one model and window
-  pointMiss: { key: null, count: 0 }
-};
-async function rearmAfterCompaction($) {
-  handoffMemory.rearm = true;
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function applyHandoffSetting($) {
-  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
-  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
-}
-async function compactPointOf($, window) {
-  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
-  const known = (await readHandoff($)).compactPoint;
-  if (handoffMemory.pointKey === key2 && known !== null) return known;
-  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
-  const breakdown = await readBreakdown($);
-  if (breakdown === null) {
-    const count2 = ++handoffMemory.pointMiss.count;
-    const point2 = count2 >= 3 ? window : null;
-    if (point2 !== null) handoffMemory.pointKey = key2;
-    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
-    return window;
-  }
-  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
-  handoffMemory.pointKey = key2;
-  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
-  return point;
-}
-function startSave($, by) {
-  if (handoffMemory.saving !== null) return handoffMemory.saving;
-  const saving = new Promise((resolve) => {
-    $.clock.after(0, () => {
-      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
-        handoffMemory.saving = null;
-      });
-    });
-  });
-  handoffMemory.saving = saving;
-  return saving;
-}
-async function writeHandoffFile($, by) {
-  const at = await $.clock.now();
-  const before = await readHandoff($);
-  let result;
-  let percent = null;
-  try {
-    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
-    else {
-      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
-      const input = await readSaveInput($, at, git);
-      percent = input.percent;
-      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
-      result = { at, isOk: true, reason: null };
-    }
-  } catch (err) {
-    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
-  }
-  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
-  if (!result.isOk) {
-    toast($, TOASTS.failed(result.reason ?? "unknown"));
-    return result;
-  }
-  handoffMemory.savedStep = (await readHandoff($)).handledStep;
-  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
-  if (by === "compact") toast($, TOASTS.compacting());
-  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
-  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
-  return result;
-}
-async function isForeignFile($) {
-  if (!await $.fs.exists(HANDOFF_PATH)) return false;
-  let text;
-  try {
-    text = await $.fs.read(HANDOFF_PATH);
-  } catch {
-    return true;
-  }
-  return text.split("\n")[0]?.trimEnd() !== MARKER;
-}
-async function readSaveInput($, at, git) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const session = await readSession($);
-  const plans = await readPlans($);
-  const items = await readTasks($);
-  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
-  let plan = credited === "tasks" ? "tasks" : null;
-  let scores = null;
-  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
-    const view = (await planViewOf($, plans, items, credited, at)).view;
-    if (view !== null) {
-      const steps = view.rows.map((row2) => ({
-        id: row2.step.id,
-        title: row2.step.title,
-        status: row2.step.status,
-        actualMs: row2.actualMs,
-        forecastMs: row2.forecastMs,
-        notes: row2.notes.length
-      }));
-      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
-      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
-      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
-      if (own !== void 0 && ownScores !== null) {
-        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
-      }
-    }
-  }
-  const counted = Object.values(await readStats($));
-  const isWorking = (await readLive($)).turnId !== null;
-  return {
-    at,
-    percent: handoffPercent(stored, usage),
-    threshold: stored.threshold,
-    session: await $.session.id(),
-    model: session.model,
-    git,
-    plan,
-    scores,
-    counts: {
-      turn: session.turnCount + (isWorking ? 1 : 0),
-      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
-      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
-      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
-      agents: (await readAgents($)).length,
-      costUsd: usage.costUsd,
-      isEstimate: usage.rateWindows.length > 0
-    }
-  };
-}
-async function saveNow($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-  void startSave($, "press");
-}
-async function dismissAsk($) {
-  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
-}
-async function saveThenCompact($, pending) {
-  const stored = await readHandoff($);
-  await dismissAsk($);
-  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
-    if (!(await startSave($, "compact")).isOk) return;
-  }
-  await compactNow($, pending);
-}
-async function fillResumePrompt($) {
-  const at = handoffMemory.armedAt;
-  handoffMemory.armedAt = null;
-  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
-  const draft = await $.prompt.read();
-  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
-  else toast($, TOASTS.fallback(at));
-}
-async function stepHandoff($, tokens, window) {
-  if (tokens === void 0) return;
-  const percent = percentOf(tokens, await compactPointOf($, window));
-  const stored = await readHandoff($);
-  const steps = stepsOf(stored.threshold);
-  if (handoffMemory.rearm) {
-    handoffMemory.rearm = false;
-    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
-    return;
-  }
-  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
-  const step = nextStep(stored.handledStep, percent, steps);
-  if (step === null) return;
-  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
-  if (stored.mode === "ask") toast($, TOASTS.ask(step));
-  else void startSave($, "auto");
-}
-async function handoffStateLine($) {
-  const stored = await readHandoff($);
-  const usage = await readUsage($);
-  const percent = handoffPercent(stored, usage);
-  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
-  if (stored.stackStatus.state === "stood-down") {
-    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
-    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
-  }
-  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
-  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
-  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
-}
-async function followStatusFile($, text, id, inWindow) {
-  let found = text === null ? null : parseStatus(text, id);
-  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
-  const wasStoodDown = handoffMemory.stoodDown;
-  handoffMemory.stoodDown = found?.state === "stood-down";
-  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
-  await updateHandoff($, (current) => {
-    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
-    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
-  });
-  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
-  const usage = await readUsage($);
-  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
-}
-async function runHandoffCommand($, e, pending) {
-  const args = e.args.trim().toLowerCase();
-  if (args === "now") {
-    await saveNow($);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
-  }
-  if (args === "compact") {
-    void saveThenCompact($, pending);
-    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
-  }
-  if (args === "later") {
-    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
-    await dismissAsk($);
-    return { text: "The handoff ask is down until the next step." };
-  }
-  const mode = MODES.find((mode2) => mode2 === args);
-  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
-  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
-  if (at !== null) {
-    const word = at[1] ?? at[2] ?? "";
-    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
-    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
-    return { text: mask(await writeUserField($, "handoffAt", percent)) };
-  }
-  await loadSettings($);
-  const state = await handoffStateLine($);
-  const from = resolvedSettings()?.from;
-  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
-  return { text: mask(`${state}${sources}
-${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
-}
-function forgetHandoffSteps() {
-  handoffMemory.rearm = false;
-  handoffMemory.savedStep = null;
-}
-
-// hooks/stack/effects.ts
-var INITIAL_STACK = {
-  state: "none",
-  reason: null,
-  fullContext: null,
-  model: null,
-  window: null,
-  resumeAt: null,
-  hasNoOffer: false,
-  autoRun: null,
-  scorer: null,
-  autoCompact: null,
-  plan: null,
-  hasPrompt: false,
-  updatedAt: null,
-  readAt: null,
-  ignoredFields: []
-};
-var stackAtom = atom10({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
-function readStack($) {
-  return read10($, stackAtom);
-}
-function updateStack($, change) {
-  return update10($, stackAtom, change);
-}
-function resetStack($) {
-  return update10($, stackAtom, () => INITIAL_STACK);
-}
-var stackMemory = {
-  prompt: null,
-  last: null,
-  keepUntil: 0,
-  reading: Promise.resolve(false),
-  reread: null,
-  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
-  startRoot: null
-};
-async function readScoreLevel($) {
-  const stack = await readStack($);
-  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
-}
-async function rememberStartRoot($) {
-  stackMemory.startRoot = await $.session.root().catch(() => null);
-}
-function readStatusFile($, keep = false) {
-  const next = stackMemory.reading.then(() => readStatusFileNow($, keep));
-  stackMemory.reading = next.catch(() => false);
-  return next;
-}
-async function readStatusFileNow($, keep) {
-  const id = await $.session.id();
-  const root = await $.session.root().catch(() => null);
-  const now = await $.clock.now();
-  const inWindow = keep || now < stackMemory.keepUntil;
-  let exists = false;
-  let text = null;
-  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
-    try {
-      if (!await $.fs.exists(path)) continue;
-    } catch {
-      continue;
-    }
-    exists = true;
-    text = await $.fs.read(path).catch(() => null);
-    break;
-  }
-  await writeStackFrom($, { exists, text, id, now, inWindow });
-  await followStatusFile($, text, id, inWindow);
-  return exists;
-}
-async function writeStackFrom($, reading) {
-  if (!reading.exists && reading.inWindow) {
-    const last = stackMemory.last;
-    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
-    return;
-  }
-  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
-  const base = { ...INITIAL_STACK, readAt: reading.now };
-  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
-  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
-  stackMemory.last = next;
-  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
-}
-async function fillStackPrompt($) {
-  const text = stackMemory.prompt;
-  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
-  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
-  return fillToast(await $.prompt.fill({ text }));
-}
-function stackPrompt() {
-  return stackMemory.prompt;
-}
-function openKeepWindow(until) {
-  stackMemory.keepUntil = until;
-  stackMemory.reread?.cancel();
-  stackMemory.reread = null;
-}
-async function readStatusAfterStartOver($) {
-  if (!await readStatusFile($, true)) {
-    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
-      stackMemory.reread = null;
-      readStatusFile($).catch(() => void 0);
-    });
-  }
-}
-async function readStatusAfterPrompt($, running) {
-  const result = await running;
-  readStatusFile($).catch(() => void 0);
-  return result;
-}
+// hooks/band/effects.ts
+import { atom as atom12, read as read12, update as update12 } from "claude-code";
 
 // hooks/band/wrap.ts
 function cellsOf2(line) {
@@ -4495,6 +3209,134 @@ function usageRow(input) {
   const texts = toggleForms(input).flatMap((line) => line.flatMap((seg) => "text" in seg ? [`[ ${seg.text} ]`] : []));
   const text = texts.find((candidate) => widthOf([{ text: candidate }]) <= input.columns - ROW_LABEL) ?? texts[texts.length - 1];
   return text === void 0 ? [] : [[rowLabel("usage:"), { text, tone: "counts" }]];
+}
+
+// hooks/cache/constants.ts
+var IDLE_COMPACT_SURFACES = /* @__PURE__ */ new Set(["terminal", "vscode", "desktop"]);
+var TOAST_HOP_MS = 5 * 6e4;
+var IDLE_COMPACT_DEFAULT_TOKENS = 2e5;
+var IDLE_COMPACT_FLOOR_TOKENS = 1e5;
+
+// hooks/cache/cache.ts
+var TTL_MS = { "5m": 3e5, "1h": 36e5 };
+var CLOSE_MS = { "5m": 6e4, "1h": 3e5 };
+var IDLE_COMPACT_MS = 324e4;
+var SELF_CLOSE_MS = 18e4;
+var WARN_MIN_TOKENS = 1e5;
+function billingOf(windows) {
+  const plan = windows.filter((rateWindow) => rateWindow.kind === "five_hour" || rateWindow.kind === "seven_day");
+  if (plan.length === 0) return "other";
+  return plan.some((rateWindow) => rateWindow.percentUsed >= 100) ? "credits" : "plan";
+}
+function pinOf(sources) {
+  const tier = (raw) => raw === "5m" || raw === "1h" ? raw : null;
+  if (sources.force5m === "1") return { tier: "5m", from: "FORCE_PROMPT_CACHING_5M" };
+  const ttl = tier(sources.ttl);
+  if (ttl !== null) return { tier: ttl, from: "CLAUDE_CODE_PROMPT_CACHE_TTL" };
+  const setting = tier(sources.setting);
+  if (setting !== null) return { tier: setting, from: "promptCacheTtl" };
+  if (sources.enable1h === "1") return { tier: "1h", from: "ENABLE_PROMPT_CACHING_1H" };
+  return null;
+}
+function idleOf(sources) {
+  const idleOff = sources.idleCompaction === false || sources.autoCompactEnabled === false || (sources.disableAutoCompact ?? "") !== "";
+  const minTokens = /^\d+$/.test(sources.minTokens ?? "") ? Number(sources.minTokens) : 0;
+  return { isIdleCompactOff: idleOff, idleMinTokens: minTokens > 0 ? Math.max(IDLE_COMPACT_FLOOR_TOKENS, minTokens) : IDLE_COMPACT_DEFAULT_TOKENS };
+}
+function tierOf(cache2, billing) {
+  if (cache2.config.pin !== null) return { tier: cache2.config.pin.tier, from: "pin", isEstimate: false };
+  if (cache2.tier !== null && cache2.tierBilling === billing) return { tier: cache2.tier, from: "switch", isEstimate: false };
+  return { tier: billing === "plan" ? "1h" : "5m", from: "default", isEstimate: true };
+}
+function addRequest(cache2, usage, at) {
+  const last = { read: usage.cache_read_input_tokens, write: usage.cache_creation_input_tokens, input: usage.input_tokens };
+  if (last.read === 0 && last.write === 0 && last.input === 0) return cache2;
+  const counts = cache2.sessionCounts;
+  const lastAt = last.read + last.write > 0 ? at : cache2.lastRequestAt;
+  return {
+    ...cache2,
+    lastRequestAt: lastAt,
+    lastRequest: last,
+    sessionCounts: { read: counts.read + last.read, write: counts.write + last.write, input: counts.input + last.input }
+  };
+}
+var rateOf = (usdCost, contextTokens) => contextTokens > 0 ? usdCost / contextTokens : null;
+function takeSwitch(cache2, change, at, hasSwitched) {
+  const out = {
+    ...cache2,
+    tier: change.ttl,
+    tierAt: at,
+    tierBilling: change.billing,
+    rateModel: change.model,
+    ratePerToken: rateOf(change.usd, change.contextTokens)
+  };
+  return hasSwitched ? { ...out, lastRequestAt: null } : out;
+}
+function forfeitFor(cache2, model) {
+  return cache2.rateModel === model ? cache2 : { ...cache2, lastRequestAt: null, rateModel: model, ratePerToken: null };
+}
+function takeRate(cache2, usdCost, contextTokens, model) {
+  return { ...cache2, ratePerToken: rateOf(usdCost, contextTokens), rateModel: model };
+}
+function afterCompact(cache2) {
+  return { ...cache2, lastRequestAt: null, lastRequest: null };
+}
+var cachedOf = (cache2) => cache2.lastRequest === null ? 0 : cache2.lastRequest.read + cache2.lastRequest.write;
+var reuseOf = (counts) => {
+  const all = counts === null ? 0 : counts.read + counts.write + counts.input;
+  return counts === null || all === 0 ? null : counts.read / all * 100;
+};
+function cacheView(cache2, billing, now, contextTokens = null) {
+  const tier = tierOf(cache2, billing);
+  const endsAt = cache2.lastRequestAt === null ? null : cache2.lastRequestAt + TTL_MS[tier.tier];
+  const leftMs = endsAt === null || now >= endsAt ? null : endsAt - now;
+  const cached2 = cachedOf(cache2);
+  return {
+    tier,
+    state: leftMs === null ? "cold" : "warm",
+    leftMs,
+    reuseLast: reuseOf(cache2.lastRequest),
+    reuseSession: reuseOf(cache2.sessionCounts),
+    cached: cached2,
+    rewriteUsd: cache2.ratePerToken !== null && cached2 > 0 ? cached2 * cache2.ratePerToken : null,
+    isClosing: leftMs !== null && cached2 >= WARN_MIN_TOKENS && leftMs <= closeMs(cache2, billing, contextTokens)
+  };
+}
+function isIdleSurfaceOf(surfaces) {
+  return surfaces.some((surface) => IDLE_COMPACT_SURFACES.has(surface));
+}
+function selfCompacts(cache2, billing, contextTokens) {
+  return cache2.config.isIdleSurface && tierOf(cache2, billing).tier === "1h" && !cache2.config.isIdleCompactOff && contextTokens !== null && contextTokens >= cache2.config.idleMinTokens;
+}
+function closeMs(cache2, billing, contextTokens) {
+  const tier = tierOf(cache2, billing).tier;
+  return tier === "1h" && selfCompacts(cache2, billing, contextTokens) ? SELF_CLOSE_MS : CLOSE_MS[tier];
+}
+function toastAt(cache2, billing, contextTokens) {
+  return cache2.lastRequestAt !== null && tierOf(cache2, billing).tier === "1h" && cachedOf(cache2) >= WARN_MIN_TOKENS ? cache2.lastRequestAt + TTL_MS["1h"] - closeMs(cache2, billing, contextTokens) : null;
+}
+function needsTick(cache2, billing, now) {
+  if (cache2.lastRequestAt === null) return false;
+  const endsAt = cache2.lastRequestAt + TTL_MS[tierOf(cache2, billing).tier];
+  if (now >= endsAt) return now < endsAt + 1e3;
+  return (now - cache2.lastRequestAt) % 6e4 < 1e3 || endsAt - now <= CLOSE_MS[tierOf(cache2, billing).tier];
+}
+function minutesLeftText(ms) {
+  return `${Math.ceil(ms / 6e4)}m`;
+}
+function reuseTone(percent) {
+  return toneOf(100 - percent);
+}
+function cacheLine(cacheState) {
+  const line = cacheState.state === "warm" ? [{ text: `warm ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}`, tone: "ok" }] : [{ text: "cold", tone: "warn" }];
+  if (cacheState.reuseLast !== null) {
+    const [filled, empty] = barText(cacheState.reuseLast);
+    const tone = reuseTone(cacheState.reuseLast);
+    line.push({ text: " " }, { text: filled, tone }, { text: empty, tone: "dim" }, { text: ` ${Math.round(cacheState.reuseLast)}% reused`, tone });
+  }
+  if (cacheState.cached > 0) line.push({ text: ` \xB7 ${tokensText(cacheState.cached)} cached` });
+  if (cacheState.rewriteUsd !== null) line.push({ text: ` \xB7 rewrite \u2248 ${usdText(cacheState.rewriteUsd)}` });
+  return line;
 }
 
 // hooks/band/info.ts
@@ -4806,7 +3648,7 @@ function bandBody(band, isNarrow, keep) {
 }
 
 // hooks/kit/effects.ts
-import { atom as atom11, read as read11, update as update11 } from "claude-code";
+import { atom as atom5, read as read5, update as update5 } from "claude-code";
 
 // hooks/kit/constants.ts
 var KIT_FILE = ".claude/kit/settings.json";
@@ -4872,9 +3714,9 @@ function kitPassScore(values) {
 
 // hooks/kit/effects.ts
 var INITIAL_KIT = { values: null };
-var kitAtom = atom11({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+var kitAtom = atom5({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
 function readKit($) {
-  return read11($, kitAtom);
+  return read5($, kitAtom);
 }
 async function readKitScoreLevel($) {
   const { values } = await readKit($);
@@ -4888,7 +3730,7 @@ async function refreshKit($) {
   if (read19 === null && await $.fs.exists(path).catch(() => true)) return;
   const next = { values: read19 === null ? null : parseKitSettings(read19.text) };
   if (JSON.stringify(await readKit($).catch(() => null)) === JSON.stringify(next)) return;
-  await update11($, kitAtom, () => next).catch(() => void 0);
+  await update5($, kitAtom, () => next).catch(() => void 0);
 }
 
 // hooks/band/modes.ts
@@ -5444,6 +4286,286 @@ function timelineLines(turns, rows, isEstimate, columns) {
   return out;
 }
 
+// hooks/cache/effects.ts
+import { atom as atom7, read as read7, update as update7 } from "claude-code";
+
+// hooks/effort/effects.ts
+import { atom as atom6, read as read6, update as update6 } from "claude-code";
+
+// hooks/effort/constants.ts
+var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+var SAVED_LEVELS = ["low", "medium", "high", "xhigh"];
+var NO_LEVEL_WORDS = ["auto", "unset"];
+var CLEAR_PICK_WORD = "auto";
+var REREAD_WINDOW_MS = 3e4;
+var NO_XHIGH = ["low", "medium", "high", "max"];
+var newer = (fallback) => ({ fallback, levels: EFFORT_LEVELS, readsUserTop: false });
+var older = (fallback, levels = EFFORT_LEVELS) => ({ fallback, levels, readsUserTop: true });
+var EFFORT_MODELS = {
+  "fable 5.2": newer("medium"),
+  "opus 5.5": newer("medium"),
+  "sonnet 5.5": newer("medium"),
+  "haiku 5.5": newer("medium"),
+  "fable 5.1": older("high"),
+  "fable 5": older("high"),
+  "opus 5": older("high"),
+  "sonnet 5": older("high"),
+  "opus 4.8": older("high"),
+  "opus 4.7": older("xhigh"),
+  "opus 4.6": older("high", NO_XHIGH),
+  "sonnet 4.6": older("high", NO_XHIGH)
+};
+var MODEL_DATE = /-\d{8}/;
+
+// hooks/effort/effort.ts
+var nameOf = (model) => {
+  const parts = modelParts(model.replace(MODEL_DATE, ""));
+  return parts === null ? "" : `${parts.family} ${parts.version}`;
+};
+var levelIn = (levels, value) => levels.find((level2) => level2 === value);
+var rankOf = (level2) => EFFORT_LEVELS.indexOf(level2);
+function entryOf2(settings, name) {
+  const all = isRecord2(settings.modelSettings) ? settings.modelSettings : {};
+  const entry = Object.entries(all).find(([model]) => nameOf(model) === name)?.[1];
+  return isRecord2(entry) ? entry : {};
+}
+function savedLevel(layers, name, model) {
+  for (const source of SOURCES2) {
+    const settings = layers[source] ?? {};
+    const top = source !== "user" || model.readsUserTop ? settings.effortLevel : void 0;
+    const level2 = levelIn(SAVED_LEVELS, entryOf2(settings, name).effortLevel) ?? levelIn(SAVED_LEVELS, top);
+    if (level2 !== void 0) return level2;
+  }
+  return void 0;
+}
+function capOf(layers, name) {
+  const caps = SOURCES2.map((source) => {
+    const settings = layers[source] ?? {};
+    return levelIn(EFFORT_LEVELS, entryOf2(settings, name).maxEffortLevel) ?? levelIn(EFFORT_LEVELS, settings.maxEffortLevel) ?? "max";
+  });
+  return caps.reduce((lowest, cap) => rankOf(cap) < rankOf(lowest) ? cap : lowest, "max");
+}
+function pickOf(args) {
+  const word = args.trim().toLowerCase();
+  if (word === CLEAR_PICK_WORD) return { kind: "clear" };
+  const level2 = levelIn(EFFORT_LEVELS, word);
+  if (level2 === void 0) return { kind: "none" };
+  return { kind: SAVED_LEVELS.includes(level2) ? "saved" : "session", level: level2 };
+}
+function predictedEffort(input) {
+  const name = nameOf(input.model);
+  const model = EFFORT_MODELS[name];
+  if (model === void 0) return null;
+  const cap = capOf(input.layers, name);
+  const word = input.envLevel?.trim().toLowerCase() ?? "";
+  const isNoLevel = NO_LEVEL_WORDS.includes(word);
+  if (isNoLevel && cap === "max") return null;
+  const wanted = isNoLevel ? model.fallback : levelIn(EFFORT_LEVELS, word) ?? input.picked ?? savedLevel(input.layers, name, model) ?? model.fallback;
+  const highest = Math.min(rankOf(wanted), rankOf(cap));
+  return model.levels.filter((level2) => rankOf(level2) <= highest).at(-1) ?? null;
+}
+
+// hooks/effort/effects.ts
+var INITIAL_PICK = { sessionLevel: null };
+var pickAtom = atom6({ plugin: "alfred-mods", key: "effort" }, INITIAL_PICK, { shape: "effort-1" });
+var effortMemory = {
+  lastModel: null,
+  generation: 0,
+  rereadUntil: 0,
+  pickerBase: void 0
+};
+async function predictFor($, model, typed) {
+  const layers = {};
+  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => ({}));
+  const envLevel = await $.env.get("CLAUDE_CODE_EFFORT_LEVEL").catch(() => void 0);
+  const { sessionLevel } = await read6($, pickAtom);
+  return predictedEffort({ model, envLevel, layers, picked: typed ?? sessionLevel ?? void 0 });
+}
+async function guessEffort($, typed) {
+  try {
+    const generation = effortMemory.generation;
+    const { model, effortFrom } = await readSession($);
+    if (model === null || effortFrom === "step") return;
+    await setEffortGuess($, model, await predictFor($, model, typed), () => effortMemory.generation === generation);
+  } catch {
+  }
+}
+async function followModel($) {
+  try {
+    const model = await $.session.model();
+    const last = effortMemory.lastModel;
+    effortMemory.lastModel = model;
+    if (last === null || last === model) return null;
+    await setModel($, model);
+    await guessEffort($);
+    return model;
+  } catch {
+    return null;
+  }
+}
+async function trackEffortCommand($, e, next) {
+  const done = await next(e);
+  try {
+    const pick = pickOf(e.args);
+    effortMemory.generation += 1;
+    effortMemory.rereadUntil = await $.clock.now() + REREAD_WINDOW_MS;
+    const { model } = await readSession($);
+    if (pick.kind === "none") {
+      effortMemory.pickerBase = model === null ? void 0 : await predictFor($, model);
+      await guessEffort($);
+      return done;
+    }
+    effortMemory.pickerBase = void 0;
+    const sessionLevel = pick.kind === "session" ? pick.level : null;
+    await update6($, pickAtom, () => ({ sessionLevel }));
+    await releaseEffort($);
+    await guessEffort($, pick.kind === "clear" ? void 0 : pick.level);
+  } catch {
+  }
+  return done;
+}
+async function rereadEffortIfDue($, now) {
+  if (now >= effortMemory.rereadUntil) return;
+  try {
+    const { model, effortFrom } = await readSession($);
+    const base = effortMemory.pickerBase;
+    if (model !== null && effortFrom === "step" && base !== void 0 && await predictFor($, model) !== base) {
+      effortMemory.pickerBase = void 0;
+      await releaseEffort($);
+    }
+  } catch {
+  }
+  await guessEffort($);
+}
+
+// hooks/cache/effects.ts
+var INITIAL_CACHE = {
+  tier: null,
+  tierAt: null,
+  tierBilling: null,
+  config: { pin: null, isIdleCompactOff: false, idleMinTokens: IDLE_COMPACT_DEFAULT_TOKENS, isIdleSurface: false },
+  ratePerToken: null,
+  rateModel: null,
+  lastRequestAt: null,
+  lastRequest: null,
+  sessionCounts: { read: 0, write: 0, input: 0 },
+  toastedForRequestAt: null
+};
+var cacheAtom = atom7({ plugin: "alfred-mods", key: "cache" }, INITIAL_CACHE, { shape: "cache-3" });
+function readCache($) {
+  return read7($, cacheAtom);
+}
+function updateCache($, change) {
+  return update7($, cacheAtom, change);
+}
+function resetCache($) {
+  return update7($, cacheAtom, () => INITIAL_CACHE);
+}
+async function readCacheConfig($) {
+  const config = {
+    pin: pinOf({
+      force5m: await $.env.get("FORCE_PROMPT_CACHING_5M"),
+      ttl: await $.env.get("CLAUDE_CODE_PROMPT_CACHE_TTL"),
+      setting: await $.settings.read({ key: "promptCacheTtl" }),
+      enable1h: await $.env.get("ENABLE_PROMPT_CACHING_1H")
+    }),
+    ...idleOf({
+      idleCompaction: await $.settings.read({ key: "idleCompaction" }),
+      autoCompactEnabled: await $.settings.read({ key: "autoCompactEnabled" }),
+      disableAutoCompact: await $.env.get("DISABLE_AUTO_COMPACT"),
+      minTokens: await $.env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS")
+    }),
+    isIdleSurface: isIdleSurfaceOf(await $.session.surfaces())
+  };
+  if (JSON.stringify((await readCache($)).config) !== JSON.stringify(config)) await updateCache($, (cache2) => ({ ...cache2, config }));
+}
+async function armCacheToast($, pending) {
+  pending.cacheToast?.cancel();
+  pending.cacheToast = null;
+  const cache2 = await readCache($);
+  const usage = await readUsage($);
+  const at = toastAt(cache2, billingOf(usage.rateWindows), usage.contextTokens);
+  if (at === null) return;
+  const wait = Math.max(0, at - await $.clock.now());
+  pending.cacheToast = $.clock.after(Math.min(wait, TOAST_HOP_MS), () => {
+    (wait > TOAST_HOP_MS ? armCacheToast($, pending) : toastCacheClosing($)).catch(() => void 0);
+  });
+}
+async function toastCacheClosing($) {
+  const stored = await readCache($);
+  const usage = await readUsage($);
+  const cacheState = cacheView(stored, billingOf(usage.rateWindows), await $.clock.now(), usage.contextTokens);
+  if (cacheState.tier.tier !== "1h" || !cacheState.isClosing || stored.toastedForRequestAt === stored.lastRequestAt) return;
+  if ((await readLive($)).turnId !== null) return;
+  const rewrite = cacheState.rewriteUsd === null ? "" : ` (rewrite \u2248 ${usdText(cacheState.rewriteUsd)})`;
+  toast($, `Cache cold in ${cacheState.tier.isEstimate ? "\u2248" : ""}${minutesLeftText(cacheState.leftMs ?? 0)}${rewrite}: press 3 to compact, or /inspect cache`);
+  const lastAt = stored.lastRequestAt;
+  await updateCache($, (storedCache) => ({ ...storedCache, toastedForRequestAt: lastAt }));
+}
+async function countCompaction($, pending) {
+  pending.compactionsCounted++;
+  retellRecNote();
+  await rearmAfterCompaction($);
+  const at = await $.clock.now();
+  await noteCompaction($, at);
+  await updateCache($, afterCompact);
+  await armCacheToast($, pending);
+}
+async function compactNow($, pending) {
+  if (pending.isCompacting) {
+    toast($, "Compact is already running.");
+    return;
+  }
+  pending.isCompacting = true;
+  const seen = pending.compactionsCounted;
+  try {
+    const done = await $.session.compact();
+    if (done.skip !== void 0) toast($, `Compact skipped: ${done.skip}`);
+    else if (pending.compactionsCounted === seen) await countCompaction($, pending);
+  } catch (err) {
+    toast($, `Compact did not run: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    pending.isCompacting = false;
+  }
+}
+async function trackCompaction($, e, next, pending) {
+  const compacted = await next(e);
+  if (e.agentId === void 0 && e.trigger !== "precompute" && compacted.skip === void 0) {
+    await countCompaction($, pending);
+    readBreakdownSoon($);
+  }
+  return compacted;
+}
+async function takeSwitchReport($, e, hasSwitched, pending) {
+  const billing = billingOf((await readUsage($)).rateWindows);
+  const now = await $.clock.now();
+  const change = { ttl: e.cache_ttl, contextTokens: e.context_tokens, usd: e.estimated_cache_write_usd, model: e.to_model, billing };
+  await updateCache($, (cache2) => takeSwitch(cache2, change, now, hasSwitched));
+  await armCacheToast($, pending);
+}
+async function trackModelSwitch($, e, next, pending) {
+  const done = await next(e);
+  await setModel($, e.to_model);
+  await guessEffort($);
+  await takeSwitchReport($, e, true, pending);
+  return done;
+}
+async function trackModelSwitchAsk($, e, next, pending) {
+  const done = await next(e);
+  if (done.block !== void 0 || done.permissionDecision === "deny" || done.permissionDecision === "ask") return done;
+  await takeSwitchReport($, e, false, pending);
+  return done;
+}
+async function forfeitCacheFor($, model) {
+  await updateCache($, (cache2) => forfeitFor(cache2, model));
+}
+async function addCacheRequest($, usage, at) {
+  await updateCache($, (cache2) => addRequest(cache2, usage, at));
+}
+async function takeResumeRate($, usd, tokens, model) {
+  await updateCache($, (cache2) => takeRate(cache2, usd, tokens, model));
+}
+
 // hooks/prompt/constants.ts
 var MAX_PARTS = 60;
 var MAX_PART_CHARS = 4e3;
@@ -5504,7 +4626,7 @@ function promptLines2(record, columns) {
 }
 
 // hooks/prompt/effects.ts
-import { atom as atom12, read as read12, update as update12 } from "claude-code";
+import { atom as atom8, read as read8, update as update8 } from "claude-code";
 
 // hooks/prompt/record.ts
 function startRecord(typedChars, at) {
@@ -5543,10 +4665,10 @@ function addPart(record, part) {
 }
 
 // hooks/prompt/effects.ts
-var promptAtom = atom12({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
+var promptAtom = atom8({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
 var promptMemory = { record: EMPTY_RECORD, flush: null };
 function readPrompt($) {
-  return read12($, promptAtom);
+  return read8($, promptAtom);
 }
 function dropFlush() {
   promptMemory.flush?.cancel();
@@ -5555,7 +4677,7 @@ function dropFlush() {
 async function writeRecord($, record) {
   dropFlush();
   promptMemory.record = record;
-  await update12($, promptAtom, () => record);
+  await update8($, promptAtom, () => record);
 }
 function resetPrompt($) {
   return writeRecord($, EMPTY_RECORD);
@@ -5567,7 +4689,7 @@ function scheduleFlush($) {
   if (promptMemory.flush !== null) return;
   promptMemory.flush = $.clock.after(FLUSH_MS, () => {
     promptMemory.flush = null;
-    update12($, promptAtom, () => promptMemory.record).catch(() => void 0);
+    update8($, promptAtom, () => promptMemory.record).catch(() => void 0);
   });
 }
 async function recordAttachment($, e, next) {
@@ -5602,7 +4724,7 @@ async function readPluginRows($) {
 }
 
 // hooks/skip/effects.ts
-import { atom as atom14, read as read14, update as update14 } from "claude-code";
+import { atom as atom10, read as read10, update as update10 } from "claude-code";
 
 // hooks/skip/skip.ts
 function isAnswered(stored) {
@@ -5610,7 +4732,7 @@ function isAnswered(stored) {
 }
 
 // hooks/transcript/effects.ts
-import { atom as atom13, read as read13, update as update13 } from "claude-code";
+import { atom as atom9, read as read9, update as update9 } from "claude-code";
 
 // hooks/transcript/constants.ts
 var CHUNK_BYTES = 1048576;
@@ -5723,12 +4845,12 @@ function scanChunk(text) {
 // hooks/transcript/effects.ts
 var INITIAL_READER = { sessionId: null, offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false };
 var FROM_START = { offset: 0, isInLongLine: false, startedAtTail: false, hasReachedEnd: false };
-var readerAtom = atom13({ plugin: "alfred-mods", key: "transcript" }, INITIAL_READER, { shape: "transcript-2" });
+var readerAtom = atom9({ plugin: "alfred-mods", key: "transcript" }, INITIAL_READER, { shape: "transcript-2" });
 function readReader($) {
-  return read13($, readerAtom);
+  return read9($, readerAtom);
 }
 function updateReader($, change) {
-  return update13($, readerAtom, change);
+  return update9($, readerAtom, change);
 }
 var readerMemory = {
   generation: 0,
@@ -5888,12 +5010,12 @@ function readTranscriptIfDue($, now) {
 }
 
 // hooks/skip/effects.ts
-var skipAtom = atom14({ plugin: "alfred-mods", key: "skip" }, INITIAL_SKIP_ASK, { shape: "skip-1" });
+var skipAtom = atom10({ plugin: "alfred-mods", key: "skip" }, INITIAL_SKIP_ASK, { shape: "skip-1" });
 function readSkipAsk($) {
-  return read14($, skipAtom);
+  return read10($, skipAtom);
 }
 function updateSkipAsk($, change) {
-  return update14($, skipAtom, change);
+  return update10($, skipAtom, change);
 }
 function closeAsk($) {
   return updateSkipAsk($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
@@ -6210,7 +5332,7 @@ function markRead(servers, name, since, outcome) {
 }
 
 // hooks/mcp/effects.ts
-import { atom as atom15, read as read15, update as update15 } from "claude-code";
+import { atom as atom11, read as read11, update as update11 } from "claude-code";
 
 // hooks/mcp/off.ts
 var namesIn = (value) => Array.isArray(value) ? value.filter((name) => typeof name === "string") : [];
@@ -6251,7 +5373,7 @@ function withoutOff(servers, off, fromTools, offPrefixes = []) {
 }
 
 // hooks/mcp/effects.ts
-var mcpAtom = atom15({ plugin: "alfred-mods", key: "mcp" }, INITIAL_SERVERS, { shape: "mcp-3" });
+var mcpAtom = atom11({ plugin: "alfred-mods", key: "mcp" }, INITIAL_SERVERS, { shape: "mcp-3" });
 var mcpMemory = {
   lastReadAt: null,
   isReading: false,
@@ -6261,22 +5383,22 @@ var mcpMemory = {
   isReadOff: false
 };
 function readMcp($) {
-  return read15($, mcpAtom);
+  return read11($, mcpAtom);
 }
 var baseOf = (servers) => servers.length > 0 ? servers : mcpMemory.last;
 async function updateMcp($, change) {
-  const current = await read15($, mcpAtom);
+  const current = await read11($, mcpAtom);
   if (current.length > 0) mcpMemory.last = current;
   const base = baseOf(current);
   if (isSameServers(base, change(base))) return;
-  await update15($, mcpAtom, (servers) => {
+  await update11($, mcpAtom, (servers) => {
     mcpMemory.last = change(baseOf(servers));
     return mcpMemory.last;
   });
 }
 async function keepMcp($) {
-  if (mcpMemory.last.length === 0 || (await read15($, mcpAtom)).length > 0) return;
-  await update15($, mcpAtom, (servers) => servers.length > 0 ? servers : mcpMemory.last);
+  if (mcpMemory.last.length === 0 || (await read11($, mcpAtom)).length > 0) return;
+  await update11($, mcpAtom, (servers) => servers.length > 0 ? servers : mcpMemory.last);
 }
 async function trackMcpConnect($, e, next) {
   if (!isEngineRaise(next.origin)) return next(e);
@@ -6297,7 +5419,7 @@ async function refreshMcp($, now) {
   const names = await $.tool.list().then(toolServers, () => []);
   const { names: off, prefixes } = await readOffServers($);
   await updateMcp($, (servers) => withoutOff(settle(servers, names, now, mcpMemory.isReadOff ? null : mcpMemory.unreadable), off, names, prefixes));
-  readServerStates($, baseOf(await read15($, mcpAtom)));
+  readServerStates($, baseOf(await read11($, mcpAtom)));
 }
 function readServerStates($, servers) {
   if (mcpMemory.isReadOff) return;
@@ -6337,29 +5459,14 @@ async function pollMcpIfDue($, now, startedAt) {
 
 // hooks/band/effects.ts
 var INITIAL_BAND_SETTING = { mode: "calm" };
-var bandSettingAtom = atom16({ plugin: "alfred-mods", key: "band" }, INITIAL_BAND_SETTING, { shape: "band-1" });
+var bandSettingAtom = atom12({ plugin: "alfred-mods", key: "band" }, INITIAL_BAND_SETTING, { shape: "band-1" });
 function readBandSetting($) {
-  return read16($, bandSettingAtom);
+  return read12($, bandSettingAtom);
 }
 function updateBandSetting($, change) {
-  return update16($, bandSettingAtom, change);
+  return update12($, bandSettingAtom, change);
 }
-var statusLineMemory = { last: null };
-var bandMemory = { isShown: false, isUnder: false, columns: null, hasFooter: false, hasStatusLine: false };
-async function syncStatusLine($) {
-  const usage = await readUsage($);
-  const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
-  const raw = statusText({
-    percent: runway?.percent ?? usage.contextPercent,
-    newFailures: (await readFailures($)).filter((failure) => failure.isNew).length,
-    recLevel: (await readRec($)).level,
-    isBandShown: bandMemory.isShown
-  });
-  const text = raw === null ? void 0 : mask(raw);
-  if (text === statusLineMemory.last) return;
-  statusLineMemory.last = text;
-  $.ui.status(text);
-}
+var bandMemory = { isUnder: false, columns: null, hasFooter: false, hasStatusLine: false };
 async function applyBandSetting($) {
   const values = settingsInForce();
   const mode = values.band;
@@ -6447,11 +5554,11 @@ async function drawBandAbove($, e, next, pending, isLeftOut) {
     return next(e);
   }
   if (e.props.hasSurvey) {
-    bandMemory.isShown = false;
+    setBandShown(false);
     return next(e);
   }
   const lines = bandLines(await readBandInput($, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, isWorking: e.props.isWorking, isLeftOut }));
-  bandMemory.isShown = lines.length > 0 && e.props.isCollapsed === false;
+  setBandShown(lines.length > 0 && e.props.isCollapsed === false);
   if (lines.length === 0) return next(e);
   return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: bandButtons($, pending), columns: e.props.bodyColumns });
 }
@@ -6464,11 +5571,11 @@ async function drawBandUnder($, e, next, pending, isLeftOut) {
     $.ui.invalidate("ui.render");
   }
   const columns = Math.min(viewport.columns - 5, bandMemory.columns ?? Infinity);
-  const isPinned = typeof statusLineMemory.last === "string" && statusLineMemory.last !== "";
+  const isPinned = isStatusLinePinned();
   const maxRows = underRows(viewport, { hasStatusLine: bandMemory.hasStatusLine, isPinned });
   const under = { buttons: viewport.isFullscreen === true ? "click" : "text" };
   const lines = bandLines(await readBandInput($, { columns, maxRows, isWorking: e.props.isWorking, under, isLeftOut }));
-  bandMemory.isShown = lines.length > 0;
+  setBandShown(lines.length > 0);
   const beneath = await next(e);
   if (lines.length === 0) return beneath;
   return drawUnder($.ui.resolve(e), e, beneath, lines, { noColor: await isNoColor($), press: bandButtons($, pending), columns });
@@ -6488,12 +5595,12 @@ async function drawSpinner($, e, next) {
 }
 function drawBandAboveFailed($, e, next) {
   if (isPassingAbove(e.surface)) return next(e);
-  bandMemory.isShown = false;
+  setBandShown(false);
   return drawNote($.ui.resolve(e), bandFailed(next.error.kind));
 }
 async function drawBandUnderFailed($, e, next) {
   if (!bandMemory.isUnder || e.surface !== "terminal") return next(e);
-  bandMemory.isShown = false;
+  setBandShown(false);
   return drawUnderNote($.ui.resolve(e), await next(e), bandFailed(next.error.kind));
 }
 async function resetBandFooter($) {
@@ -6501,6 +5608,910 @@ async function resetBandFooter($) {
   bandMemory.columns = null;
   const statusLine = await $.settings.read({ key: "statusLine" }).catch(() => null);
   bandMemory.hasStatusLine = statusLine !== null && statusLine !== void 0;
+}
+
+// hooks/settings/effects.ts
+var settingsMemory = {
+  resolved: null,
+  rec: null,
+  skippedKey: "",
+  isHoldTold: false,
+  reading: Promise.resolve(),
+  isConfigDirSet: false,
+  held: null
+};
+var isConfigDirSet = () => settingsMemory.isConfigDirSet;
+var settingsInForce = () => settingsMemory.resolved?.values ?? DEFAULTS;
+function plansFolderInForce() {
+  if (settingsMemory.held !== null) return { folder: settingsMemory.held.folder, from: "project" };
+  const resolved = settingsMemory.resolved;
+  return resolved === null ? { folder: UNSET_PLANS_FOLDER, from: "default" } : { folder: resolved.values.plansFolder, from: resolved.from.plansFolder };
+}
+function recInForce() {
+  return settingsMemory.rec;
+}
+function loadSettings($, isStart = false) {
+  const next = settingsMemory.reading.then(() => readSettingsNow($, isStart));
+  settingsMemory.reading = next.catch(() => void 0);
+  return next;
+}
+async function readSettingsNow($, isStart) {
+  if (isStart) {
+    settingsMemory.rec = null;
+    settingsMemory.skippedKey = "";
+    settingsMemory.isHoldTold = false;
+  }
+  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== "";
+  const layers = {};
+  for (const source of SOURCES2) layers[source] = await $.settings.read({ key: "alfred-mods", source }).catch(() => void 0);
+  const rawHandoff = await $.store.get("settings:handoff").catch(() => null);
+  const legacy = legacyOf({
+    band: await $.store.get("settings:band").catch(() => null),
+    place: await $.store.get("settings:band-place").catch(() => null),
+    tools: await $.store.get("settings:band-tools").catch(() => null),
+    quiet: await $.store.get("settings:quiet").catch(() => null),
+    rec: await $.store.get("settings:rec").catch(() => null),
+    handoff: rawHandoff
+  });
+  const resolved = resolveSettings(layers, legacy);
+  settingsMemory.resolved = resolved;
+  const stale = settingsMemory.held?.stale;
+  if (stale !== void 0 && (resolved.values.plansFolder !== stale.folder || resolved.from.plansFolder !== stale.from)) settingsMemory.held = null;
+  await retireLegacyKeys($, resolved, legacy, rawHandoff);
+  if (isStart) await toastMovedOnce($, resolved);
+  const before = settingsMemory.rec;
+  const pending = holdRec(before, { level: resolved.values.rec, from: resolved.from.rec });
+  const skips = resolved.skipped.filter((k) => !(pending.isHeld && k.field === "rec"));
+  const skippedKey = skips.map((k) => `${k.field}@${k.source}`).sort().join(",");
+  if (skippedKey !== settingsMemory.skippedKey) {
+    const told = new Set(settingsMemory.skippedKey.split(","));
+    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet));
+    settingsMemory.skippedKey = skippedKey;
+  }
+  settingsMemory.rec = { level: pending.level, from: pending.from };
+  if (!pending.isHeld) settingsMemory.isHoldTold = false;
+  else if (!settingsMemory.isHoldTold) {
+    settingsMemory.isHoldTold = true;
+    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet));
+  }
+  await applyRec($);
+  if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()));
+  await applyQuiet($);
+  await applyBandSetting($);
+  await applyHandoffSetting($);
+  await guessEffort($);
+}
+async function retireLegacyKeys($, resolved, legacy, rawHandoff) {
+  for (const field of resolved.userFields) {
+    const key2 = LEGACY_KEYS[field];
+    if (key2 !== void 0 && legacy[field] !== void 0) await $.store.delete(key2).catch(() => void 0);
+  }
+  const isMode = resolved.userFields.includes("handoff") && legacy.handoff !== void 0;
+  const isAt = resolved.userFields.includes("handoffAt") && legacy.handoffAt !== void 0;
+  if (!isMode && !isAt || typeof rawHandoff !== "object" || rawHandoff === null || Array.isArray(rawHandoff)) return;
+  const left = { ...rawHandoff };
+  if (isMode) delete left.mode;
+  if (isAt) delete left.threshold;
+  if ("mode" in left || "threshold" in left) await $.store.set("settings:handoff", left).catch(() => void 0);
+  else await $.store.delete("settings:handoff").catch(() => void 0);
+}
+async function toastMovedOnce($, resolved) {
+  const kept = {};
+  for (const field of FIELDS) if (resolved.from[field] === "legacy" && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field];
+  if (Object.keys(kept).length === 0 || await $.store.get("settings:moved").catch(() => true) === true) return;
+  toast($, movedToast(kept, settingsMemory.isConfigDirSet), 3e4);
+  await $.store.set("settings:moved", true).catch(() => void 0);
+}
+async function userSettingsPath($) {
+  const { configDir, home } = await readConfigLocation($);
+  settingsMemory.isConfigDirSet = configDir !== "";
+  if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
+  return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
+}
+async function writeUserFieldResult($, field, value) {
+  const shown = `"${field}": ${JSON.stringify(value)}`;
+  await loadSettings($);
+  const path = await userSettingsPath($);
+  const user = sourceFileName("user", settingsMemory.isConfigDirSet);
+  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
+  if (path === null) return byHand("no home folder was found");
+  const isThere = await $.fs.exists(path).catch(() => void 0);
+  const text = isThere === false ? null : isThere === true ? await $.fs.read(path).catch(() => void 0) : void 0;
+  if (text === void 0) return byHand(`${user} could not be read`);
+  const next = writeField(text, field, value);
+  if ("why" in next) return byHand(next.why === "parse" ? `${user} does not parse as JSON` : `"alfred-mods" in ${user} is not an object`);
+  const isWritten = await $.fs.write(path, next.text).then(() => true, () => false);
+  if (!isWritten) return byHand(`${user} refused the write`);
+  const resolved = settingsMemory.resolved;
+  const from = resolved?.from[field];
+  const isFirst = resolved !== null && resolved !== void 0 && (from === "policy" || from === "flag" || from === "local" || from === "project");
+  return { ok: true, text: `Set ${shown} in ${user}.${isFirst ? ` ${sourceFileName(from)} gives ${JSON.stringify(resolved.values[field])}, which comes first.` : ""}` };
+}
+async function writeUserField($, field, value) {
+  return (await writeUserFieldResult($, field, value)).text;
+}
+var SHADOWING_SOURCES = ["policy", "flag", "local"];
+async function writeProjectField($, field, value) {
+  const name = sourceFileName("project");
+  await loadSettings($);
+  const from = settingsMemory.resolved?.from[field] ?? "default";
+  const shadow = SHADOWING_SOURCES.includes(from) ? from : null;
+  const isThere = await $.fs.exists(name).catch(() => void 0);
+  const text = isThere === false ? null : isThere === true ? await $.fs.read(name).catch(() => void 0) : void 0;
+  if (text === void 0) return { ok: false, why: `${name} could not be read - ${field} not written` };
+  const next = writeField(text, field, value);
+  if ("why" in next) return { ok: false, why: next.why === "parse" ? `${name} does not parse - ${field} not written` : `"alfred-mods" in ${name} is not an object - ${field} not written` };
+  const isWritten = await $.fs.write(name, next.text).then(() => true, () => false);
+  if (!isWritten) return { ok: false, why: `${name} refused the write - ${field} not written` };
+  if (field === "plansFolder") {
+    const folder = PLANS_FOLDERS.find((known) => known === value);
+    settingsMemory.held = shadow === null && folder !== void 0 ? { folder, stale: { folder: settingsMemory.resolved?.values.plansFolder ?? UNSET_PLANS_FOLDER, from } } : null;
+  }
+  return { ok: true, shadow };
+}
+function reloadSettingsSoon($, e, next) {
+  $.clock.after(0, () => {
+    loadSettings($).catch(() => void 0);
+  });
+  return next(e);
+}
+async function readSettingsLayers($) {
+  const layers = {};
+  for (const source of SOURCES2) layers[source] = await $.settings.read({ source }).catch(() => void 0);
+  return layers;
+}
+function resolvedSettings() {
+  return settingsMemory.resolved;
+}
+
+// hooks/plan/effects.ts
+var INITIAL_PLANS = { planFiles: [], scoreFiles: [], stepTimes: {}, overheadMs: {}, finishedAt: {}, toastedKeys: [], watchedSince: null, alfredFolder: null };
+var plansAtom = atom13({ plugin: "alfred-mods", key: "plans" }, INITIAL_PLANS, { shape: "plans-3" });
+function readPlans($) {
+  return read13($, plansAtom);
+}
+function updatePlans($, change) {
+  return update13($, plansAtom, change);
+}
+function resetPlans($) {
+  return update13($, plansAtom, () => INITIAL_PLANS);
+}
+var INITIAL_CREDIT = { slices: {}, sessionTimes: {} };
+var creditAtom = atom13({ plugin: "alfred-mods", key: "credit" }, INITIAL_CREDIT, { shape: "credit-2" });
+function readCredit($) {
+  return read13($, creditAtom);
+}
+function updateCredit($, change) {
+  return update13($, creditAtom, change);
+}
+function resetCredit($) {
+  return update13($, creditAtom, () => INITIAL_CREDIT);
+}
+var INITIAL_TASKS = [];
+var tasksAtom = atom13({ plugin: "alfred-mods", key: "tasks" }, INITIAL_TASKS, { shape: "tasks-2" });
+function readTasks($) {
+  return read13($, tasksAtom);
+}
+function updateTasks($, change) {
+  return update13($, tasksAtom, change);
+}
+function resetTasks($) {
+  return update13($, tasksAtom, () => INITIAL_TASKS);
+}
+async function readStoredTimes($) {
+  const entries = {};
+  for (const key2 of await $.store.keys()) {
+    if (key2.startsWith("step:") || key2.startsWith("overhead:")) entries[key2] = await $.store.get(key2);
+  }
+  return entries;
+}
+async function pruneStoredTimes($, now) {
+  for (const key2 of staleKeys2(await readStoredTimes($), now)) await $.store.delete(key2);
+}
+async function planTimesOf($, files) {
+  const entries = { ...await readStoredTimes($), ...(await readCredit($)).sessionTimes };
+  const times2 = {};
+  const overhead = {};
+  for (const file of files) {
+    const sum = sumTimes(entries, file.name);
+    times2[file.name] = sum.times;
+    overhead[file.name] = sum.overhead;
+  }
+  return { stepTimes: times2, overheadMs: overhead };
+}
+async function closeLoopSlices($, pending, loops, now, reopen, given) {
+  const credit = await readCredit($);
+  const open = Object.keys(credit.slices).filter((loop) => loops === null || loops.includes(loop));
+  if (open.length === 0) return;
+  const plans = given ?? await readPlans($);
+  const rows = await readAgents($);
+  const shown = creditedPlan(plans, (await readView($)).pinnedPlan, (await readTasks($)).length > 0);
+  const closes = await closeTargetsOf($, credit, open, plans, shown);
+  let spans2 = {};
+  const after = await updateCredit($, (cur) => {
+    const closed = closeSlices(cur, closes, now, reopen);
+    spans2 = closed.spans;
+    return closed.credit;
+  });
+  const taskMs = shown === "tasks" ? taskListMs(spans2, rows.map((row2) => row2.id)) : 0;
+  if (taskMs > 0 && (await readTasks($)).some((task) => task.status === "in_progress")) await updateTasks($, (list) => [...creditRunningTasks(list, taskMs)]);
+  const keys = [...new Set(closes.flatMap((close) => close.keys))];
+  for (const key2 of keys) {
+    const step = after.sessionTimes[key2];
+    if (step === void 0) continue;
+    const stored = storedTimeOf(key2, step, now);
+    pending.timeWrites = pending.timeWrites.then(() => $.store.set(key2, stored)).catch(() => void 0);
+  }
+  await pending.timeWrites;
+  if (keys.length === 0) return;
+  const files = (await readPlans($)).planFiles;
+  const sums = await planTimesOf($, files);
+  await updatePlans($, (plans2) => ({ ...plans2, ...sums }));
+}
+async function closeTargetsOf($, credit, loops, plans, shown) {
+  const rows = await readAgents($);
+  const session = await $.session.id();
+  return loops.map((loop) => {
+    const row2 = rows.find((agent) => agent.id === loop);
+    const lines = loop === "main" ? null : row2 === void 0 ? void 0 : { plan: row2.plan, task: row2.task };
+    const slice = credit.slices[loop] ?? { openedAt: 0, waitMs: 0, namedSteps: [] };
+    return closeTargetOf(loop, slice, lines, plans.planFiles, plans.watchedSince, shown === "tasks" ? null : shown, session);
+  });
+}
+async function liveStepTimes($, plans, shown, now) {
+  const credit = await readCredit($);
+  const loops = Object.keys(credit.slices);
+  if (loops.length === 0 || shown === null) return { steps: {}, overhead: 0 };
+  if (shown === "tasks") {
+    const rows = await readAgents($);
+    const ms = taskListMs(Object.fromEntries(loops.map((loop) => [loop, sliceMs(credit.slices[loop] ?? { openedAt: now, waitMs: 0, namedSteps: [] }, now)])), rows.map((row2) => row2.id));
+    const running = (await readTasks($)).filter((task) => task.status === "in_progress");
+    return { steps: Object.fromEntries(running.map((task) => [task.id, ms / running.length])), overhead: 0 };
+  }
+  const spans2 = liveSpans(credit, await closeTargetsOf($, credit, loops, plans, shown), now);
+  return shownStepTimes(shown, spans2, await $.session.id());
+}
+async function readPlanDrawing($, now) {
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const pinned = (await readView($)).pinnedPlan;
+  const shown = shownPlan(plans, pinned, items.length > 0);
+  const credited = creditedPlan(plans, pinned, items.length > 0);
+  const tab = await planViewOf($, plans, items, shown, now);
+  const band = credited === shown ? tab : await planViewOf($, plans, items, credited, now);
+  const nameOf2 = (choice) => choice === null || choice === "tasks" ? null : choice.name;
+  const name = nameOf2(shown);
+  const scored = plans.scoreFiles.filter((file) => file.value !== null).sort((first, second) => second.mtimeMs - first.mtimeMs);
+  const ownOf = (ref) => ref === null ? void 0 : scored.find((file) => file.value.subject.kind === "plan" && file.value.subject.ref === ref);
+  const full = name === null ? scored[0] : ownOf(name);
+  const own = ownOf(nameOf2(credited));
+  const newest = own ?? scored[0];
+  return {
+    shown: tab.view,
+    band: band.isRunning ? band.view : null,
+    invalid: shown !== null && shown !== "tasks" && shown.isInvalid,
+    scores: full === void 0 ? null : scoresView(full.value),
+    score: newest === void 0 ? null : scoresView(newest.value),
+    isPlanScore: own !== void 0,
+    others: plans.planFiles.filter((planFile) => planFile.name !== name).map((file) => file.value === null ? `${file.name} (invalid)` : file.name).sort(),
+    otherScores: scored.filter((scoreFile) => scoreFile !== full).slice(0, 3).map((scoreFile) => scoresLabel(scoreFile.name, scoreFile.value)),
+    updatedAt: shown === null || shown === "tasks" ? null : shown.value?.updatedAt ?? null
+  };
+}
+async function planViewOf($, plans, items, choice, now) {
+  const live = await liveStepTimes($, plans, choice, now);
+  if (choice === "tasks") {
+    return { view: taskView(items, live.steps), isRunning: items.some((item) => item.status !== "completed") && items.some((task) => task.status !== "pending") };
+  }
+  if (choice === null || choice.value === null) return { view: null, isRunning: false };
+  const doneAt = plans.finishedAt[choice.name];
+  const view = planView(choice.value, plans.stepTimes[choice.name] ?? {}, (plans.overheadMs[choice.name] ?? 0) + live.overhead, live.steps, now);
+  const isNamed = plans.alfredFolder !== null && plans.alfredFolder !== void 0 && plans.alfredFolder.name === choice.name && !view.isFinished;
+  return { view, isRunning: isNamed || isPlanRunning(choice, plans.watchedSince) || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS };
+}
+async function openLoopSlice($, loop, now) {
+  const named = loop === "main" ? (await readAgents($)).filter((row2) => isLive(row2.status)).map(stepMarkOf).filter((mark) => mark !== null) : [];
+  await updateCredit($, (credit) => ({ ...credit, slices: { ...credit.slices, [loop]: { openedAt: now, waitMs: 0, namedSteps: named } } }));
+}
+async function addStepMark($, mark) {
+  if (mark === null) return;
+  const main = (await readCredit($)).slices.main;
+  if (main === void 0 || main.namedSteps.includes(mark)) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices.main;
+    return slice === void 0 || slice.namedSteps.includes(mark) ? credit : { ...credit, slices: { ...credit.slices, main: { ...slice, namedSteps: [...slice.namedSteps, mark] } } };
+  });
+}
+async function addWaitTime($, loop, ms, now) {
+  if (ms <= 0 || (await readCredit($)).slices[loop] === void 0) return;
+  await updateCredit($, (credit) => {
+    const slice = credit.slices[loop];
+    return slice === void 0 ? credit : { ...credit, slices: { ...credit.slices, [loop]: { ...slice, waitMs: slice.waitMs + Math.min(ms, Math.max(0, now - slice.openedAt)) } } };
+  });
+}
+async function seedSessionTimes($) {
+  if (Object.keys((await readCredit($)).sessionTimes).length > 0) return;
+  const mine = sessionTimesOf(await readStoredTimes($), await $.session.id());
+  if (Object.keys(mine).length > 0) await updateCredit($, (credit) => ({ ...credit, sessionTimes: { ...mine, ...credit.sessionTimes } }));
+}
+function planSourcesInForce() {
+  const inForce = plansFolderInForce();
+  return planSources(inForce.folder, inForce.from !== "default");
+}
+async function reloadPlanFiles($, pending) {
+  const before = await readPlans($);
+  const now = await $.clock.now();
+  const sources = planSourcesInForce();
+  const folderPlans = await readJsonFolders($, plansDirs(sources.fileRoots), before.planFiles, parsePlan);
+  const folderScores = await readJsonFolders($, scoresDirs(sources.fileRoots), before.scoreFiles, parseScores);
+  const everyAlfred = sources.isEveryAlfredPlan ? await readEveryAlfredPlan($, before) : { plans: [], scores: [] };
+  const ownPlans = [...without(folderPlans, everyAlfred.plans), ...everyAlfred.plans];
+  const ownScores = [...without(folderScores, everyAlfred.scores), ...everyAlfred.scores];
+  const stack = await readStack($);
+  const isPlanNamed = stack.state === "used" && !stack.ignoredFields.includes("plan");
+  const named = !sources.isAlfredNamed ? null : isPlanNamed ? stack.plan : before.alfredFolder?.folder ?? null;
+  const lingering = sources.isAlfredNamed && named === null ? before.alfredFolder : null;
+  const folder = named ?? lingering?.folder ?? null;
+  const isSame = before.alfredFolder !== null && before.alfredFolder !== void 0 && before.alfredFolder.folder === folder;
+  const alfredRead = folder === null ? null : await readAlfredFolder($, folder, {
+    plan: isSame ? before.planFiles.find((file) => file.name === before.alfredFolder?.name) : void 0,
+    scores: isSame ? before.scoreFiles.find((file) => file.name === before.alfredFolder?.name) : void 0
+  }, parseAlfredStatus, parseAlfredScoring);
+  const alfredPlan = alfredRead?.plan ? { ...alfredRead.plan, isNamed: named !== null } : null;
+  const alfredScores = alfredRead?.scores ?? null;
+  const namedPlans = alfredPlan === null ? [] : [alfredPlan];
+  const namedScores = alfredScores === null ? [] : [alfredScores];
+  const planFiles = [...without(ownPlans, namedPlans), ...namedPlans];
+  const scoreFiles = [...without(ownScores, namedScores), ...namedScores];
+  if (stepStatusKey(before.planFiles) !== stepStatusKey(planFiles)) await closeLoopSlices($, pending, null, now, true, before);
+  const { stepTimes, overheadMs } = await planTimesOf($, planFiles);
+  const seen = new Set(before.toastedKeys);
+  const finished = {};
+  const due = [];
+  for (const planFile of planFiles) {
+    const plan = planFile.value;
+    if (plan === null || planFile.isInvalid) continue;
+    const had = before.planFiles.find((beforeFile) => beforeFile.name === planFile.name && isSamePlan(beforeFile, planFile))?.value ?? null;
+    if (had !== null) {
+      for (const change of newUserNotes(had.changes, plan.changes)) due.push(`\u270E Note folded into ${change.step ?? "the plan"}: '${oneLine(change.note ?? "", 60)}'`);
+    }
+    const key2 = `done:${planFile.name}`;
+    if (!isPlanDone(plan) || seen.has(key2)) continue;
+    seen.add(key2);
+    if (had !== null && !isPlanDone(had)) {
+      finished[planFile.name] = now;
+      due.push(`Plan done: ${plan.title} in ${minutesText(planView(plan, stepTimes[planFile.name] ?? {}, overheadMs[planFile.name] ?? 0, {}, now).workedMs)}`);
+    }
+  }
+  const toasted = [...seen].slice(-100);
+  const doneAt = alfredRead === null ? void 0 : finished[alfredRead.name] ?? before.finishedAt[alfredRead.name];
+  const keep = alfredRead !== null && alfredPlan !== null && (named !== null || doneAt !== void 0 && now - doneAt < FINISH_SHOWN_MS);
+  const alfred = keep && folder !== null ? { name: alfredRead.name, folder } : null;
+  await updatePlans($, (current) => ({
+    ...current,
+    planFiles: keep ? planFiles : ownPlans,
+    scoreFiles: keep ? scoreFiles : ownScores,
+    stepTimes,
+    overheadMs,
+    finishedAt: { ...current.finishedAt, ...finished },
+    toastedKeys: toasted,
+    alfredFolder: alfred
+  }));
+  for (const text of due) toast($, text);
+}
+function without(list, over) {
+  return list.filter((file) => !over.some((other) => other.name === file.name));
+}
+function queuePlanReload($, pending) {
+  pending.planRead = pending.planRead.then(() => reloadPlanFiles($, pending)).catch(() => void 0);
+}
+function schedulePlanReload($, pending) {
+  pending.planReload?.cancel();
+  pending.planReload = $.clock.after(300, () => {
+    pending.planReload = null;
+    queuePlanReload($, pending);
+  });
+}
+async function openCallWait($, loop, callId, at) {
+  await updateCredit($, (credit) => openWait(credit, loop, callId, at));
+}
+async function closeCallWait($, loop, callId, at) {
+  let isClosed = false;
+  await updateCredit($, (credit) => {
+    const closed = closeWait(credit, loop, callId, at);
+    isClosed = closed !== null;
+    return closed ?? credit;
+  });
+  return isClosed;
+}
+async function followTaskTools($, pending, tool, input, result) {
+  const list = await readTasks($);
+  const after = tasksAfter(list, tool, input, result);
+  if (after !== null) {
+    if (taskStatusKey(after) !== taskStatusKey(list)) await closeLoopSlices($, pending, null, await $.clock.now(), true);
+    await updateTasks($, (items) => tasksAfter(items, tool, input, result) ?? items);
+  }
+}
+async function restartPlanWatch($, now) {
+  await updatePlans($, (plans) => ({ ...plans, watchedSince: now }));
+}
+async function startPlanWatch($, now) {
+  await updatePlans($, (plans) => plans.watchedSince === null ? { ...plans, watchedSince: now } : plans);
+}
+
+// hooks/agents/effects.ts
+var INITIAL_AGENTS = [];
+var agentsAtom = atom14({ plugin: "alfred-mods", key: "agents" }, INITIAL_AGENTS, { shape: "agents-2" });
+function readAgents($) {
+  return read14($, agentsAtom);
+}
+function updateAgents($, change) {
+  return update14($, agentsAtom, change);
+}
+function resetAgents($) {
+  return update14($, agentsAtom, () => INITIAL_AGENTS);
+}
+var INITIAL_LOOPS = [];
+var loopsAtom = atom14({ plugin: "alfred-mods", key: "loops" }, INITIAL_LOOPS, { shape: "loops-2" });
+function readLoops($) {
+  return read14($, loopsAtom);
+}
+function updateLoops($, change) {
+  return update14($, loopsAtom, change);
+}
+function resetLoops($) {
+  return update14($, loopsAtom, () => INITIAL_LOOPS);
+}
+async function isTrackedLoop($, agentId) {
+  return agentId === void 0 || (await readAgents($)).some((row2) => row2.id === agentId);
+}
+async function updateAgentRow($, id, fn) {
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) return;
+  await updateAgents($, (rows) => rows.map((row2) => row2.id === id ? fn(row2) : row2));
+}
+async function trackAgentStep($, e, step) {
+  const stepUsage = step.usage;
+  const id = e.agentId ?? "";
+  if (!(await readAgents($)).some((agentRow) => agentRow.id === id)) {
+    const now = await $.clock.now();
+    await updateLoops($, (list) => addLoopStep(list, id, stepUsage?.output_tokens ?? 0, now));
+    return;
+  }
+  await updateAgentRow($, id, (row2) => ({
+    ...row2,
+    model: e.model,
+    effort: e.effort === void 0 ? row2.effort : String(e.effort),
+    contextTokens: stepUsage === null ? row2.contextTokens : contextTokensOf(stepUsage),
+    lastStop: step.stopReason ?? null
+  }));
+}
+async function trackSpawn($, e, next) {
+  const spawned = await next(e);
+  if (spawned.deny !== void 0) return spawned;
+  const id = e.resume?.agentId ?? spawned.agentId;
+  if (id !== void 0) {
+    const now = await $.clock.now();
+    const row2 = newRow({
+      id,
+      parentId: e.parentAgentId ?? null,
+      type: e.subagentType,
+      description: e.description,
+      prompt: e.prompt,
+      isTeammate: e.isTeammate === true,
+      model: spawned.model
+    }, now);
+    const isKnown = e.resume !== void 0 && (await readAgents($)).some((agentRow) => agentRow.id === id);
+    if (!isKnown) await countAgentType($, row2.type);
+    await updateAgents($, (rows) => upsertSpawn(rows, row2, e.resume !== void 0));
+    await addStepMark($, stepMarkOf(row2));
+    if ((await readLoops($)).some((loop) => loop.id === id)) await updateLoops($, (list) => list.filter((loop) => loop.id !== id));
+  }
+  return spawned;
+}
+async function finishLoop($, id) {
+  await updateLoops($, (list) => list.map((loop) => loop.id === id ? { ...loop, isDone: true } : loop));
+}
+async function refreshLiveAgents($, rows, now) {
+  const listed = await $.agent.list();
+  if (JSON.stringify(refreshAgents(rows, listed, now)) !== JSON.stringify(rows)) {
+    await updateAgents($, (current) => refreshAgents(current, listed, now));
+  }
+}
+
+// hooks/handoff/effects.ts
+var INITIAL_HANDOFF = {
+  mode: "ask",
+  threshold: 80,
+  compactPoint: null,
+  handledStep: null,
+  isAskUp: false,
+  lastSave: null,
+  stackStatus: { state: "none", reason: null }
+};
+var handoffAtom = atom15({ plugin: "alfred-mods", key: "handoff" }, INITIAL_HANDOFF, { shape: "handoff-2" });
+function readHandoff($) {
+  return read15($, handoffAtom);
+}
+function updateHandoff($, change) {
+  return update15($, handoffAtom, change);
+}
+function resetHandoff($) {
+  return update15($, handoffAtom, () => INITIAL_HANDOFF);
+}
+var handoffMemory = {
+  stoodDown: false,
+  rearm: false,
+  pointKey: null,
+  saving: null,
+  savedStep: null,
+  armedAt: null,
+  // The reads of the compaction point that gave no breakdown, for one model and window
+  pointMiss: { key: null, count: 0 }
+};
+async function rearmAfterCompaction($) {
+  handoffMemory.rearm = true;
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function applyHandoffSetting($) {
+  const setting = { mode: settingsInForce().handoff, threshold: settingsInForce().handoffAt };
+  await updateHandoff($, (current) => current.mode === setting.mode && current.threshold === setting.threshold ? current : { ...current, ...setting, isAskUp: setting.mode === "ask" && current.isAskUp });
+}
+async function compactPointOf($, window) {
+  const key2 = `${(await readSession($)).model ?? ""}:${window}`;
+  const known = (await readHandoff($)).compactPoint;
+  if (handoffMemory.pointKey === key2 && known !== null) return known;
+  if (handoffMemory.pointMiss.key !== key2) handoffMemory.pointMiss = { key: key2, count: 0 };
+  const breakdown = await readBreakdown($);
+  if (breakdown === null) {
+    const count2 = ++handoffMemory.pointMiss.count;
+    const point2 = count2 >= 3 ? window : null;
+    if (point2 !== null) handoffMemory.pointKey = key2;
+    await updateHandoff($, (current) => current.compactPoint === point2 ? current : { ...current, compactPoint: point2 });
+    return window;
+  }
+  const point = breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold !== void 0 ? breakdown.autoCompactThreshold : window;
+  handoffMemory.pointKey = key2;
+  await updateHandoff($, (current) => current.compactPoint === point ? current : { ...current, compactPoint: point });
+  return point;
+}
+function startSave($, by) {
+  if (handoffMemory.saving !== null) return handoffMemory.saving;
+  const saving = new Promise((resolve) => {
+    $.clock.after(0, () => {
+      writeHandoffFile($, by).then(resolve, () => resolve({ at: 0, isOk: false, reason: "unknown" })).finally(() => {
+        handoffMemory.saving = null;
+      });
+    });
+  });
+  handoffMemory.saving = saving;
+  return saving;
+}
+async function writeHandoffFile($, by) {
+  const at = await $.clock.now();
+  const before = await readHandoff($);
+  let result;
+  let percent = null;
+  try {
+    if (await isForeignFile($)) result = { at, isOk: false, reason: FOREIGN };
+    else {
+      const git = await $.process.run(["git", "--no-optional-locks", "status", "--porcelain=v1", "--branch"], { timeoutMs: 2e3 }).then(gitPart, (err) => gitPart(err instanceof Error ? err : new Error(String(err))));
+      const input = await readSaveInput($, at, git);
+      percent = input.percent;
+      await $.fs.write(HANDOFF_PATH, maskForFile(handoffText(input)));
+      result = { at, isOk: true, reason: null };
+    }
+  } catch (err) {
+    result = { at, isOk: false, reason: (err instanceof Error ? err.message : String(err)).split("\n")[0] || "unknown" };
+  }
+  await updateHandoff($, (current) => ({ ...current, lastSave: result }));
+  if (!result.isOk) {
+    toast($, TOASTS.failed(result.reason ?? "unknown"));
+    return result;
+  }
+  handoffMemory.savedStep = (await readHandoff($)).handledStep;
+  if (!handoffMemory.stoodDown) handoffMemory.armedAt = at;
+  if (by === "compact") toast($, TOASTS.compacting());
+  else if (by === "press") toast($, handoffMemory.stoodDown ? TOASTS.savedOnly() : TOASTS.saved());
+  else if (before.lastSave?.isOk !== true && percent !== null) toast($, TOASTS.autoFirst(percent));
+  return result;
+}
+async function isForeignFile($) {
+  if (!await $.fs.exists(HANDOFF_PATH)) return false;
+  let text;
+  try {
+    text = await $.fs.read(HANDOFF_PATH);
+  } catch {
+    return true;
+  }
+  return text.split("\n")[0]?.trimEnd() !== MARKER;
+}
+async function readSaveInput($, at, git) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const session = await readSession($);
+  const plans = await readPlans($);
+  const items = await readTasks($);
+  const credited = creditedPlan(plans, (await readView($)).pinnedPlan, items.length > 0);
+  let plan = credited === "tasks" ? "tasks" : null;
+  let scores = null;
+  if (credited !== null && credited !== "tasks" && credited.value !== null && plans.watchedSince !== null && credited.mtimeMs >= plans.watchedSince) {
+    const view = (await planViewOf($, plans, items, credited, at)).view;
+    if (view !== null) {
+      const steps = view.rows.map((row2) => ({
+        id: row2.step.id,
+        title: row2.step.title,
+        status: row2.step.status,
+        actualMs: row2.actualMs,
+        forecastMs: row2.forecastMs,
+        notes: row2.notes.length
+      }));
+      plan = { file: credited.path ?? `${chosenPlansDir(FILE_PLANS_FOLDER)}/${credited.name}.json`, title: view.title, finished: view.finished, total: view.total, steps };
+      const own = plans.scoreFiles.find((scoreFile) => scoreFile.value !== null && scoreFile.value.subject.kind === "plan" && scoreFile.value.subject.ref === credited.name);
+      const ownScores = own === void 0 || own.value === null ? null : scoresView(own.value);
+      if (own !== void 0 && ownScores !== null) {
+        scores = { name: own.name, totals: ownScores.totals, open: ownScores.open.map((finding) => ({ id: finding.id, text: finding.text, severity: finding.severity })) };
+      }
+    }
+  }
+  const counted = Object.values(await readStats($));
+  const isWorking = (await readLive($)).turnId !== null;
+  return {
+    at,
+    percent: handoffPercent(stored, usage),
+    threshold: stored.threshold,
+    session: await $.session.id(),
+    model: session.model,
+    git,
+    plan,
+    scores,
+    counts: {
+      turn: session.turnCount + (isWorking ? 1 : 0),
+      durationMs: usage.startedAt === null ? null : at - usage.startedAt,
+      calls: counted.reduce((sum, stat) => sum + stat.calls, 0),
+      failed: counted.reduce((sum, stat) => sum + stat.failed, 0),
+      agents: (await readAgents($)).length,
+      costUsd: usage.costUsd,
+      isEstimate: usage.rateWindows.length > 0
+    }
+  };
+}
+async function saveNow($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+  void startSave($, "press");
+}
+async function dismissAsk($) {
+  await updateHandoff($, (current) => current.isAskUp ? { ...current, isAskUp: false } : current);
+}
+async function saveThenCompact($, pending) {
+  const stored = await readHandoff($);
+  await dismissAsk($);
+  if (!(stored.lastSave?.isOk === true && handoffMemory.savedStep === stored.handledStep)) {
+    if (!(await startSave($, "compact")).isOk) return;
+  }
+  await compactNow($, pending);
+}
+async function fillResumePrompt($) {
+  const at = handoffMemory.armedAt;
+  handoffMemory.armedAt = null;
+  if (at === null || handoffMemory.stoodDown || await $.clock.now() - at > RESUME_WINDOW_MS) return;
+  const draft = await $.prompt.read();
+  if (draft.text.trim() === "" && (await $.prompt.fill({ text: RESUME_PROMPT })).isFilled) toast($, TOASTS.filled(at));
+  else toast($, TOASTS.fallback(at));
+}
+async function stepHandoff($, tokens, window) {
+  if (tokens === void 0) return;
+  const percent = percentOf(tokens, await compactPointOf($, window));
+  const stored = await readHandoff($);
+  const steps = stepsOf(stored.threshold);
+  if (handoffMemory.rearm) {
+    handoffMemory.rearm = false;
+    await updateHandoff($, (current) => ({ ...current, handledStep: stepUnder(percent, steps) }));
+    return;
+  }
+  if (stored.mode === "off" || stored.stackStatus.state === "stood-down") return;
+  const step = nextStep(stored.handledStep, percent, steps);
+  if (step === null) return;
+  await updateHandoff($, (handoff) => ({ ...handoff, handledStep: step, isAskUp: handoff.mode === "ask" }));
+  if (stored.mode === "ask") toast($, TOASTS.ask(step));
+  else void startSave($, "auto");
+}
+async function handoffStateLine($) {
+  const stored = await readHandoff($);
+  const usage = await readUsage($);
+  const percent = handoffPercent(stored, usage);
+  const ctx = percent === null ? "ctx \u2013" : `ctx ${percent}%`;
+  if (stored.stackStatus.state === "stood-down") {
+    const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
+    return `${runway === null ? ctx : `ctx ${runway.percent}% of ${tokensText(runway.resumeAt)}`} \xB7 handoff by Alfred Code`;
+  }
+  if (stored.mode === "off") return `Handoff: off \xB7 ${ctx}`;
+  const saved = stored.lastSave?.isOk === true ? ` \xB7 last save ${clockText(stored.lastSave.at)} (${HANDOFF_PATH})` : "";
+  return `Handoff: ${stored.mode} at ${stored.threshold}% \xB7 ${ctx}${saved}`;
+}
+async function followStatusFile($, text, id, inWindow) {
+  let found = text === null ? null : parseStatus(text, id);
+  if (found === null && inWindow && handoffMemory.stoodDown) found = { state: "stood-down", reason: null };
+  const wasStoodDown = handoffMemory.stoodDown;
+  handoffMemory.stoodDown = found?.state === "stood-down";
+  const alfred = found === null || found.state === "runs" ? { state: "none", reason: null } : { state: found.state, reason: found.reason };
+  await updateHandoff($, (current) => {
+    if (current.stackStatus.state === alfred.state && current.stackStatus.reason === alfred.reason) return current;
+    return { ...current, stackStatus: alfred, isAskUp: alfred.state === "stood-down" ? false : current.isAskUp };
+  });
+  if (!wasStoodDown || handoffMemory.stoodDown || handoffMemory.rearm) return;
+  const usage = await readUsage($);
+  if (usage.contextTokens !== null && usage.contextWindow !== null) await stepHandoff($, usage.contextTokens, usage.contextWindow);
+}
+async function runHandoffCommand($, e, pending) {
+  const args = e.args.trim().toLowerCase();
+  if (args === "now") {
+    await saveNow($);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}.` };
+  }
+  if (args === "compact") {
+    void saveThenCompact($, pending);
+    return { text: `Saving a handoff to ${HANDOFF_PATH}, then compacting.` };
+  }
+  if (args === "later") {
+    if (!(await readHandoff($)).isAskUp) return { text: "No handoff ask is up." };
+    await dismissAsk($);
+    return { text: "The handoff ask is down until the next step." };
+  }
+  const mode = MODES.find((mode2) => mode2 === args);
+  if (mode !== void 0) return { text: mask(await writeUserField($, "handoff", mode)) };
+  const at = /^(?:at(?:\s+(.*))?|(\d.*))$/.exec(args);
+  if (at !== null) {
+    const word = at[1] ?? at[2] ?? "";
+    const percent = /^\d+$/.test(word) ? Number(word) : NaN;
+    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
+    return { text: mask(await writeUserField($, "handoffAt", percent)) };
+  }
+  await loadSettings($);
+  const state = await handoffStateLine($);
+  const from = resolvedSettings()?.from;
+  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
+  return { text: mask(`${state}${sources}
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
+}
+function forgetHandoffSteps() {
+  handoffMemory.rearm = false;
+  handoffMemory.savedStep = null;
+}
+
+// hooks/stack/effects.ts
+var INITIAL_STACK = {
+  state: "none",
+  reason: null,
+  fullContext: null,
+  model: null,
+  window: null,
+  resumeAt: null,
+  hasNoOffer: false,
+  autoRun: null,
+  scorer: null,
+  autoCompact: null,
+  plan: null,
+  hasPrompt: false,
+  updatedAt: null,
+  readAt: null,
+  ignoredFields: []
+};
+var stackAtom = atom16({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
+function readStack($) {
+  return read16($, stackAtom);
+}
+function updateStack($, change) {
+  return update16($, stackAtom, change);
+}
+function resetStack($) {
+  return update16($, stackAtom, () => INITIAL_STACK);
+}
+var stackMemory = {
+  prompt: null,
+  last: null,
+  keepUntil: 0,
+  reading: Promise.resolve(false),
+  reread: null,
+  // The project root `$.session.root()` gave at session.start, which a root that moves mid-session leaves behind
+  startRoot: null
+};
+async function readScoreLevel($) {
+  const stack = await readStack($);
+  return stack.state === "used" && stack.scorer !== null && stack.scorer.on ? stack.scorer.level : null;
+}
+async function rememberStartRoot($) {
+  stackMemory.startRoot = await $.session.root().catch(() => null);
+}
+function readStatusFile($, keep = false) {
+  const next = stackMemory.reading.then(() => readStatusFileNow($, keep));
+  stackMemory.reading = next.catch(() => false);
+  return next;
+}
+async function readStatusFileNow($, keep) {
+  const id = await $.session.id();
+  const root = await $.session.root().catch(() => null);
+  const now = await $.clock.now();
+  const inWindow = keep || now < stackMemory.keepUntil;
+  let exists = false;
+  let text = null;
+  for (const path of statusPaths(id, { root, startRoot: stackMemory.startRoot })) {
+    try {
+      if (!await $.fs.exists(path)) continue;
+    } catch {
+      continue;
+    }
+    exists = true;
+    text = await $.fs.read(path).catch(() => null);
+    break;
+  }
+  await writeStackFrom($, { exists, text, id, now, inWindow });
+  await followStatusFile($, text, id, inWindow);
+  return exists;
+}
+async function writeStackFrom($, reading) {
+  if (!reading.exists && reading.inWindow) {
+    const last = stackMemory.last;
+    if (last !== null) await updateStack($, (stored) => JSON.stringify(stored) === JSON.stringify(last) ? stored : last);
+    return;
+  }
+  const parsed = reading.text === null ? null : parseStack(reading.text, reading.id);
+  const base = { ...INITIAL_STACK, readAt: reading.now };
+  const next = !reading.exists ? { ...base, reason: NO_FILE } : parsed === null ? { ...base, state: "ignored", reason: UNREADABLE } : parsed.state === "ignored" ? { ...base, state: "ignored", reason: parsed.reason } : { ...base, ...parsed.fields, state: "used", hasPrompt: parsed.prompt !== null };
+  stackMemory.prompt = parsed?.state === "used" ? parsed.prompt : null;
+  stackMemory.last = next;
+  await updateStack($, (stack) => JSON.stringify(stack) === JSON.stringify(next) ? stack : next);
+}
+async function fillStackPrompt($) {
+  const text = stackMemory.prompt;
+  if (!fillReady(await readStack($), text)) return STACK_TOASTS.gone;
+  if ((await $.prompt.read()).text.trim() !== "") return STACK_TOASTS.notEmpty;
+  return fillToast(await $.prompt.fill({ text }));
+}
+function stackPrompt() {
+  return stackMemory.prompt;
+}
+function openKeepWindow(until) {
+  stackMemory.keepUntil = until;
+  stackMemory.reread?.cancel();
+  stackMemory.reread = null;
+}
+async function readStatusAfterStartOver($) {
+  if (!await readStatusFile($, true)) {
+    stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
+      stackMemory.reread = null;
+      readStatusFile($).catch(() => void 0);
+    });
+  }
+}
+async function readStatusAfterPrompt($, running) {
+  const result = await running;
+  readStatusFile($).catch(() => void 0);
+  return result;
+}
+
+// hooks/statusline/effects.ts
+var statusLineMemory = { last: null, isBandShown: false };
+function setBandShown(isShown) {
+  statusLineMemory.isBandShown = isShown;
+}
+function isStatusLinePinned() {
+  const last = statusLineMemory.last;
+  return typeof last === "string" && last !== "";
+}
+async function syncStatusLine($) {
+  const usage = await readUsage($);
+  const runway = runwayOf(await readStack($), usage, (await readSession($)).model);
+  const raw = statusText({
+    percent: runway?.percent ?? usage.contextPercent,
+    newFailures: (await readFailures($)).filter((failure) => failure.isNew).length,
+    recLevel: (await readRec($)).level,
+    isBandShown: statusLineMemory.isBandShown
+  });
+  const text = raw === null ? void 0 : mask(raw);
+  if (text === statusLineMemory.last) return;
+  statusLineMemory.last = text;
+  $.ui.status(text);
 }
 
 // hooks/place/changes.ts

@@ -1,5 +1,6 @@
 // The lifecycle folder's effects: what it reads and writes through $
-import { readBandSetting, resetBandFooter, syncStatusLine } from '../band/effects'
+import { readBandSetting, resetBandFooter } from '../band/effects'
+import { syncStatusLine } from '../statusline/effects'
 import { armCacheToast, forfeitCacheFor, readCache, readCacheConfig, resetCache, takeResumeRate } from '../cache/effects'
 import { setCostBaseline, bumpTick, dropPassedWindows, forgetMidTurnRead, forgetStoredWindows, forgetTurnSpend, refreshUsageMidTurn, isMidTurnReadDue, isTodayStale, markResumed, pruneCost, readLive, readModelAndVersion, readUsage, resetLive, resetSession, resetPace, resetTick, resetTotals, resetTurns, resetUsage, seedRateWindows, refreshUsage, readTodayUsd } from '../session/effects'
 import { followModel, guessEffort, rereadEffortIfDue } from '../effort/effects'

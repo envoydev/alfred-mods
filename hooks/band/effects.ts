@@ -7,11 +7,12 @@ import type { BandInput, BandMode, BandSetting } from './types'
 import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
 import { readAccount } from '../account/effects'
 import { readStack, readScoreLevel } from '../stack/effects'
-import { bandLines, statusText, underRows } from './band'
+import { bandLines, underRows } from './band'
 import { mask } from '../rec/mask'
 import { settingsInForce } from '../settings/effects'
 import { readRec } from '../rec/effects'
 import { readFailures, readStats } from '../tools/effects'
+import { isStatusLinePinned, setBandShown } from '../statusline/effects'
 import { runwayOf } from '../stack/stack'
 import { readKit, readKitScoreLevel } from '../kit/effects'
 import { alfredModesLine, kitModesLine, modelsLine } from './modes'
@@ -47,33 +48,14 @@ function updateBandSetting($: EngineInterface, change: (value: BandSetting) => B
   return update($, bandSettingAtom, change)
 }
 
-// The status line under the prompt, which Claude Code draws while the band is collapsed (spec D2): set only when its
-// text changes, cleared once nothing needs the person. The context's percent is the band's, against the runway while
-// it applies. `last` is null until the module's first call, which is always sent: a line an earlier copy of the mod
-// pinned before a reload is cleared or replaced at once.
-const statusLineMemory = { last: null as string | undefined | null }
-
 // Whether the band is in view, as its last render found it (spec 2026-11-11, D6): it drew lines, `isCollapsed` is
 // exactly false (a build before 2.1.321 hands none) and no survey covers it. One flag for the session, the last render
-// deciding; the one-second tick carries a change to the pinned line.
+// deciding, kept in `statusline` through `setBandShown`; the one-second tick carries a change to the pinned line.
 // `isUnder` mirrors the setting for the hooks' `.catch`, which cannot read state (spec 2026-11-11 band-under U1).
 // Under (U2): `columns`, the terminal site above's last `bodyColumns`; `hasFooter`, the terminal's footer hook has run
 // this session, so the site above may pass; `hasStatusLine`, a `statusLine` is set, which the fullscreen budget leaves
 // room for.
-const bandMemory = { isShown: false, isUnder: false, columns: null as number | null, hasFooter: false, hasStatusLine: false }
-
-export async function syncStatusLine($: EngineInterface): Promise<void> {
-  const usage = await readUsage($)
-  const runway = runwayOf(await readStack($), usage, (await readSession($)).model)
-  const raw = statusText({
-    percent: runway?.percent ?? usage.contextPercent, newFailures: (await readFailures($)).filter(failure => failure.isNew).length,
-    recLevel: (await readRec($)).level, isBandShown: bandMemory.isShown,
-  })
-  const text = raw === null ? undefined : mask(raw)
-  if (text === statusLineMemory.last) return
-  statusLineMemory.last = text
-  $.ui.status(text)
-}
+const bandMemory = { isUnder: false, columns: null as number | null, hasFooter: false, hasStatusLine: false }
 
 // "band", "bandRows" and "bandPlace" into the band's setting
 export async function applyBandSetting($: EngineInterface): Promise<BandMode> {
@@ -148,11 +130,11 @@ export async function drawBandAbove($: EngineInterface, e: MatchedInput<'ui.rend
     return next(e)
   }
   if (e.props.hasSurvey) {
-    bandMemory.isShown = false
+    setBandShown(false)
     return next(e)
   }
   const lines = bandLines(await readBandInput($, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, isWorking: e.props.isWorking, isLeftOut }))
-  bandMemory.isShown = lines.length > 0 && e.props.isCollapsed === false
+  setBandShown(lines.length > 0 && e.props.isCollapsed === false)
   if (lines.length === 0) return next(e)
   return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: bandButtons($, pending), columns: e.props.bodyColumns })
 }
@@ -166,11 +148,11 @@ export async function drawBandUnder($: EngineInterface, e: MatchedInput<'ui.rend
     $.ui.invalidate('ui.render')
   }
   const columns = Math.min(viewport.columns - 5, bandMemory.columns ?? Infinity)
-  const isPinned = typeof statusLineMemory.last === 'string' && statusLineMemory.last !== ''
+  const isPinned = isStatusLinePinned()
   const maxRows = underRows(viewport, { hasStatusLine: bandMemory.hasStatusLine, isPinned })
   const under = { buttons: viewport.isFullscreen === true ? 'click' as const : 'text' as const }
   const lines = bandLines(await readBandInput($, { columns, maxRows, isWorking: e.props.isWorking, under, isLeftOut }))
-  bandMemory.isShown = lines.length > 0
+  setBandShown(lines.length > 0)
   const beneath = await next(e)
   if (lines.length === 0) return beneath
   return drawUnder($.ui.resolve(e), e, beneath, lines, { noColor: await isNoColor($), press: bandButtons($, pending), columns })
@@ -191,14 +173,14 @@ export async function drawSpinner($: EngineInterface, e: MatchedInput<'ui.render
 // The band above's .catch: what draws when its hook failed
 export function drawBandAboveFailed($: EngineInterface, e: MatchedInput<'ui.render', { component: 'AbovePrompt' }>, next: MatchedNext<'ui.render', { component: 'AbovePrompt' }> & Caught) {
   if (isPassingAbove(e.surface)) return next(e)
-  bandMemory.isShown = false
+  setBandShown(false)
   return drawNote($.ui.resolve(e), bandFailed(next.error.kind))
 }
 
 // The band under's .catch: what draws when its hook failed
 export async function drawBandUnderFailed($: EngineInterface, e: MatchedInput<'ui.render', { component: 'PromptHint' }>, next: MatchedNext<'ui.render', { component: 'PromptHint' }> & Caught) {
   if (!bandMemory.isUnder || e.surface !== 'terminal') return next(e)
-  bandMemory.isShown = false
+  setBandShown(false)
   return drawUnderNote($.ui.resolve(e), await next(e), bandFailed(next.error.kind))
 }
 
