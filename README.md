@@ -576,9 +576,10 @@ follow the files at once.
 ### When a change shows
 
 At once in the session whose settings file changed, as Claude Code tells the mod, and within 30 seconds in every other
-open session; a bare `/rec` or `/auto-handoff` reads the files again at once. A change of `rec` shows REC's toast,
-`● REC on · hiding …` or `REC off`; the other fields redraw what they decide, with no toast. With
-`leave_out_skipped_hooks` on, every change takes up to 30 seconds, REC included.
+open session; a bare `/rec`, `/auto-handoff`, `/inspect band`, `/alfred-mods:init` or `/alfred-mods:configure`
+reads the files again and shows the change at once. A change of `rec` shows REC's toast, `● REC on · hiding …` or
+`REC off`, once; the other fields redraw what they decide, with no toast. With `leave_out_skipped_hooks` on, every
+change takes up to 30 seconds, REC included, unless one of those commands runs first.
 
 ### From 0.7
 
