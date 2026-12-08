@@ -125,6 +125,9 @@ test('the skipped toast names the file, the values and the value in use', () => 
 
 test('nameOf names each source', () => {
   expect(sourceFileName('user')).toBe('~/.claude/settings.json')
+  expect(sourceFileName('user', false)).toBe('~/.claude/settings.json')
+  expect(sourceFileName('user', true)).toBe('$CLAUDE_CONFIG_DIR/settings.json')
+  expect(sourceFileName('project', true)).toBe('.claude/settings.json')
   expect(sourceFileName('project')).toBe('.claude/settings.json')
   expect(sourceFileName('local')).toBe('.claude/settings.local.json')
   expect(sourceFileName('flag')).toBe('--settings')

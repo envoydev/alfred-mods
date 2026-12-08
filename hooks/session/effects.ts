@@ -24,7 +24,7 @@ import { addCacheRequest, armCacheToast, readCacheConfig } from '../cache/effect
 import { stepMarkOf, statusAt } from '../agents/agents'
 import { stepHandoff } from '../handoff/effects'
 import { toast } from '../core/effects'
-import { takeRecNote } from '../rec/effects'
+import { giveBackRecNote, takeRecNote } from '../rec/effects'
 import { followConversation } from '../lifecycle/effects'
 import { startTurnRecord } from '../prompt/effects'
 import type { ToolCall } from '../tools/types'
@@ -508,8 +508,16 @@ export async function trackPrompt($: EngineInterface, e: HookInput<'prompt.submi
   const at = await $.clock.now()
   const key = fingerprint(e.text)
   await updateSession($, current => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key }].slice(-WAITING_PROMPTS_KEPT) }))
-  const note = takeRecNote()
-  const entered = await next(note === null ? e : { ...e, context: [...(e.context ?? []), note] })
+  const taken = takeRecNote()
+  // A plugin beneath that throws, or drops the prompt, leaves the note unread: it goes back to be sent with the next one
+  let entered: Awaited<ReturnType<typeof next>>
+  try {
+    entered = await next(taken === null ? e : { ...e, context: [...(e.context ?? []), taken.text] })
+  } catch (error) {
+    if (taken !== null) giveBackRecNote(taken)
+    throw error
+  }
+  if (entered.drop !== undefined && taken !== null) giveBackRecNote(taken)
   const settled = entered.drop === undefined ? fingerprint(entered.text) : null
   if (settled !== key) {
     await updateSession($, session => ({

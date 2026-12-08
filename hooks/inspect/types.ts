@@ -20,5 +20,7 @@ export type TabInput = BandInput & {
   kit?: KitState
   // The plugins the settings files turn on or off
   plugins?: PluginRow[]
+  // Whether CLAUDE_CONFIG_DIR moves the user settings file the plugin rows name
+  isConfigDirSet?: boolean
   stack?: { view: Stack; prompt: string | null; runway: Runway | null; sessionModel: string | null }
 }

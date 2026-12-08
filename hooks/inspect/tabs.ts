@@ -273,7 +273,7 @@ export function nowLines(input: TabInput): Line[] {
   if (input.handoff !== undefined) out.push(...handoffLines(input.handoff, input.columns))
   if (input.stack !== undefined) out.push(...stackLines(input.stack.view, { ...input.stack, columns: input.columns }))
   if (input.kit !== undefined) out.push(...kitLines(input.kit, input.columns))
-  if (input.plugins !== undefined) out.push(...pluginLines(input.plugins, input.columns))
+  if (input.plugins !== undefined) out.push(...pluginLines(input.plugins, input.columns, input.isConfigDirSet))
   out.push(...agentsSection(input))
   const fresh = input.failures.filter(failure => failure.isNew).length
   out.push([{ text: 'NEEDS A LOOK', bold: true }, ...(fresh > 0 ? [{ text: `  ${fresh} new`, tone: 'fail' as const }] : [])])

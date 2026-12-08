@@ -4,12 +4,14 @@ import type { EngineInterface, On, RenderElement, RenderInput, RenderSurface, Se
 
 import { mask, setRec } from '../../hooks/rec/mask'
 import { toast } from '../../hooks/core/effects'
-import { REC_HELP } from '../../hooks/rec/rec'
+import { recHelp } from '../../hooks/rec/rec'
+import { USER_FILE } from '../../hooks/settings/constants'
 import { planView } from '../../hooks/plan/plan'
 import { planLine } from '../../hooks/plan/planlines'
 import { FIVE, FIVE_OVERHEAD, FIVE_TIMES, NOW } from '../plans'
 import { PRESENTATION, SPINNER, START, engine, held, rows, setUser, stubAll } from '../kit'
 
+const REC_HELP = recHelp(USER_FILE)
 const SURFACES = ['terminal', 'desktop'] as const
 const PANE = { title: 'Inspect', isFocused: false, bodyColumns: 100, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 30 }, view: {} }
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns: 120, scroll: { offset: 0, bodyRows: 6 }, view: {} }

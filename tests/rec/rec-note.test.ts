@@ -87,3 +87,66 @@ test('a prompt from a task notice carries no note', async ($, on) => {
   await ask($)
   expect(seen).toEqual([[], [ON]])
 })
+
+// A plugin beneath the mod refuses the first prompt: the model never read the note, so it rides the next one
+test('a prompt dropped beneath gives the note back, so the next prompt carries it once', async ($, on) => {
+  const kit = stubAll(on)
+  const seen: (readonly string[])[] = []
+  let refused = false
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context ?? [])
+    if (refused) return { text: e.text }
+    refused = true
+    return { drop: 'refused beneath' }
+  })
+  engine(on, ['prompt.submit'])
+  await $.session.start(START)
+  await setUser($, kit, { rec: 'on' })
+  await ask($)
+  await ask($)
+  await ask($)
+  expect(seen).toEqual([[ON], [ON], []])
+})
+
+test('a note given back yields to a later level change', async ($, on) => {
+  const kit = stubAll(on)
+  const seen: (readonly string[])[] = []
+  let refused = false
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context ?? [])
+    if (refused) return { text: e.text }
+    refused = true
+    return { drop: 'refused beneath' }
+  })
+  engine(on, ['prompt.submit'])
+  await $.session.start(START)
+  await setUser($, kit, { rec: 'on' })
+  await ask($)
+  await setUser($, kit, { rec: 'strict' })
+  await ask($)
+  await ask($)
+  expect(seen).toEqual([[ON], [STRICT], []])
+})
+
+// A plugin beneath the mod throws: the note was not read either, and the hook's own .catch enters the prompt bare
+test('a prompt whose next rejects gives the note back, so the next prompt carries it once', async ($, on) => {
+  const kit = stubAll(on)
+  const seen: (readonly string[])[] = []
+  let isBroken = true
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context ?? [])
+    if (isBroken) {
+      isBroken = false
+      throw new Error('beneath failed')
+    }
+    return { text: e.text }
+  })
+  engine(on, ['prompt.submit'])
+  await $.session.start(START)
+  await setUser($, kit, { rec: 'on' })
+  await ask($).catch(() => undefined)
+  await ask($)
+  await ask($)
+  expect(seen.slice(-2)).toEqual([[ON], []])
+  expect(seen.filter(context => context.includes(ON))).toHaveLength(2)
+})

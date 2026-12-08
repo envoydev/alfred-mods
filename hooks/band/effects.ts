@@ -27,7 +27,7 @@ import { forecastTargetOf } from '../handoff/handoff'
 import type { Pending, MatchedInput, MatchedNext } from '../core/types'
 import { drawLines, drawNote, drawUnder, drawUnderNote } from '../core/draw'
 import { bandFailed } from '../core/failsafe'
-import { isNoColor } from '../core/effects'
+import { isNoColor, settlePresses } from '../core/effects'
 import { spinnerSuffix } from './working'
 import { printable } from '../core/format'
 import { mcpItem } from '../mcp/mcp'
@@ -129,11 +129,11 @@ async function readBandInput(
 }
 
 // What the band's buttons do, above or under
-function bandButtons($: EngineInterface, pending: Pending): Record<string, () => unknown> {
-  return {
+function bandButtons($: EngineInterface, pending: Pending): Record<string, () => Promise<void>> {
+  return settlePresses($, {
     inspect: () => openInspectFromBand($), compact: () => compactNow($, pending), handoff: () => saveNow($),
     [ASK_BUTTONS.leave.key]: () => leaveOutSkipped($), [ASK_BUTTONS.never.key]: () => neverAskSkip($),
-  }
+  })
 }
 
 export async function drawBandAbove($: EngineInterface, e: MatchedInput<'ui.render', { component: 'AbovePrompt' }>, next: MatchedNext<'ui.render', { component: 'AbovePrompt' }>, pending: Pending, isLeftOut: boolean) {

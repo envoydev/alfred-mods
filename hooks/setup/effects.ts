@@ -3,9 +3,9 @@
 import type { EngineInterface } from 'claude-code'
 import type { MatchedInput, Pending } from '../core/types'
 import { drawLines } from '../core/draw'
-import { isNoColor } from '../core/effects'
+import { isNoColor, settlePresses } from '../core/effects'
 import type { PlansFolder } from '../plan/types'
-import { loadSettings, plansFolderInForce, writeProjectField } from '../settings/effects'
+import { isConfigDirSet, loadSettings, plansFolderInForce, writeProjectField } from '../settings/effects'
 import { sourceFileName } from '../settings/settings'
 import { runUpdate } from '../update/effects'
 import { queuePlanReload } from '../plan/effects'
@@ -87,7 +87,7 @@ async function keepFolder($: EngineInterface, verb: 'init' | 'configure'): Promi
   const inForce = plansFolderInForce()
   if (inForce.from === 'default') return null
   await closeSetupPane($)
-  const line = livesLine(inForce.folder, sourceFileName(inForce.from), verb === 'init')
+  const line = livesLine(inForce.folder, sourceFileName(inForce.from, isConfigDirSet()), verb === 'init')
   return verb === 'init' ? [line, ...(await runUpdate($, inForce.folder))].join('\n') : line
 }
 
@@ -137,8 +137,8 @@ export async function runUpdateCommand($: EngineInterface, e: MatchedInput<'comm
 
 export async function drawSetupPane($: EngineInterface, e: MatchedInput<'ui.render', { component: 'Pane', requestId: 'alfred-mods-setup' }>, pending: Pending) {
   const press: Record<string, () => unknown> = {}
-  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending).catch(() => undefined)
+  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending)
   // On the terminal's main screen nothing takes a press, as /inspect's pane finds: each choice draws as its command
   const isMain = e.surface === 'terminal' && e.viewport?.isFullscreen === false
-  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }

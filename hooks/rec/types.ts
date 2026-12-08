@@ -14,4 +14,7 @@ export type Compiled = { level: RecLevel; classes: Klass[] }
 // one is assembled from parts at runtime, so no file of this public repo holds a literal a secret scanner would flag.
 export type Sample = { text: string; masked: string }
 
+// The note a prompt took with the level it was told at before and after, so a dropped prompt can give it back
+export interface RecNoteTaken { text: string; before: RecLevel; level: RecLevel }
+
 export type ResultMask = { kind: 'same' } | { kind: 'output'; output: unknown } | { kind: 'tree'; text: string }

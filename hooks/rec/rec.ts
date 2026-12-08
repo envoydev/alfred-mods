@@ -178,10 +178,10 @@ export function recNote(level: RecLevel): string {
   return level === 'off' ? NOTE_OFF : level === 'strict' ? `${NOTE_ON} ${NOTE_STRICT}` : NOTE_ON
 }
 
-// The /rec help text: the usage and what REC cannot hide (spec 'What REC cannot hide')
-export const REC_HELP = [
+// The /rec help text: the usage and what REC cannot hide (spec 'What REC cannot hide'); `userFile` names the user settings file
+export const recHelp = (userFile: string): string => [
   REC_USAGE,
-  'The level is the "rec" field of "alfred-mods" in a settings file: "off", "on" or "strict". /rec on, strict and off set it in ~/.claude/settings.json, /rec test checks it, /rec words opens the private-words pane and /rec words close closes it.',
+  `The level is the "rec" field of "alfred-mods" in a settings file: "off", "on" or "strict". /rec on, strict and off set it in ${userFile}, /rec test checks it, /rec words opens the private-words pane and /rec words close closes it.`,
   'REC cannot hide:',
   "- what you type in the prompt box",
   '- a prompt the mod fills into the prompt box',

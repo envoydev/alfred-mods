@@ -235,9 +235,9 @@ var NOTE_STRICT = "Also leave out account names, home folder paths and dollar am
 function recNote(level2) {
   return level2 === "off" ? NOTE_OFF : level2 === "strict" ? `${NOTE_ON} ${NOTE_STRICT}` : NOTE_ON;
 }
-var REC_HELP = [
+var recHelp = (userFile) => [
   REC_USAGE,
-  'The level is the "rec" field of "alfred-mods" in a settings file: "off", "on" or "strict". /rec on, strict and off set it in ~/.claude/settings.json, /rec test checks it, /rec words opens the private-words pane and /rec words close closes it.',
+  `The level is the "rec" field of "alfred-mods" in a settings file: "off", "on" or "strict". /rec on, strict and off set it in ${userFile}, /rec test checks it, /rec words opens the private-words pane and /rec words close closes it.`,
   "REC cannot hide:",
   "- what you type in the prompt box",
   "- a prompt the mod fills into the prompt box",
@@ -309,6 +309,8 @@ var FAMILIES = ["opus", "sonnet", "haiku", "fable"];
 var MODEL_ID = new RegExp(`(${FAMILIES.join("|")})(?:-(\\d+)(?:-(\\d+))?)?`);
 var DIGIT_HOTKEY = /^\d$/;
 var EFFORT_GUESS_MARK = "\u2248";
+var PRESS_FAILED = "A button failed:";
+var PRESS_MESSAGE_CELLS = 120;
 
 // hooks/core/format.ts
 function barText(percent) {
@@ -1379,7 +1381,7 @@ function parseStatus(text, session) {
   return value.fullContext === "fresh-session" || value.fullContext === "compact" ? { state: "stood-down", reason: null } : { state: "runs", reason: null };
 }
 var HANDOFF_PATH = ".claude/session-inspector/HANDOFF.md";
-var HANDOFF_USAGE = 'Usage: /auto-handoff [ask|auto|off|at <percent>|now|compact|later]. The mode is the "handoff" field of "alfred-mods" in a settings file ("ask", "auto" or "off"), the first ask "handoffAt" (10 to 95); ask, auto, off and at <percent> set them in ~/.claude/settings.json. now saves a handoff, compact saves one then compacts, later puts the ask off until the next step.';
+var handoffUsage = (userFile) => `Usage: /auto-handoff [ask|auto|off|at <percent>|now|compact|later]. The mode is the "handoff" field of "alfred-mods" in a settings file ("ask", "auto" or "off"), the first ask "handoffAt" (10 to 95); ask, auto, off and at <percent> set them in ${userFile}. now saves a handoff, compact saves one then compacts, later puts the ask off until the next step.`;
 var STATUS_DIR = ".alfred/state/sessions/status";
 var OLD_STATUS_DIR = ".claude/session-inspector/status";
 function statusPath(id) {
@@ -2103,6 +2105,12 @@ function partsLines(parts) {
 var listedText = (listing) => listing.listed === listing.total ? `${listing.total} listed` : `${listing.listed} of ${listing.total} listed`;
 var loadedTexts = (skills) => Object.entries(skills ?? {}).map(([name, uses]) => `${name} \xD7${uses}`);
 
+// hooks/core/press.ts
+function pressFailedText(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return `${PRESS_FAILED} ${oneLine(message, PRESS_MESSAGE_CELLS)}`;
+}
+
 // hooks/core/effects.ts
 async function readTextFile($, path) {
   try {
@@ -2127,6 +2135,21 @@ function toast($, text, timeoutMs) {
   const shown = mask(printable(text));
   if (timeoutMs === void 0) $.ui.toast(shown);
   else $.ui.toast(shown, { timeoutMs });
+}
+function settlePress($, work) {
+  return async () => {
+    try {
+      await work();
+    } catch (error) {
+      try {
+        toast($, pressFailedText(error));
+      } catch {
+      }
+    }
+  };
+}
+function settlePresses($, press) {
+  return Object.fromEntries(Object.entries(press).map(([key2, work]) => [key2, settlePress($, work)]));
 }
 
 // hooks/context/effects.ts
@@ -2697,8 +2720,8 @@ async function readEveryAlfredPlan($, before) {
 import { atom as atom10, read as read10, update as update10 } from "claude-code";
 
 // hooks/inspect/constants.ts
-var INSPECT_HELP = `Usage: /inspect [now|usage|agents|tools|cache|timeline|plan [name]|prompt] opens a tab, /inspect close closes the pane. /inspect show [n] and copy [n] act on tool failure n (1 the newest), report [n] on agent report n (1 the top), fill fills Alfred Code's resume prompt, skip leave|never answers the ask about hooks a managed plugin skips, band off|calm|full sets "band" in ~/.claude/settings.json.`;
-var BAND_HELP = '/inspect band off, calm or full sets "band" in ~/.claude/settings.json.';
+var inspectHelp = (userFile) => `Usage: /inspect [now|usage|agents|tools|cache|timeline|plan [name]|prompt] opens a tab, /inspect close closes the pane. /inspect show [n] and copy [n] act on tool failure n (1 the newest), report [n] on agent report n (1 the top), fill fills Alfred Code's resume prompt, skip leave|never answers the ask about hooks a managed plugin skips, band off|calm|full sets "band" in ${userFile}.`;
+var bandHelp = (userFile) => `/inspect band off, calm or full sets "band" in ${userFile}.`;
 var COPY_WHY = /* @__PURE__ */ new Map([
   ["no-surface", "no screen to copy on"],
   ["no-clipboard", "this terminal has no clipboard path"],
@@ -2712,6 +2735,10 @@ var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan",
 var copyWhy = (reason) => COPY_WHY.get(reason) ?? COPY_WHY_UNKNOWN;
 var ordinalOf = (word) => word === void 0 ? 1 : /^\d+$/.test(word) ? Number(word) : 0;
 var outOfRange = (what, word, count2, first) => `No ${what} ${oneLine(printable(word ?? ""), 20)}: there ${count2 === 1 ? "is 1" : `are ${count2}`}, 1 the ${first}.`;
+
+// hooks/settings/constants.ts
+var USER_FILE = "~/.claude/settings.json";
+var USER_FILE_IN_CONFIG_DIR = "$CLAUDE_CONFIG_DIR/settings.json";
 
 // hooks/settings/settings.ts
 var FIELDS = ["band", "bandPlace", "bandRows", "quiet", "rec", "handoff", "handoffAt", "plansFolder"];
@@ -2730,7 +2757,7 @@ var RULES = {
   plansFolder: { isValid: (value) => PLANS_FOLDERS.some((folder) => folder === value), takes: '"default", ".alfred" or ".alfred-mods"' }
 };
 var NAMES2 = {
-  user: "~/.claude/settings.json",
+  user: USER_FILE,
   project: ".claude/settings.json",
   local: ".claude/settings.local.json",
   flag: "--settings",
@@ -2738,8 +2765,8 @@ var NAMES2 = {
   legacy: "an earlier command",
   default: "the default"
 };
-function sourceFileName(from) {
-  return NAMES2[from];
+function sourceFileName(from, isConfigDirSet2 = false) {
+  return from === "user" && isConfigDirSet2 ? USER_FILE_IN_CONFIG_DIR : NAMES2[from];
 }
 function resolveSettings(layers, legacy) {
   const values = { ...DEFAULTS };
@@ -2771,9 +2798,9 @@ function resolveSettings(layers, legacy) {
   }
   return { values, from, skipped, userFields };
 }
-function skippedToast(skip, resolved) {
+function skippedToast(skip, resolved, isConfigDirSet2 = false) {
   const using = JSON.stringify(resolved.values[skip.field]);
-  return `"${skip.field}" in ${sourceFileName(skip.source)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field])}`;
+  return `"${skip.field}" in ${sourceFileName(skip.source, isConfigDirSet2)} takes ${RULES[skip.field].takes} - using ${using} from ${sourceFileName(resolved.from[skip.field], isConfigDirSet2)}`;
 }
 function legacyOf(raw) {
   const out = {};
@@ -2797,12 +2824,12 @@ function holdRec(inForce, next) {
   }
   return { ...inForce, isHeld: true };
 }
-function holdToast(level2, from) {
-  return `REC stays ${level2}: ${sourceFileName(from)} no longer gives "rec" - fix the file, or set "rec": "off" in it`;
+function holdToast(level2, from, isConfigDirSet2 = false) {
+  return `REC stays ${level2}: ${sourceFileName(from, isConfigDirSet2)} no longer gives "rec" - fix the file, or set "rec": "off" in it`;
 }
-function movedToast(kept) {
+function movedToast(kept, isConfigDirSet2 = false) {
   const fields = FIELDS.filter((name) => kept[name] !== void 0).map((field) => `"${field}": ${JSON.stringify(kept[field])}`).join(", ");
-  return `Add "alfred-mods": { ${fields} } to ~/.claude/settings.json - the choices your earlier commands made`;
+  return `Add "alfred-mods": { ${fields} } to ${sourceFileName("user", isConfigDirSet2)} - the choices your earlier commands made`;
 }
 function writeField(text, field, value) {
   const isBlank = text === null || text.trim() === "";
@@ -2830,7 +2857,7 @@ var LEGACY_KEYS = {
   quiet: "settings:quiet",
   rec: "settings:rec"
 };
-var sourceLabel = (from, command) => from === "legacy" ? `an earlier ${command}` : sourceFileName(from);
+var sourceLabel = (from, command, isConfigDirSet2 = false) => from === "legacy" ? `an earlier ${command}` : sourceFileName(from, isConfigDirSet2);
 
 // hooks/rec/effects.ts
 import { atom as atom3, read as read3, update as update3 } from "claude-code";
@@ -2909,9 +2936,9 @@ async function drawRecPane($, e) {
   });
   const note = rec.note === null ? [] : [[{ text: rec.note, tone: "warn" }]];
   const input = { key: "word", label: "Add a word", submitLabel: "Add", onSubmit: (value) => {
-    void addRecWord($, value);
+    void settlePress($, () => addRecWord($, value))();
   } };
-  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press, columns: e.props.bodyColumns });
+  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
 }
 async function runRecCommand($, e) {
   const word = e.args.trim().toLowerCase();
@@ -2925,9 +2952,9 @@ async function runRecCommand($, e) {
   await loadSettings($);
   const level2 = recInForce()?.level ?? "off";
   if (word === "test") return { text: mask(recTest(level2 === "off" ? "on" : level2, wordsMemory.words, wordsMemory.home)) };
-  const from = sourceLabel(recInForce()?.from ?? "default", "/rec");
+  const from = sourceLabel(recInForce()?.from ?? "default", "/rec", isConfigDirSet());
   return { text: mask(`${recStatus(level2, wordsMemory.words.length)} - from ${from}
-${REC_HELP}`) };
+${recHelp(sourceFileName("user", isConfigDirSet()))}`) };
 }
 function recWordCount() {
   return wordsMemory.words.length;
@@ -2937,9 +2964,13 @@ function forgetRecNote() {
 }
 function takeRecNote() {
   const level2 = recLevel();
-  const note = level2 === noteMemory.told ? null : recNote(level2);
+  const before = noteMemory.told;
+  const text = level2 === before ? null : recNote(level2);
   noteMemory.told = level2;
-  return note;
+  return text === null ? null : { text, before, level: level2 };
+}
+function giveBackRecNote(taken) {
+  if (noteMemory.told === taken.level) noteMemory.told = taken.before;
 }
 async function readRecHome($) {
   const { home } = await readConfigLocation($);
@@ -3102,8 +3133,10 @@ var settingsMemory = {
   skippedKey: "",
   isHoldTold: false,
   reading: Promise.resolve(),
+  isConfigDirSet: false,
   held: null
 };
+var isConfigDirSet = () => settingsMemory.isConfigDirSet;
 var settingsInForce = () => settingsMemory.resolved?.values ?? DEFAULTS;
 function plansFolderInForce() {
   if (settingsMemory.held !== null) return { folder: settingsMemory.held.folder, from: "project" };
@@ -3124,6 +3157,7 @@ async function readSettingsNow($, isStart) {
     settingsMemory.skippedKey = "";
     settingsMemory.isHoldTold = false;
   }
+  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== "";
   const layers = {};
   for (const source of SOURCES2) layers[source] = await $.settings.read({ key: "alfred-mods", source }).catch(() => void 0);
   const rawHandoff = await $.store.get("settings:handoff").catch(() => null);
@@ -3147,14 +3181,14 @@ async function readSettingsNow($, isStart) {
   const skippedKey = skips.map((k) => `${k.field}@${k.source}`).sort().join(",");
   if (skippedKey !== settingsMemory.skippedKey) {
     const told = new Set(settingsMemory.skippedKey.split(","));
-    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved));
+    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet));
     settingsMemory.skippedKey = skippedKey;
   }
   settingsMemory.rec = { level: pending.level, from: pending.from };
   if (!pending.isHeld) settingsMemory.isHoldTold = false;
   else if (!settingsMemory.isHoldTold) {
     settingsMemory.isHoldTold = true;
-    toast($, holdToast(pending.level, pending.from));
+    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet));
   }
   await applyRec($);
   if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()));
@@ -3181,20 +3215,21 @@ async function toastMovedOnce($, resolved) {
   const kept = {};
   for (const field of FIELDS) if (resolved.from[field] === "legacy" && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field];
   if (Object.keys(kept).length === 0 || await $.store.get("settings:moved").catch(() => true) === true) return;
-  toast($, movedToast(kept), 3e4);
+  toast($, movedToast(kept, settingsMemory.isConfigDirSet), 3e4);
   await $.store.set("settings:moved", true).catch(() => void 0);
 }
 async function userSettingsPath($) {
   const { configDir, home } = await readConfigLocation($);
+  settingsMemory.isConfigDirSet = configDir !== "";
   if (configDir !== "") return `${withoutTrailingSeparators(configDir)}/settings.json`;
   return home === "" ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`;
 }
 async function writeUserFieldResult($, field, value) {
-  const user = sourceFileName("user");
   const shown = `"${field}": ${JSON.stringify(value)}`;
-  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
   await loadSettings($);
   const path = await userSettingsPath($);
+  const user = sourceFileName("user", settingsMemory.isConfigDirSet);
+  const byHand = (why) => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` });
   if (path === null) return byHand("no home folder was found");
   const isThere = await $.fs.exists(path).catch(() => void 0);
   const text = isThere === false ? null : isThere === true ? await $.fs.read(path).catch(() => void 0) : void 0;
@@ -4133,10 +4168,10 @@ function pluginRows(input) {
   }));
   return rows.sort((a, b) => stackRank(a.id) - stackRank(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
-function pluginLines(rows, columns) {
+function pluginLines(rows, columns, isConfigDirSet2 = false) {
   if (rows.length === 0) return [];
   const shown = rows.slice(0, SHOWN_ROWS).map((row2) => {
-    const parts = [`${printable(row2.id)} ${row2.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row2.from), ...row2.isOn && row2.isInstalled === false ? [NOT_INSTALLED] : []];
+    const parts = [`${printable(row2.id)} ${row2.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row2.from, isConfigDirSet2), ...row2.isOn && row2.isInstalled === false ? [NOT_INSTALLED] : []];
     return [{ text: fitLine(parts.join(ROW_JOIN2), columns), ...row2.isOn && row2.isInstalled === false ? { tone: "warn" } : {} }];
   });
   const rest = rows.length - shown.length;
@@ -4361,7 +4396,7 @@ function nowLines(input) {
   if (input.handoff !== void 0) out.push(...handoffLines(input.handoff, input.columns));
   if (input.stack !== void 0) out.push(...stackLines(input.stack.view, { ...input.stack, columns: input.columns }));
   if (input.kit !== void 0) out.push(...kitLines2(input.kit, input.columns));
-  if (input.plugins !== void 0) out.push(...pluginLines(input.plugins, input.columns));
+  if (input.plugins !== void 0) out.push(...pluginLines(input.plugins, input.columns, input.isConfigDirSet));
   out.push(...agentsSection(input));
   const fresh = input.failures.filter((failure) => failure.isNew).length;
   out.push([{ text: "NEEDS A LOOK", bold: true }, ...fresh > 0 ? [{ text: `  ${fresh} new`, tone: "fail" }] : []]);
@@ -5139,7 +5174,7 @@ async function runBandCommand($, word) {
   if (mode !== void 0) return writeUserField($, "band", mode);
   await loadSettings($);
   const resolved = resolvedSettings();
-  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? "default", "/band")}. ${BAND_HELP}`;
+  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? "default", "/band", isConfigDirSet())}. ${bandHelp(sourceFileName("user", isConfigDirSet()))}`;
 }
 async function runSkipCommand($, word) {
   if (word === SKIP_WORDS.leave) return leaveOutSkipped($);
@@ -5197,7 +5232,7 @@ async function runInspectCommand($, e) {
   if (word === "fill") return { text: await fillStackPrompt($) };
   if (word === "skip") return { text: mask(await runSkipCommand($, (words[1] ?? "").toLowerCase())) };
   const tab = TAB_NAMES.find((name) => name === (word === "" ? "now" : word));
-  if (tab === void 0) return { text: INSPECT_HELP };
+  if (tab === void 0) return { text: inspectHelp(sourceFileName("user", isConfigDirSet())) };
   if (tab === "plan") {
     const name = words[1] ?? null;
     const good = (await readPlans($)).planFiles.filter((planFile) => planFile.value !== null).map((planFile) => planFile.name).sort();
@@ -5252,7 +5287,8 @@ async function drawInspectPane($, e, pending) {
     handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
     stack: { view: st, prompt: stackPrompt(), runway, sessionModel: session.model },
     kit,
-    plugins: shown.tab === "now" ? await readPluginRows($) : void 0
+    plugins: shown.tab === "now" ? await readPluginRows($) : void 0,
+    isConfigDirSet: isConfigDirSet()
   };
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns);
   const body = shown.tab === "usage" ? usageLines(input) : shown.tab === "agents" ? agentsLines(input) : shown.tab === "cache" ? cacheLines(input) : shown.tab === "tools" ? toolsLines(input) : shown.tab === "timeline" ? timelineLines(input.turns, Math.max(3, e.props.scroll.bodyRows - 1 - bar.length), usage.rateWindows.length > 0, e.props.bodyColumns) : shown.tab === "plan" ? planLines(drawing.shown, drawing.scores, { invalid: drawing.invalid, others: drawing.others, otherScores: drawing.otherScores, updatedAt: drawing.updatedAt, now, columns: e.props.bodyColumns }, plansPlaces(planSourcesInForce())) : shown.tab === "prompt" ? promptLines2(await readPrompt($), e.props.bodyColumns) : nowLines(input);
@@ -5280,7 +5316,7 @@ async function drawInspectPane($, e, pending) {
   }
   const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
   const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body];
-  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press, columns: e.props.bodyColumns });
+  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
 }
 
 // hooks/plan/effects.ts
@@ -5883,15 +5919,15 @@ async function runHandoffCommand($, e, pending) {
     const word = at[1] ?? at[2] ?? "";
     const percent = /^\d+$/.test(word) ? Number(word) : NaN;
     if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.
-${HANDOFF_USAGE}` };
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}` };
     return { text: mask(await writeUserField($, "handoffAt", percent)) };
   }
   await loadSettings($);
   const state = await handoffStateLine($);
   const from = resolvedSettings()?.from;
-  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff")} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff")}`;
+  const sources = (await readHandoff($)).stackStatus.state === "stood-down" || from === void 0 ? "" : ` \xB7 mode from ${sourceLabel(from.handoff, "/auto-handoff", isConfigDirSet())} \xB7 first ask from ${sourceLabel(from.handoffAt, "/auto-handoff", isConfigDirSet())}`;
   return { text: mask(`${state}${sources}
-${HANDOFF_USAGE}`) };
+${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
 }
 function forgetHandoffSteps() {
   handoffMemory.rearm = false;
@@ -6389,13 +6425,13 @@ async function readBandInput($, at) {
   };
 }
 function bandButtons($, pending) {
-  return {
+  return settlePresses($, {
     inspect: () => openInspectFromBand($),
     compact: () => compactNow($, pending),
     handoff: () => saveNow($),
     [ASK_BUTTONS.leave.key]: () => leaveOutSkipped($),
     [ASK_BUTTONS.never.key]: () => neverAskSkip($)
-  };
+  });
 }
 async function drawBandAbove($, e, next, pending, isLeftOut) {
   if (isPassingAbove(e.surface)) {
@@ -7217,8 +7253,15 @@ async function trackPrompt($, e, next, calls, pending) {
   const at = await $.clock.now();
   const key2 = fingerprint(e.text);
   await updateSession($, (current) => ({ ...current, waitingPrompts: [...current.waitingPrompts, { at, fingerprint: key2 }].slice(-WAITING_PROMPTS_KEPT) }));
-  const note = takeRecNote();
-  const entered = await next(note === null ? e : { ...e, context: [...e.context ?? [], note] });
+  const taken = takeRecNote();
+  let entered;
+  try {
+    entered = await next(taken === null ? e : { ...e, context: [...e.context ?? [], taken.text] });
+  } catch (error) {
+    if (taken !== null) giveBackRecNote(taken);
+    throw error;
+  }
+  if (entered.drop !== void 0 && taken !== null) giveBackRecNote(taken);
   const settled = entered.drop === void 0 ? fingerprint(entered.text) : null;
   if (settled !== key2) {
     await updateSession($, (session) => ({
@@ -8011,7 +8054,7 @@ var sameFolderLine = (folder, chosen) => `not moved: ${folderOf2(folder)} is the
 var unknownFolderLine = (folder, chosen) => `not moved: ${folderOf2(folder)} - could not tell if it is the same folder as ${folderOf2(chosen)}`;
 var keptBothLine = (name) => `kept both: ${name} (the newer one shows)`;
 var gitignoreLine = (root) => `added ${folderOf2(root)} to .gitignore`;
-var earlierChoicesLine = (fields) => `wrote your earlier choices to ${sourceFileName("user")}: ${fields.join(LIST_SEPARATOR)}`;
+var earlierChoicesLine = (fields, userFile) => `wrote your earlier choices to ${userFile}: ${fields.join(LIST_SEPARATOR)}`;
 var oldInstallLine = (key2) => `an old session-inspector install is still on - claude plugin uninstall ${key2}`;
 var turnedOffLine = (file, key2) => `turned off the old session-inspector install in ${file} - claude plugin uninstall ${key2} removes its files`;
 var statusRemovedLine = (count2) => `removed ${countOf2(count2, STATUS_FILE_NOUN)} from Alfred Code 3.12.1 or older`;
@@ -8287,7 +8330,7 @@ async function keepEarlierChoices($) {
     if (answer.ok) written.push(field);
     else lines.push(answer.text);
   }
-  return [...written.length === 0 ? [] : [earlierChoicesLine(written)], ...lines];
+  return [...written.length === 0 ? [] : [earlierChoicesLine(written, sourceFileName("user", isConfigDirSet()))], ...lines];
 }
 async function settingsPathOf($, source) {
   return source === "user" ? userSettingsPath($) : sourceFileName(source);
@@ -8446,7 +8489,7 @@ async function keepFolder($, verb) {
   const inForce = plansFolderInForce();
   if (inForce.from === "default") return null;
   await closeSetupPane($);
-  const line = livesLine(inForce.folder, sourceFileName(inForce.from), verb === "init");
+  const line = livesLine(inForce.folder, sourceFileName(inForce.from, isConfigDirSet()), verb === "init");
   return verb === "init" ? [line, ...await runUpdate($, inForce.folder)].join("\n") : line;
 }
 async function askedFolder($, now) {
@@ -8484,9 +8527,9 @@ async function runUpdateCommand($, e) {
 }
 async function drawSetupPane($, e, pending) {
   const press = {};
-  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending).catch(() => void 0);
+  for (const folder of CHOICE_ORDER) press[`${BUTTON_KEY_PREFIX}${folder}`] = () => pressChoice($, folder, pending);
   const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
-  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press, columns: e.props.bodyColumns });
+  return drawLines($.ui.resolve(e), e, setupPaneLines(currentFolder(), setupMemory.report, isMain), { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
 }
 
 // hooks/register.ts

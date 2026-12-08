@@ -3,17 +3,17 @@
 // stored, which outlives a reload.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import type { RecLevel, RecState } from './types'
+import type { RecLevel, RecNoteTaken, RecState } from './types'
 import { mask, maskSpans, recLevel, setRec } from './mask'
-import { loadSettings, recInForce, writeUserField } from '../settings/effects'
-import { LEVELS, REC_HELP, addWord, parseWords, recNote, recPaneLines, recStatus, recTest } from './rec'
+import { isConfigDirSet, loadSettings, recInForce, writeUserField } from '../settings/effects'
+import { LEVELS, addWord, parseWords, recNote, recHelp, recPaneLines, recStatus, recTest } from './rec'
 import { syncStatusLine } from '../band/effects'
 import type { MatchedInput, MatchedNext } from '../core/types'
 import { printable } from '../core/format'
 import { maskDialog } from './sites'
 import { drawWithInput } from '../core/draw'
-import { closePane, isNoColor } from '../core/effects'
-import { sourceLabel } from '../settings/settings'
+import { closePane, isNoColor, settlePress, settlePresses } from '../core/effects'
+import { sourceFileName, sourceLabel } from '../settings/settings'
 import { readConfigLocation } from '../account/effects'
 import { WORDS_KEY } from './constants'
 
@@ -119,8 +119,8 @@ export async function drawRecPane($: EngineInterface, e: MatchedInput<'ui.render
   const press: Record<string, () => unknown> = {}
   if (rec.level === 'off') words.forEach((listed, i) => { press[`remove-${i}`] = () => removeRecWord($, listed) })
   const note = rec.note === null ? [] : [[{ text: rec.note, tone: 'warn' as const }]]
-  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void addRecWord($, value) } }
-  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  const input = { key: 'word', label: 'Add a word', submitLabel: 'Add', onSubmit: (value: string) => { void settlePress($, () => addRecWord($, value))() } }
+  return drawWithInput($.ui.resolve(e), e, recPaneLines(rec.level, words), input, note, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }
 
 export async function runRecCommand($: EngineInterface, e: MatchedInput<'command.run', { command: 'rec' }>) {
@@ -135,8 +135,8 @@ export async function runRecCommand($: EngineInterface, e: MatchedInput<'command
   await loadSettings($)
   const level = recInForce()?.level ?? 'off'
   if (word === 'test') return { text: mask(recTest(level === 'off' ? 'on' : level, wordsMemory.words, wordsMemory.home)) }
-  const from = sourceLabel(recInForce()?.from ?? 'default', '/rec')
-  return { text: mask(`${recStatus(level, wordsMemory.words.length)} - from ${from}\n${REC_HELP}`) }
+  const from = sourceLabel(recInForce()?.from ?? 'default', '/rec', isConfigDirSet())
+  return { text: mask(`${recStatus(level, wordsMemory.words.length)} - from ${from}\n${recHelp(sourceFileName('user', isConfigDirSet()))}`) }
 }
 
 // How many private words REC holds
@@ -150,11 +150,18 @@ export function forgetRecNote(): void {
 }
 
 // The note the next prompt carries, once per level: null when this level was told
-export function takeRecNote(): string | null {
+export function takeRecNote(): RecNoteTaken | null {
   const level = recLevel()
-  const note = level === noteMemory.told ? null : recNote(level)
+  const before = noteMemory.told
+  const text = level === before ? null : recNote(level)
   noteMemory.told = level
-  return note
+  return text === null ? null : { text, before, level }
+}
+
+// A prompt that carried the note was dropped, so the model never read it: the level is untold again, unless a later
+// change of level has told it since
+export function giveBackRecNote(taken: RecNoteTaken): void {
+  if (noteMemory.told === taken.level) noteMemory.told = taken.before
 }
 
 // The home folder REC's samples name as ~: Claude Code's own, as the account folder finds it

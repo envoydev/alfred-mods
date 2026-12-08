@@ -25,8 +25,11 @@ import { PLANS_FOLDERS, UNSET_PLANS_FOLDER } from '../plan/constants'
 // them over.
 const settingsMemory = {
   resolved: null as ResolvedSettings | null, rec: null as { level: RecLevel; from: From } | null, skippedKey: '', isHoldTold: false,
-  reading: Promise.resolve() as Promise<void>, held: null as { folder: PlansFolder; stale: { folder: PlansFolder; from: From } } | null,
+  reading: Promise.resolve() as Promise<void>, isConfigDirSet: false, held: null as { folder: PlansFolder; stale: { folder: PlansFolder; from: From } } | null,
 }
+
+// Whether CLAUDE_CONFIG_DIR was set when the settings were last read or the user file was last located
+export const isConfigDirSet = (): boolean => settingsMemory.isConfigDirSet
 
 export const settingsInForce = (): SettingsValues => settingsMemory.resolved?.values ?? DEFAULTS
 
@@ -56,6 +59,7 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
     settingsMemory.skippedKey = ''
     settingsMemory.isHoldTold = false
   }
+  settingsMemory.isConfigDirSet = (await readConfigLocation($)).configDir !== ''
   const layers: Partial<Record<Source, unknown>> = {}
   for (const source of SOURCES) layers[source] = await $.settings.read({ key: 'alfred-mods', source }).catch(() => undefined)
   const rawHandoff = await $.store.get('settings:handoff').catch(() => null)
@@ -83,7 +87,7 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
   const skippedKey = skips.map(k => `${k.field}@${k.source}`).sort().join(',')
   if (skippedKey !== settingsMemory.skippedKey) {
     const told = new Set(settingsMemory.skippedKey.split(','))
-    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved))
+    for (const skip of skips) if (!told.has(`${skip.field}@${skip.source}`)) toast($, skippedToast(skip, resolved, settingsMemory.isConfigDirSet))
     settingsMemory.skippedKey = skippedKey
   }
   // REC's hold (S3), told once per hold; a level that changes after the session's first read is told as /rec told it
@@ -91,7 +95,7 @@ async function readSettingsNow($: EngineInterface, isStart: boolean): Promise<vo
   if (!pending.isHeld) settingsMemory.isHoldTold = false
   else if (!settingsMemory.isHoldTold) {
     settingsMemory.isHoldTold = true
-    toast($, holdToast(pending.level, pending.from))
+    toast($, holdToast(pending.level, pending.from, settingsMemory.isConfigDirSet))
   }
   await applyRec($)
   if (before !== null && before.level !== pending.level) toast($, recStatus(pending.level, recWordCount()))
@@ -126,7 +130,7 @@ async function toastMovedOnce($: EngineInterface, resolved: ResolvedSettings): P
   for (const field of FIELDS) if (resolved.from[field] === 'legacy' && resolved.values[field] !== DEFAULTS[field]) kept[field] = resolved.values[field]
   if (Object.keys(kept).length === 0 || (await $.store.get('settings:moved').catch(() => true)) === true) return
   // 30 s to copy the line (the review's #1)
-  toast($, movedToast(kept as Partial<SettingsValues>), 30_000)
+  toast($, movedToast(kept as Partial<SettingsValues>, settingsMemory.isConfigDirSet), 30_000)
   await $.store.set('settings:moved', true).catch(() => undefined)
 }
 
@@ -134,6 +138,7 @@ async function toastMovedOnce($: EngineInterface, resolved: ResolvedSettings): P
 // Code's home folder, as the account folder finds it; null with no home to find it from
 export async function userSettingsPath($: EngineInterface): Promise<string | null> {
   const { configDir, home } = await readConfigLocation($)
+  settingsMemory.isConfigDirSet = configDir !== ''
   if (configDir !== '') return `${withoutTrailingSeparators(configDir)}/settings.json`
   return home === '' ? null : `${withoutTrailingSeparators(home)}/.claude/settings.json`
 }
@@ -142,11 +147,11 @@ export async function userSettingsPath($: EngineInterface): Promise<string | nul
 // field into the user file, every other key kept. The files are read first, so the answer names a higher file that
 // still comes first; Claude Code's ConfigChange then brings the change in, as it does an edit by hand.
 export async function writeUserFieldResult<F extends Field>($: EngineInterface, field: F, value: SettingsValues[F]): Promise<{ ok: boolean; text: string }> {
-  const user = sourceFileName('user')
   const shown = `"${field}": ${JSON.stringify(value)}`
-  const byHand = (why: string): { ok: false; text: string } => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` })
   await loadSettings($)
   const path = await userSettingsPath($)
+  const user = sourceFileName('user', settingsMemory.isConfigDirSet)
+  const byHand = (why: string): { ok: false; text: string } => ({ ok: false, text: `Nothing was written: ${why}. Set ${shown} under "alfred-mods" in ${user} by hand.` })
   if (path === null) return byHand('no home folder was found')
   // A refused check is no proof the file is missing: only a check that answers false makes the file
   const isThere = await $.fs.exists(path).catch(() => undefined)

@@ -5,7 +5,7 @@ import { FILE_PLANS_FOLDER, PLANS_FOLDERS, PLANS_ROOTS, PLANS_SUBFOLDER, SCORES_
 import { noteMovedFiles, originalMtime } from '../planfiles/effects'
 import { parsePlan, plansRoots } from '../plan/plan'
 import type { PlansFolder } from '../plan/types'
-import { resolvedSettings, userSettingsPath, writeUserFieldResult } from '../settings/effects'
+import { isConfigDirSet, resolvedSettings, userSettingsPath, writeUserFieldResult } from '../settings/effects'
 import { DEFAULTS, FIELDS, sourceFileName } from '../settings/settings'
 import type { Source } from '../settings/types'
 import {
@@ -336,7 +336,7 @@ async function keepEarlierChoices($: EngineInterface): Promise<string[]> {
     if (answer.ok) written.push(field)
     else lines.push(answer.text)
   }
-  return [...(written.length === 0 ? [] : [earlierChoicesLine(written)]), ...lines]
+  return [...(written.length === 0 ? [] : [earlierChoicesLine(written, sourceFileName('user', isConfigDirSet()))]), ...lines]
 }
 
 // The file a switch-off writes: the user file Claude Code reads, or the project's or local one by its name, which is also

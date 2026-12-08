@@ -5,14 +5,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiOpenResult } from 'claude-code'
 import type { Tab, View } from './types'
 import { copyWhy, ordinalOf, outOfRange } from './commands'
-import { BAND_HELP, INSPECT_HELP, TAB_NAMES } from './constants'
+import { TAB_NAMES, bandHelp, inspectHelp } from './constants'
 import { oneLine, printable } from '../core/format'
-import { loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
-import { closePane, isNoColor, toast } from '../core/effects'
+import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField } from '../settings/effects'
+import { closePane, isNoColor, settlePresses, toast } from '../core/effects'
 import { isBreakdownStale, readBreakdownSoon, readParts } from '../context/effects'
 import { readAgents, readLoops } from '../agents/effects'
 import { markFailuresSeen, readBlockers, readFailures, readStats } from '../tools/effects'
-import { BAND_MODES, DEFAULTS, sourceLabel } from '../settings/settings'
+import { BAND_MODES, DEFAULTS, sourceFileName, sourceLabel } from '../settings/settings'
 import { agentsLines, asCommands, cacheLines, nowLines, numberedFailureList, paneCommands, reportRows, tabBar, timelineLines, toolsLines, usageLines } from './tabs'
 import type { Pending, MatchedInput } from '../core/types'
 import { readLive, readSession, readPace, readTick, readTotals, readTurns, readUsage } from '../session/effects'
@@ -83,7 +83,7 @@ async function runBandCommand($: EngineInterface, word: string): Promise<string>
   if (mode !== undefined) return writeUserField($, 'band', mode)
   await loadSettings($)
   const resolved = resolvedSettings()
-  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? 'default', '/band')}. ${BAND_HELP}`
+  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? 'default', '/band', isConfigDirSet())}. ${bandHelp(sourceFileName('user', isConfigDirSet()))}`
 }
 
 // '/inspect skip leave|never': the skip ask's two buttons as commands, for the main screen where nothing takes a click
@@ -154,7 +154,7 @@ export async function runInspectCommand($: EngineInterface, e: MatchedInput<'com
   if (word === 'fill') return { text: await fillStackPrompt($) }
   if (word === 'skip') return { text: mask(await runSkipCommand($, (words[1] ?? '').toLowerCase())) }
   const tab = TAB_NAMES.find(name => name === (word === '' ? 'now' : word))
-  if (tab === undefined) return { text: INSPECT_HELP }
+  if (tab === undefined) return { text: inspectHelp(sourceFileName('user', isConfigDirSet())) }
   if (tab === 'plan') {
     const name = words[1] ?? null
     const good = (await readPlans($)).planFiles.filter(planFile => planFile.value !== null).map(planFile => planFile.name).sort()
@@ -192,6 +192,7 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
     stack: { view: st, prompt: stackPrompt(), runway, sessionModel: session.model },
     kit,
     plugins: shown.tab === 'now' ? await readPluginRows($) : undefined,
+    isConfigDirSet: isConfigDirSet(),
   }
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns)
   const body = shown.tab === 'usage' ? usageLines(input)
@@ -228,5 +229,5 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
   // 2026-11-12): each button draws as its command
   const isMain = e.surface === 'terminal' && e.viewport?.isFullscreen === false
   const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body]
-  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press, columns: e.props.bodyColumns })
+  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns })
 }

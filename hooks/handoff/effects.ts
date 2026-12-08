@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Handoff, PlanPart, SaveTrigger, SaveInput, SaveResult, ScoresPart } from './types'
 import { chosenPlansDir, creditedPlan, scoresView } from '../plan/plan'
 import { FILE_PLANS_FOLDER } from '../plan/constants'
-import { FOREIGN, HANDOFF_PATH, HANDOFF_USAGE, MARKER, MODES, RESUME_WINDOW_MS, RESUME_PROMPT, TOASTS, gitPart, handoffPercent, handoffText, isThreshold, nextStep, parseStatus, percentOf, stepUnder, stepsOf } from './handoff'
+import { FOREIGN, HANDOFF_PATH, MARKER, MODES, RESUME_WINDOW_MS, RESUME_PROMPT, TOASTS, gitPart, handoffPercent, handoffText, handoffUsage, isThreshold, nextStep, parseStatus, percentOf, stepUnder, stepsOf } from './handoff'
 import { readBreakdown } from '../context/effects'
 import { readLive, readSession, readUsage } from '../session/effects'
 import { readStack } from '../stack/effects'
@@ -18,10 +18,10 @@ import type { Pending, MatchedInput } from '../core/types'
 import { planViewOf, readPlans, readTasks } from '../plan/effects'
 import { runwayOf } from '../stack/stack'
 import { clockText, tokensText } from '../core/format'
-import { loadSettings, resolvedSettings, writeUserField, settingsInForce } from '../settings/effects'
+import { isConfigDirSet, loadSettings, resolvedSettings, writeUserField, settingsInForce } from '../settings/effects'
 import { readView } from '../inspect/effects'
 import { toast } from '../core/effects'
-import { sourceLabel } from '../settings/settings'
+import { sourceFileName, sourceLabel } from '../settings/settings'
 
 const INITIAL_HANDOFF: Handoff = {
   mode: 'ask', threshold: 80, compactPoint: null, handledStep: null, isAskUp: false, lastSave: null, stackStatus: { state: 'none', reason: null },
@@ -296,7 +296,7 @@ export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'com
   if (at !== null) {
     const word = at[1] ?? at[2] ?? ''
     const percent = /^\d+$/.test(word) ? Number(word) : NaN
-    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.\n${HANDOFF_USAGE}` }
+    if (!isThreshold(percent)) return { text: `The first ask takes a whole number from 10 to 95.\n${handoffUsage(sourceFileName('user', isConfigDirSet()))}` }
     return { text: mask(await writeUserField($, 'handoffAt', percent)) }
   }
   await loadSettings($)
@@ -304,8 +304,8 @@ export async function runHandoffCommand($: EngineInterface, e: MatchedInput<'com
   const from = resolvedSettings()?.from
   const sources = (await readHandoff($)).stackStatus.state === 'stood-down' || from === undefined
     ? ''
-    : ` · mode from ${sourceLabel(from.handoff, '/auto-handoff')} · first ask from ${sourceLabel(from.handoffAt, '/auto-handoff')}`
-  return { text: mask(`${state}${sources}\n${HANDOFF_USAGE}`) }
+    : ` · mode from ${sourceLabel(from.handoff, '/auto-handoff', isConfigDirSet())} · first ask from ${sourceLabel(from.handoffAt, '/auto-handoff', isConfigDirSet())}`
+  return { text: mask(`${state}${sources}\n${handoffUsage(sourceFileName('user', isConfigDirSet()))}`) }
 }
 
 // A compaction's pending re-arm and the step saved at belong to the conversation before

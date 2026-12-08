@@ -67,10 +67,10 @@ export function pluginRows(input: PluginsInput): PluginRow[] {
 
 // The Now tab's PLUGINS section: what the rows mean, then each plugin with its value and the file that decides it; one
 // turned on that the record shows is not installed here says so. Past SHOWN_ROWS the rest are counted.
-export function pluginLines(rows: readonly PluginRow[], columns: number): Line[] {
+export function pluginLines(rows: readonly PluginRow[], columns: number, isConfigDirSet = false): Line[] {
   if (rows.length === 0) return []
   const shown = rows.slice(0, SHOWN_ROWS).map((row): Line => {
-    const parts = [`${printable(row.id)} ${row.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row.from), ...(row.isOn && row.isInstalled === false ? [NOT_INSTALLED] : [])]
+    const parts = [`${printable(row.id)} ${row.isOn ? ON_WORD : OFF_WORD}`, sourceFileName(row.from, isConfigDirSet), ...(row.isOn && row.isInstalled === false ? [NOT_INSTALLED] : [])]
     return [{ text: fitLine(parts.join(ROW_JOIN), columns), ...(row.isOn && row.isInstalled === false ? { tone: 'warn' as const } : {}) }]
   })
   const rest = rows.length - shown.length

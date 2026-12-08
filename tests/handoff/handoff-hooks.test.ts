@@ -3,13 +3,16 @@ import type { Engine, MockClock } from 'claude-code/testing'
 import type { On, RenderSurface, SessionUsage } from 'claude-code'
 
 import { clockText } from '../../hooks/core/format'
-import { HANDOFF_USAGE as USAGE } from '../../hooks/handoff/handoff'
+import { handoffUsage } from '../../hooks/handoff/handoff'
+import { USER_FILE } from '../../hooks/settings/constants'
 import { KEYS } from '../../hooks/rec/samples'
 import { NO_READING, PRESENTATION, SPAWN, START, engine, fileAt, gitResult, rows, setUser, step, stepEngine, stubAll, until, watchState } from '../kit'
 import type { FileStub } from '../kit'
 import { PLAN_JSON, SCORES_JSON } from '../plans'
 import type { Handoff } from '../../hooks/handoff/types'
 import type { Session } from '../../hooks/session/types'
+
+const USAGE = handoffUsage(USER_FILE)
 
 const STATUS = '.claude/session-inspector/status/s1.json'
 const ASK = (step: number) => `Context past ${step}%: press 4 or run /auto-handoff now to save a handoff`

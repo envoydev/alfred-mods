@@ -139,7 +139,7 @@ export const keptBothLine = (name: string): string => `kept both: ${name} (the n
 
 export const gitignoreLine = (root: string): string => `added ${folderOf(root)} to .gitignore`
 
-export const earlierChoicesLine = (fields: readonly string[]): string => `wrote your earlier choices to ${sourceFileName('user')}: ${fields.join(LIST_SEPARATOR)}`
+export const earlierChoicesLine = (fields: readonly string[], userFile: string): string => `wrote your earlier choices to ${userFile}: ${fields.join(LIST_SEPARATOR)}`
 
 export const oldInstallLine = (key: string): string => `an old session-inspector install is still on - claude plugin uninstall ${key}`
 
