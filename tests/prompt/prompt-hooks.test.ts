@@ -142,3 +142,68 @@ test('a recording failure after the engine answered returns that answer once and
   expect(answer).toEqual({ text: 'Today is a day!' })
   expect(asked).toBe(1)
 })
+
+const endTurn = ($: Engine, turnId = 't1') => $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId, reason: 'answer' })
+const submitPrompt = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } })
+
+test('a hook part raised before turn.start is listed in that turn', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await $.prompt.attachment(hookAttachment(HOOK_TEXT))
+  await submitPrompt($, 'hello')
+  await startTurn($, 'hello')
+  await $.prompt.attachment(engineAttachment('Today is a day'))
+  await clock.advance(FLUSH_MS)
+  const record = state.get('prompt') as PromptRecord
+  expect(record.typedChars).toBe(5)
+  expect(record.parts.map(part => part.type)).toEqual(['hook_additional_context', 'date'])
+  expect(record.parts[0]).toMatchObject({ origin: 'hook', event: 'UserPromptSubmit', isLeftOut: false })
+})
+
+test('a turn a background agent\'s notification starts keeps its parts', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await startTurn($, 'first')
+  await endTurn($)
+  await $.prompt.attachment(engineAttachment('agent reply part', 'task_notification'))
+  await $.prompt.attachment(engineAttachment('Today is a day'))
+  await startTurn($, 'second', 't2')
+  await clock.advance(FLUSH_MS)
+  const record = state.get('prompt') as PromptRecord
+  expect(record.parts.map(part => part.type)).toEqual(['task_notification', 'date'])
+})
+
+test('parts of the turn before are not carried', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await startTurn($, 'first')
+  await $.prompt.attachment(hookAttachment(HOOK_TEXT))
+  await endTurn($)
+  await startTurn($, 'second', 't2')
+  await clock.advance(FLUSH_MS)
+  const record = state.get('prompt') as PromptRecord
+  expect(record.parts).toEqual([])
+})
+
+test('a /clear drops what was waiting to be carried', async ($, on) => {
+  const { clock } = stubAll(on)
+  const state = emptyState(on, ['prompt'])
+  engine(on)
+  await $.session.start(START)
+  await startTurn($, 'first')
+  await endTurn($)
+  await $.prompt.attachment(hookAttachment(HOOK_TEXT))
+  state.empty()
+  await $.classic.SessionStart({ source: 'clear' })
+  await startTurn($, 'second', 't2')
+  await clock.advance(FLUSH_MS)
+  const record = state.get('prompt') as PromptRecord
+  expect(record.typedChars).toBe(6)
+  expect(record.parts).toEqual([])
+})

@@ -17,7 +17,7 @@ import { addCacheRequest, armCacheToast, readCacheConfig } from '../cache/effect
 import { stepHandoff } from '../handoff/effects'
 import { giveBackRecNote, takeRecNote } from '../rec/effects'
 import { followConversation } from '../lifecycle/effects'
-import { startTurnRecord } from '../prompt/effects'
+import { endTurnRecord, startTurnRecord } from '../prompt/effects'
 import { refreshAccount } from '../account/effects'
 import { refreshKit } from '../kit/effects'
 import { syncStatusLine } from '../statusline/effects'
@@ -89,6 +89,7 @@ export async function* trackTurnStep($: EngineInterface, e: HookInput<'turn.step
 
 export async function trackTurnEnd($: EngineInterface, e: HookInput<'turn.complete'>, next: HookNext<'turn.complete'>, pending: Pending) {
   const done = await next(e)
+  if (e.agentId === undefined) endTurnRecord()
   await closeLoopSlices($, pending, [e.agentId ?? 'main'], await $.clock.now(), false)
   if (e.agentId !== undefined && !(await readAgents($)).some(agentRow => agentRow.id === e.agentId)) {
     const id = e.agentId

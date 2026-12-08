@@ -6,7 +6,7 @@ import type { EngineInterface, Timer } from 'claude-code'
 import type { HookInput, HookNext } from '../core/types'
 import { refreshKit } from '../kit/effects'
 import { KIT_HOOK_EVENT } from '../kit/constants'
-import type { PromptRecord } from './types'
+import type { PromptPart, PromptRecord } from './types'
 import { EMPTY_RECORD, FLUSH_MS } from './constants'
 import { addPart, partOf, startRecord } from './record'
 
@@ -15,7 +15,9 @@ const promptAtom = atom({ plugin: 'alfred-mods', key: 'prompt' } as const, EMPTY
 // The record as the hooks build it, and the flush waiting to write it. A resume re-asks every earlier attachment, so the
 // atom is written once per FLUSH_MS, and at once at a turn start and a reset; both are lost with a reload, which keeps
 // $.state and starts a record afresh at the next turn.
-const promptMemory = { record: EMPTY_RECORD, flush: null as Timer | null }
+// The engine raises a turn's attachments before its turn.start, which writes a fresh record: `carry` holds the parts raised
+// while no main turn is open, and the next turn start puts them in its record.
+const promptMemory = { record: EMPTY_RECORD, flush: null as Timer | null, carry: [] as PromptPart[], isTurnOpen: false }
 
 export function readPrompt($: EngineInterface): Promise<PromptRecord> {
   return read($, promptAtom)
@@ -34,12 +36,23 @@ async function writeRecord($: EngineInterface, record: PromptRecord): Promise<vo
 
 // A start-over (a /clear, a resume, a branch): the record and any flush waiting for it are dropped
 export function resetPrompt($: EngineInterface): Promise<void> {
+  promptMemory.carry = []
+  promptMemory.isTurnOpen = false
   return writeRecord($, EMPTY_RECORD)
 }
 
-// A main turn began: a new record, written at once
+// A main turn began: a new record with the parts raised before it, written at once
 export function startTurnRecord($: EngineInterface, typedChars: number, now: number): Promise<void> {
-  return writeRecord($, startRecord(typedChars, now))
+  const record = startRecord(typedChars, now, promptMemory.carry)
+  promptMemory.carry = []
+  promptMemory.isTurnOpen = true
+  return writeRecord($, record)
+}
+
+// A main turn ended: the parts raised from now on belong to the next one
+export function endTurnRecord(): void {
+  promptMemory.isTurnOpen = false
+  promptMemory.carry = []
 }
 
 function scheduleFlush($: EngineInterface): void {
@@ -65,7 +78,9 @@ export async function recordAttachment($: EngineInterface, e: HookInput<'prompt.
         refreshKit($).catch(() => undefined)
       })
     }
-    promptMemory.record = addPart(promptMemory.record, partOf(e.type, e.origin, text, now))
+    const part = partOf(e.type, e.origin, text, now)
+    promptMemory.record = addPart(promptMemory.record, part)
+    if (!promptMemory.isTurnOpen) promptMemory.carry.push(part)
     scheduleFlush($)
   } catch {
     // the mod's own recording failed: the engine's answer stands

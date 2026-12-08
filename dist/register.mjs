@@ -6667,8 +6667,8 @@ async function refreshKit($) {
 }
 
 // hooks/prompt/record.ts
-function startRecord(typedChars, at) {
-  return { startedAt: at, typedChars, parts: [], dropped: 0 };
+function startRecord(typedChars, at, carried = []) {
+  return carried.reduce(addPart, { startedAt: at, typedChars, parts: [], dropped: 0 });
 }
 function originOf2(kind) {
   return kind === "hook" || kind === "plugin" ? kind : "engine";
@@ -6704,7 +6704,7 @@ function addPart(record, part) {
 
 // hooks/prompt/effects.ts
 var promptAtom = atom14({ plugin: "alfred-mods", key: "prompt" }, EMPTY_RECORD, { shape: "prompt-1" });
-var promptMemory = { record: EMPTY_RECORD, flush: null };
+var promptMemory = { record: EMPTY_RECORD, flush: null, carry: [], isTurnOpen: false };
 function readPrompt($) {
   return read14($, promptAtom);
 }
@@ -6718,10 +6718,19 @@ async function writeRecord($, record) {
   await update14($, promptAtom, () => record);
 }
 function resetPrompt($) {
+  promptMemory.carry = [];
+  promptMemory.isTurnOpen = false;
   return writeRecord($, EMPTY_RECORD);
 }
 function startTurnRecord($, typedChars, now) {
-  return writeRecord($, startRecord(typedChars, now));
+  const record = startRecord(typedChars, now, promptMemory.carry);
+  promptMemory.carry = [];
+  promptMemory.isTurnOpen = true;
+  return writeRecord($, record);
+}
+function endTurnRecord() {
+  promptMemory.isTurnOpen = false;
+  promptMemory.carry = [];
 }
 function scheduleFlush($) {
   if (promptMemory.flush !== null) return;
@@ -6741,7 +6750,9 @@ async function recordAttachment($, e, next) {
         refreshKit($).catch(() => void 0);
       });
     }
-    promptMemory.record = addPart(promptMemory.record, partOf(e.type, e.origin, text, now));
+    const part = partOf(e.type, e.origin, text, now);
+    promptMemory.record = addPart(promptMemory.record, part);
+    if (!promptMemory.isTurnOpen) promptMemory.carry.push(part);
     scheduleFlush($);
   } catch {
   }
@@ -8596,6 +8607,7 @@ async function* trackTurnStep($, e, next, pending) {
 }
 async function trackTurnEnd($, e, next, pending) {
   const done = await next(e);
+  if (e.agentId === void 0) endTurnRecord();
   await closeLoopSlices($, pending, [e.agentId ?? "main"], await $.clock.now(), false);
   if (e.agentId !== void 0 && !(await readAgents($)).some((agentRow) => agentRow.id === e.agentId)) {
     const id = e.agentId;

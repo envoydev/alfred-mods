@@ -2,8 +2,9 @@
 import type { PromptOrigin, PromptPart, PromptRecord } from './types'
 import { MAX_PARTS, MAX_PART_CHARS, WHITESPACE } from './constants'
 
-export function startRecord(typedChars: number, at: number): PromptRecord {
-  return { startedAt: at, typedChars, parts: [], dropped: 0 }
+// A turn's parts raised before its turn.start are carried in, in order, through addPart: the cap and the count of dropped parts hold
+export function startRecord(typedChars: number, at: number, carried: readonly PromptPart[] = []): PromptRecord {
+  return carried.reduce(addPart, { startedAt: at, typedChars, parts: [], dropped: 0 })
 }
 
 // Any kind but a hook's or a plugin's is the engine's own
