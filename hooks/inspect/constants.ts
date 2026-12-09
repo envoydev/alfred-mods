@@ -19,3 +19,10 @@ export const COPY_WHY: ReadonlyMap<string, string> = new Map([
 export const COPY_WHY_UNKNOWN = 'no reason given'
 
 export const TAB_NAMES: Tab[] = ['now', 'usage', 'agents', 'tools', 'cache', 'timeline', 'plan', 'prompt']
+
+// The most and the fewest columns a failed MCP server's name takes in the Now tab: the reason after it keeps its place
+export const MCP_NAME_MAX = 60
+export const MCP_NAME_MIN = 8
+// The Now tab's lead of a failed MCP server and the gap before its reason
+export const MCP_LEAD = '✗ mcp '
+export const MCP_GAP = '   '

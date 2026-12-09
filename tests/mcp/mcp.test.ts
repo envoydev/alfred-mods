@@ -304,3 +304,10 @@ test('a raise answered as not offered to the account takes the server out of the
   expect(refusalOf({ value: unavailable })).toBe('disabled')
   expect(markFailed(markLoading([], 'claude-artifacts', NOW), 'claude-artifacts', refusalOf({ value: unavailable }) ?? '')).toEqual([])
 })
+
+// A cloud connector the account is not offered answers in the same words as a built-in one: it reads as off, not failed
+test('a claude.ai connector answered as not offered to the account is off, not failed', () => {
+  const unavailable = { isConnected: false, reason: 'failed', message: 'The MCP server "claude.ai Example" did not connect: Not available for this account right now.' } as const
+  expect(refusalOf({ value: unavailable })).toBe('disabled')
+  expect(markFailed(markLoading([], 'claude.ai Example', NOW), 'claude.ai Example', refusalOf({ value: unavailable }) ?? '')).toEqual([])
+})

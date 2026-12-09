@@ -1,7 +1,7 @@
 export const ORDER: readonly string[] = [
     'core', 'account', 'kit', 'session', 'agents', 'context', 'effort', 'settings', 'rec', 'cache', 'planfiles',
     'stack', 'view', 'plan', 'place', 'tools', 'handoff', 'compaction', 'status', 'plugins', 'prompt', 'transcript',
-    'skip', 'snapshot', 'inspect', 'mcp', 'statusline', 'band', 'apply', 'calls', 'lifecycle', 'update', 'setup', 'turn',
+    'skip', 'snapshot', 'mcp', 'inspect', 'statusline', 'band', 'apply', 'calls', 'lifecycle', 'update', 'setup', 'turn',
 ];
 
 export interface KnownImport

@@ -27,6 +27,7 @@ import { readPluginRows } from '../plugins/effects'
 import { leaveOutSkipped, neverAskSkip } from '../skip/effects'
 import { SKIP_USAGE, SKIP_WORDS } from '../skip/constants'
 import { readView, updateView } from '../view/effects'
+import { readMcp } from '../mcp/effects'
 
 // Opens the pane on a tab. The failures it shows are seen once a surface draws it, never while it waits undrawn.
 // The open starts before the first await: a Button's press counts as the person's only while its closure runs.
@@ -147,8 +148,8 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
   const snapshot = await readSnapshot($)
   const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot
   const shown = await readView($)
-  const [blockers, parts, loops, plugins] = await Promise.all([
-    readBlockers($), readParts($), readLoops($), shown.tab === 'now' ? readPluginRows($) : undefined,
+  const [blockers, parts, loops, plugins, mcpServers] = await Promise.all([
+    readBlockers($), readParts($), readLoops($), shown.tab === 'now' ? readPluginRows($) : undefined, shown.tab === 'now' ? readMcp($) : undefined,
   ])
   const input = {
     now, columns: e.props.bodyColumns, isWorking: counts.turnId !== null, live: counts, usage,
@@ -162,6 +163,7 @@ export async function drawInspectPane($: EngineInterface, e: MatchedInput<'ui.re
     kit: snapshot.kit,
     plugins,
     isConfigDirSet: isConfigDirSet(),
+    ...(mcpServers === undefined ? {} : { mcpServers }),
   }
   const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns)
   const body = shown.tab === 'usage' ? usageLines(input)

@@ -685,7 +685,11 @@ rules:   alfred-interaction │ alfred-git │ web:typescript │ 3 always-on ·
   left out, and the turn may sit between the MCP item and them.
 - **The MCP item**, on line 1 after Claude Code's version, counts the session's MCP servers and never draws a name. `mcp
   ◐ <connected>/<total>` shows while any server loads, `mcp ✓ <n>` once all are connected, and `mcp ✗ <failed> · ✓
-  <connected>` when one failed (one waiting on a login counts as failed). A server turned off is not counted. The mod
+  <connected>` when one failed (one waiting on a login counts as failed). The Inspect pane's Now tab names each failed
+  server under NEEDS A LOOK, with why: `✗ mcp <name>   did not connect`, `waiting on a login`, `held back by a hook`,
+  `not approved for this project`, `blocked by your organization's policy` or `not listed in /mcp`; a reason Claude
+  Code adds later shows as its own word.
+  A server turned off is not counted. The mod
   reads Claude Code's own records of it on each poll, so one you turn off mid-session leaves the item at the next poll,
   within 30 seconds: the project's `disabledMcpServers` in `~/.claude.json` (in `$CLAUDE_CONFIG_DIR` when set), a
   default-off built-in such as `computer-use` that the project's `enabledMcpServers` does not list, and from any
@@ -832,6 +836,12 @@ ten hooks out, so the notices stop, and loses nothing, as they never ran there. 
 all: the hook that sees a rule load by path, `classic.InstructionsLoaded`, which such a plugin may skip too; the one
 that sees a settings file change, `classic.ConfigChange`; `prompt.attachment`, which feeds the Prompt tab's attachment
 parts (the tab then lists none of them); and `mcp.connect`, which gives the MCP item its loading and failed states.
+Claude Code keeps the option in your user settings, under `pluginConfigs` in `~/.claude/settings.json` (in
+`$CLAUDE_CONFIG_DIR` when that is set), keyed by the install (`alfred-mods@envoydev`). It reads the key from the user,
+`--settings` and managed settings only, not from a project's (its debug log says so, 2.1.340): the option holds in
+every project on that machine, and another machine, or a `--plugin-dir` copy (`alfred-mods` or `alfred-mods@inline`),
+needs its own. The notice itself is Claude Code's: the mod cannot word it, send it to you instead, or make it come less
+often; leaving the hooks out is what stops it.
 The mod asks once. On the first skip notice with the option off, the action row shows
 `hooks skipped by a managed plugin · leave them out?` with two buttons: `Leave out` (key 5, or `/inspect skip leave`),
 which turns the option on and reloads the mod, and `Don't ask again` (key 6, or `/inspect skip never`), which stops the
