@@ -153,7 +153,7 @@ function startOver($: EngineInterface, source: string | null, calls: Map<string,
     await refreshKit($)
     if (!isClear) await markResumed($)
     // This read, finding no file, reads once more at 2 s
-    await readStatusAfterStartOver($)
+    await readStatusAfterStartOver($, pending)
     if (isClear) await fillResumePrompt($)
     const now = await $.clock.now()
     await restartPlanWatch($, now)
@@ -243,9 +243,10 @@ export async function startSession($: EngineInterface, e: HookInput<'session.sta
     // read above fails this hook after next, and the watch and the 30 s poll are still armed for the session
     await startPlanWatch($, now)
     $.clock.every(FILE_POLL_MS, () => {
-      queuePlanReload($, pending)
-      // The status file is read whatever the settings read did
+      // The status file is read whatever the settings read did, and the plan folders after it, so a plan it starts or
+      // stops naming shows on this poll, not the next
       loadAndApply($).catch(() => undefined).then(() => readStatusFile($)).catch(() => undefined)
+        .then(() => queuePlanReload($, pending))
       pollPlace($).catch(() => undefined)
     })
     schedulePlanReload($, pending)

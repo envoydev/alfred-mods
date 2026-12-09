@@ -122,12 +122,14 @@ export function openKeepWindow(until: number): void {
   stackMemory.reread = null
 }
 
-// After a start-over: this read, finding no file, reads once more at 2 s
-export async function readStatusAfterStartOver($: EngineInterface, after: (read: StatusRead) => Promise<void>): Promise<void> {
+// After a start-over: this read, finding no file, reads once more at 2 s, and `reread` follows that second read
+export async function readStatusAfterStartOver(
+  $: EngineInterface, after: (read: StatusRead) => Promise<void>, reread: (read: StatusRead) => Promise<void> = after,
+): Promise<void> {
   if (!(await readStatusFile($, true, after))) {
     stackMemory.reread = $.clock.after(REREAD_AFTER_START_OVER_MS, () => {
       stackMemory.reread = null
-      readStatusFile($, false, after).catch(() => undefined)
+      readStatusFile($, false, reread).catch(() => undefined)
     })
   }
 }
