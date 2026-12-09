@@ -19,6 +19,8 @@ import { storedMark } from '../session/windows'
 import { stackLines } from '../stack/stack'
 import { kitLines } from '../kit/kitlines'
 import { pluginLines } from '../plugins/plugins'
+import { failedServers } from '../mcp/mcp'
+import { MCP_GAP, MCP_LEAD, MCP_NAME_MAX, MCP_NAME_MIN } from './constants'
 import type { AgentRow } from '../agents/types'
 import type { Parts } from '../context/types'
 import type { Line, Seg, Tone } from '../core/types'
@@ -279,7 +281,12 @@ export function nowLines(input: TabInput): Line[] {
   out.push([{ text: 'NEEDS A LOOK', bold: true }, ...(fresh > 0 ? [{ text: `  ${fresh} new`, tone: 'fail' as const }] : [])])
   const warning = cacheWarning(input, false)
   if (warning !== null) out.push(warning)
-  if (input.failures.length === 0 && warning === null) out.push([{ text: 'Nothing needs a look.', tone: 'dim' }])
+  const servers = failedServers(input.mcpServers ?? [])
+  for (const server of servers) {
+    const room = Math.max(MCP_NAME_MIN, Math.min(MCP_NAME_MAX, input.columns - MCP_LEAD.length - MCP_GAP.length - server.why.length))
+    out.push([{ text: MCP_LEAD, tone: 'fail' }, { text: fitLine(printable(server.name), room) }, { text: `${MCP_GAP}${server.why}` }])
+  }
+  if (input.failures.length === 0 && warning === null && servers.length === 0) out.push([{ text: 'Nothing needs a look.', tone: 'dim' }])
   out.push(...numberedFailures(input))
   return out
 }

@@ -6161,6 +6161,10 @@ var COPY_WHY = /* @__PURE__ */ new Map([
 ]);
 var COPY_WHY_UNKNOWN = "no reason given";
 var TAB_NAMES = ["now", "usage", "agents", "tools", "cache", "timeline", "plan", "prompt"];
+var MCP_NAME_MAX = 60;
+var MCP_NAME_MIN = 8;
+var MCP_LEAD = "\u2717 mcp ";
+var MCP_GAP = "   ";
 
 // hooks/inspect/commands.ts
 var copyWhy = (reason) => COPY_WHY.get(reason) ?? COPY_WHY_UNKNOWN;
@@ -6263,6 +6267,128 @@ function pluginLines(rows, columns, isConfigDirSet2 = false) {
     ...shown,
     ...rest > 0 ? [[{ text: `${rest} more`, tone: "dim" }]] : []
   ];
+}
+
+// hooks/mcp/constants.ts
+var SETTLE_MS = 6e4;
+var SERVER_STATE_REASONS = /* @__PURE__ */ new Set(["failed", "auth", "disabled"]);
+var SERVER_OFF_REASON = "disabled";
+var UNOFFERED_MESSAGE = /did not connect: not available for this account/i;
+var UNOFFERED_REASON = "failed";
+var POLL_MS = 5e3;
+var EARLY_MS = 12e4;
+var IDLE_POLL_MS = 3e4;
+var INITIAL_SERVERS = [];
+var TOOL_PREFIX = "mcp__";
+var TOOL_SEPARATOR = "__";
+var NAME_UNSAFE = /[^A-Za-z0-9_-]/g;
+var PLUGIN_SEPARATOR = ":";
+var ITEM_LABEL = "mcp";
+var GLYPH2 = { loading: "\u25D0", connected: "\u2713", failed: "\u2717" };
+var ITEM_JOIN = " \xB7 ";
+var DENIED_REASON = "denied";
+var FAILED_REASON_TEXT = {
+  failed: "did not connect",
+  auth: "waiting on a login",
+  [DENIED_REASON]: "held back by a hook",
+  unapproved: "not approved for this project",
+  policy: "blocked by your organization's policy",
+  unlisted: "not listed in /mcp"
+};
+var ENGINE_ORIGIN = "engine";
+var CONFIG_PROJECTS_KEY = "projects";
+var PROJECT_OFF_KEY = "disabledMcpServers";
+var PROJECT_ON_KEY = "enabledMcpServers";
+var SETTINGS_OFF_KEY = "disabledMcpjsonServers";
+var SETTINGS_DENIED_KEY = "deniedMcpServers";
+var SETTINGS_CONNECTORS_OFF_KEY = "disableClaudeAiConnectors";
+var CONNECTOR_PREFIX = "claude.ai ";
+var DENIED_NAME_FIELD = "serverName";
+var DEFAULT_OFF_SERVERS = ["computer-use"];
+
+// hooks/mcp/mcp.ts
+var spelledName = (name) => name.replace(NAME_UNSAFE, "_");
+function shortName(name) {
+  return spelledName(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1));
+}
+function toolServers(tools) {
+  const servers = /* @__PURE__ */ new Set();
+  for (const tool of tools) {
+    if (!tool.mcp || !tool.name.startsWith(TOOL_PREFIX)) continue;
+    const rest = tool.name.slice(TOOL_PREFIX.length);
+    const end = rest.indexOf(TOOL_SEPARATOR);
+    if (end > 0) servers.add(rest.slice(0, end));
+  }
+  return [...servers];
+}
+var isShownBy = (server, toolServer) => toolServer === shortName(server.name) || toolServer === spelledName(server.name);
+var isTimed = (server, unreadable) => unreadable === null || server.isPassed !== true || unreadable.get(server.name) === server.since;
+function settle(servers, fromTools, now, unreadable) {
+  const named = /* @__PURE__ */ new Set();
+  const settled = servers.flatMap((server) => {
+    const shown = fromTools.filter((toolServer) => isShownBy(server, toolServer));
+    for (const toolServer of shown) named.add(toolServer);
+    if (server.state === "connected") return [server];
+    if (shown.length > 0) return [{ name: server.name, state: "connected", since: server.since, ...server.isSeeded === true ? { isSeeded: true } : {} }];
+    const isUnknown = server.state === "loading" && isTimed(server, unreadable) && now - server.since >= SETTLE_MS;
+    return isUnknown ? [] : [server];
+  });
+  const added = fromTools.filter((toolServer) => !named.has(toolServer)).map((toolServer) => ({ name: toolServer, state: "connected", since: now, isSeeded: true }));
+  return [...settled, ...added];
+}
+var isEngineRaise = (origin) => origin.plugin === ENGINE_ORIGIN;
+var offOrReason = (refusal) => refusal.reason === UNOFFERED_REASON && UNOFFERED_MESSAGE.test(refusal.message) ? SERVER_OFF_REASON : refusal.reason;
+function refusalOf(answer) {
+  if (answer.value === void 0) return DENIED_REASON;
+  return answer.value.isConnected ? null : offOrReason(answer.value);
+}
+function markLoading(servers, name, now) {
+  const loading = { name, state: "loading", since: now };
+  const exact = servers.findIndex((server) => server.name === name);
+  const place = exact >= 0 ? exact : servers.findIndex((server) => server.isSeeded === true && isShownBy(loading, server.name));
+  if (place < 0) return [...servers, loading];
+  return servers.map((server, index) => index === place ? loading : server);
+}
+function markFailed(servers, name, reason) {
+  if (reason === SERVER_OFF_REASON) return servers.filter((server) => server.name !== name);
+  return servers.map((server) => server.name === name ? { name, state: "failed", reason, since: server.since } : server);
+}
+function isSameServers(left, right) {
+  return left.length === right.length && left.every((server, index) => {
+    const other = right[index];
+    return other !== void 0 && server.name === other.name && server.state === other.state && server.reason === other.reason && server.since === other.since && server.isSeeded === other.isSeeded && server.isPassed === other.isPassed;
+  });
+}
+function mcpItem(servers) {
+  if (servers.length === 0) return [];
+  const count2 = (state) => servers.filter((server) => server.state === state).length;
+  const connected = count2("connected");
+  if (count2("loading") > 0) return [{ text: `${ITEM_LABEL} ${GLYPH2.loading} ${connected}/${servers.length}`, tone: "warn" }];
+  const failed = count2("failed");
+  if (failed > 0) return [{ text: `${ITEM_LABEL} ${GLYPH2.failed} ${failed}${ITEM_JOIN}${GLYPH2.connected} ${connected}`, tone: "fail" }];
+  return [{ text: `${ITEM_LABEL} ${GLYPH2.connected} ${servers.length}`, tone: "dim" }];
+}
+function serversToRead(servers, reading, unreadable) {
+  return servers.filter((server) => server.state === "loading" && server.isPassed === true && !reading.has(server.name) && unreadable.get(server.name) !== server.since);
+}
+function markPassed(servers, name, since) {
+  return servers.map((server) => server.name === name && server.state === "loading" && server.since === since ? { ...server, isPassed: true } : server);
+}
+function readOutcome(result) {
+  if (result.isConnected) return { state: "connected" };
+  const reason = offOrReason(result);
+  return SERVER_STATE_REASONS.has(reason) ? { state: "failed", reason } : null;
+}
+function markRead(servers, name, since, outcome) {
+  const isRead = (server) => server.name === name && server.state === "loading" && server.since === since;
+  if (outcome.state === "failed" && outcome.reason === SERVER_OFF_REASON) return servers.filter((server) => !isRead(server));
+  return servers.map((server) => {
+    if (!isRead(server)) return server;
+    return outcome.state === "connected" ? { name, state: "connected", since } : { name, state: "failed", reason: outcome.reason, since };
+  });
+}
+function failedServers(servers) {
+  return servers.flatMap((server) => server.state === "failed" ? [{ name: server.name, why: FAILED_REASON_TEXT[server.reason ?? ""] ?? server.reason ?? "" }] : []);
 }
 
 // hooks/inspect/tabs.ts
@@ -6484,7 +6610,12 @@ function nowLines(input) {
   out.push([{ text: "NEEDS A LOOK", bold: true }, ...fresh > 0 ? [{ text: `  ${fresh} new`, tone: "fail" }] : []]);
   const warning = cacheWarning(input, false);
   if (warning !== null) out.push(warning);
-  if (input.failures.length === 0 && warning === null) out.push([{ text: "Nothing needs a look.", tone: "dim" }]);
+  const servers = failedServers(input.mcpServers ?? []);
+  for (const server of servers) {
+    const room = Math.max(MCP_NAME_MIN, Math.min(MCP_NAME_MAX, input.columns - MCP_LEAD.length - MCP_GAP.length - server.why.length));
+    out.push([{ text: MCP_LEAD, tone: "fail" }, { text: fitLine(printable(server.name), room) }, { text: `${MCP_GAP}${server.why}` }]);
+  }
+  if (input.failures.length === 0 && warning === null && servers.length === 0) out.push([{ text: "Nothing needs a look.", tone: "dim" }]);
   out.push(...numberedFailures(input));
   return out;
 }
@@ -7164,282 +7295,6 @@ async function neverAskSkip($) {
   return isStored ? NEVER_TEXT : NEVER_UNSAVED_TEXT;
 }
 
-// hooks/inspect/effects.ts
-async function openInspect($, tab) {
-  const opening = $.ui.open({ id: "inspect", title: "Inspect", closeOnEscape: true });
-  await updateView($, (view) => ({ ...view, tab }));
-  if (tab === "usage" && await isBreakdownStale($)) readBreakdownSoon($);
-  const opened = await opening;
-  if (!opened.isPlaced) return opened;
-  if (tab === "now" || tab === "tools") {
-    await markFailuresSeen($);
-  }
-  return opened;
-}
-async function showPaneOn($, tab, tabs) {
-  const isOpen = (await $.ui.panes().catch(() => [])).some((pane) => pane.id === "inspect");
-  if (isOpen && tabs.includes((await readView($)).tab)) return "";
-  const opened = await openInspect($, tab);
-  return opened.isPlaced ? "" : ` The pane is open but not drawn: ${opened.reason}.`;
-}
-async function runBandCommand($, word, refresh) {
-  const mode = BAND_MODES.find((bandMode) => bandMode === word);
-  if (mode !== void 0) return writeUserField($, "band", mode);
-  await refresh();
-  const resolved = resolvedSettings();
-  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? "default", "/band", isConfigDirSet())}. ${bandHelp(sourceFileName("user", isConfigDirSet()))}`;
-}
-async function runSkipCommand($, word) {
-  if (word === SKIP_WORDS.leave) return leaveOutSkipped($);
-  if (word === SKIP_WORDS.never) return neverAskSkip($);
-  return SKIP_USAGE;
-}
-async function runFailureCommand($, action, word) {
-  const list = numberedFailureList(await readFailures($));
-  const newest = list[list.length - 1];
-  if (newest === void 0) return `No tool failure to ${action}.`;
-  const wanted = word === void 0 ? newest.number : ordinalOf(word);
-  const failure = list.find((entry) => entry.number === wanted)?.failure;
-  const oldest = list[0]?.number ?? newest.number;
-  if (failure === void 0) {
-    const range = oldest === newest.number ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.number}`;
-    return `No failure ${oneLine(printable(word ?? ""), 20)}: ${range}.`;
-  }
-  const name = `failure ${wanted} (${failure.tool}${failure.target === "" ? "" : `  ${oneLine(printable(failure.target), 40)}`})`;
-  if (action === "copy") {
-    if (failure.outcome !== "error") return `Nothing to copy: ${name} was ${failure.outcome}, not an error.`;
-    const done = await $.ui.copy({ text: failure.detail });
-    return done.isCopied ? `Copied the error of ${name}.` : `Not copied: ${copyWhy(done.reason)}.`;
-  }
-  if (failure.outcome !== "error" && failure.outcome !== "blocked") return `Nothing to show: ${name} was ${failure.outcome}.`;
-  return runToggleCommand($, failure.id, name, "now", ["now", "tools"]);
-}
-async function runReportCommand($, word) {
-  const list = reportRows(await readAgents($));
-  if (list.length === 0) return "No agent report to show.";
-  const ordinal = ordinalOf(word);
-  const row2 = list[ordinal - 1];
-  if (row2 === void 0) return outOfRange("report", word, list.length, "top");
-  return runToggleCommand($, `report:${row2.id}`, `report ${ordinal} (${row2.type} \xB7 ${oneLine(printable(row2.description), 40)})`, "agents", ["agents"]);
-}
-async function runToggleCommand($, id, name, tab, tabs) {
-  const isShown = (await readView($)).expandedIds.includes(id);
-  await toggleExpanded($, id);
-  if (isShown) return `Hid ${name}.`;
-  return `Showing ${name} in the inspect pane.${await showPaneOn($, tab, tabs)}`;
-}
-async function openInspectFromBand($) {
-  const opened = await openInspect($, "now");
-  if (!opened.isPlaced) toast($, `Inspect pane not drawn: ${opened.reason}`);
-}
-async function toggleExpanded($, id) {
-  await updateView($, (view) => ({ ...view, expandedIds: view.expandedIds.includes(id) ? view.expandedIds.filter((expandedId) => expandedId !== id) : [...view.expandedIds, id] }));
-}
-async function runInspectCommand($, e, refresh) {
-  const words = e.args.trim().split(/\s+/);
-  const word = (words[0] ?? "").toLowerCase();
-  if (word === "close") return { text: await closePane($, "inspect", "inspect pane") };
-  if (word === "band") return { text: mask(await runBandCommand($, (words[1] ?? "").toLowerCase(), refresh)) };
-  if (word === "show" || word === "copy") return { text: mask(await runFailureCommand($, word, words[1])) };
-  if (word === "report") return { text: mask(await runReportCommand($, words[1])) };
-  if (word === "fill") return { text: await fillStackPrompt($) };
-  if (word === "skip") return { text: mask(await runSkipCommand($, (words[1] ?? "").toLowerCase())) };
-  const tab = TAB_NAMES.find((name) => name === (word === "" ? "now" : word));
-  if (tab === void 0) return { text: inspectHelp(sourceFileName("user", isConfigDirSet())) };
-  if (tab === "plan") {
-    const name = words[1] ?? null;
-    const good = (await readPlans($)).planFiles.filter((planFile) => planFile.value !== null).map((planFile) => planFile.name).sort();
-    if (name !== null && !good.includes(name)) {
-      const asked = oneLine(printable(name), 40);
-      return { text: good.length === 0 ? `No plan named ${asked}. ${noPlanFileText(planSourcesInForce())}` : `No plan named ${asked}. Plans: ${good.join(", ")}.` };
-    }
-    await updateView($, (view) => view.pinnedPlan === name ? view : { ...view, pinnedPlan: name });
-  }
-  const opened = await openInspect($, tab);
-  return { text: opened.isPlaced ? "Opened the inspect pane." : `The inspect pane is open but not drawn: ${opened.reason}.` };
-}
-async function drawInspectPane($, e, pending) {
-  const snapshot = await readSnapshot($);
-  const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot;
-  const shown = await readView($);
-  const [blockers, parts, loops, plugins] = await Promise.all([
-    readBlockers($),
-    readParts($),
-    readLoops($),
-    shown.tab === "now" ? readPluginRows($) : void 0
-  ]);
-  const input = {
-    now,
-    columns: e.props.bodyColumns,
-    isWorking: counts.turnId !== null,
-    live: counts,
-    usage,
-    session,
-    turns: snapshot.turns,
-    newFailures: rows.filter((failure) => failure.isNew).length,
-    pace: snapshot.pace,
-    failures: rows,
-    stats: snapshot.stats,
-    totals: snapshot.totals,
-    view: shown,
-    agents: snapshot.agents,
-    cache: snapshot.cache,
-    plan: drawing.band,
-    isPlanInvalid: drawing.invalid,
-    score: drawing.score,
-    isPlanScore: drawing.isPlanScore,
-    scoreLevel: snapshot.scoreLevel,
-    blockers,
-    parts,
-    loops,
-    rec: snapshot.rec,
-    forecast: snapshot.forecast,
-    handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
-    stack: { view: snapshot.stack, prompt: stackPrompt(), runway, sessionModel: session.model },
-    kit: snapshot.kit,
-    plugins,
-    isConfigDirSet: isConfigDirSet()
-  };
-  const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns);
-  const body = shown.tab === "usage" ? usageLines(input) : shown.tab === "agents" ? agentsLines(input) : shown.tab === "cache" ? cacheLines(input) : shown.tab === "tools" ? toolsLines(input) : shown.tab === "timeline" ? timelineLines(input.turns, Math.max(3, e.props.scroll.bodyRows - 1 - bar.length), usage.rateWindows.length > 0, e.props.bodyColumns) : shown.tab === "plan" ? planLines(drawing.shown, drawing.scores, { invalid: drawing.invalid, others: drawing.others, otherScores: drawing.otherScores, updatedAt: drawing.updatedAt, now, columns: e.props.bodyColumns }, plansPlaces(planSourcesInForce())) : shown.tab === "prompt" ? promptLines2(await readPrompt($), e.props.bodyColumns) : nowLines(input);
-  const press = {
-    "tab-now": () => openInspect($, "now"),
-    "tab-usage": () => openInspect($, "usage"),
-    "tab-agents": () => openInspect($, "agents"),
-    "tab-tools": () => openInspect($, "tools"),
-    "tab-cache": () => openInspect($, "cache"),
-    compact: () => compactNow($, pending),
-    "handoff-save": () => saveNow($),
-    "stack-fill": async () => toast($, await fillStackPrompt($)),
-    "handoff-compact": () => saveThenCompact($, pending),
-    "handoff-dismiss": () => dismissAsk($),
-    "tab-timeline": () => openInspect($, "timeline"),
-    "tab-plan": () => openInspect($, "plan"),
-    "tab-prompt": () => openInspect($, "prompt")
-  };
-  for (const row2 of rows) {
-    press[`show-${row2.id}`] = () => toggleExpanded($, row2.id);
-    press[`copy-${row2.id}`] = () => $.ui.copy({ text: row2.detail, surface: e.surface });
-  }
-  for (const agent of input.agents) {
-    if (agent.report !== null) press[`report-${agent.id}`] = () => toggleExpanded($, `report:${agent.id}`);
-  }
-  const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
-  const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body];
-  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
-}
-
-// hooks/mcp/constants.ts
-var SETTLE_MS = 6e4;
-var SERVER_STATE_REASONS = /* @__PURE__ */ new Set(["failed", "auth", "disabled"]);
-var SERVER_OFF_REASON = "disabled";
-var UNOFFERED_MESSAGE = /did not connect: not available for this account/i;
-var UNOFFERED_REASON = "failed";
-var POLL_MS = 5e3;
-var EARLY_MS = 12e4;
-var IDLE_POLL_MS = 3e4;
-var INITIAL_SERVERS = [];
-var TOOL_PREFIX = "mcp__";
-var TOOL_SEPARATOR = "__";
-var NAME_UNSAFE = /[^A-Za-z0-9_-]/g;
-var PLUGIN_SEPARATOR = ":";
-var ITEM_LABEL = "mcp";
-var GLYPH2 = { loading: "\u25D0", connected: "\u2713", failed: "\u2717" };
-var ITEM_JOIN = " \xB7 ";
-var DENIED_REASON = "denied";
-var ENGINE_ORIGIN = "engine";
-var CONFIG_PROJECTS_KEY = "projects";
-var PROJECT_OFF_KEY = "disabledMcpServers";
-var PROJECT_ON_KEY = "enabledMcpServers";
-var SETTINGS_OFF_KEY = "disabledMcpjsonServers";
-var SETTINGS_DENIED_KEY = "deniedMcpServers";
-var SETTINGS_CONNECTORS_OFF_KEY = "disableClaudeAiConnectors";
-var CONNECTOR_PREFIX = "claude.ai ";
-var DENIED_NAME_FIELD = "serverName";
-var DEFAULT_OFF_SERVERS = ["computer-use"];
-
-// hooks/mcp/mcp.ts
-var spelledName = (name) => name.replace(NAME_UNSAFE, "_");
-function shortName(name) {
-  return spelledName(name.slice(name.lastIndexOf(PLUGIN_SEPARATOR) + 1));
-}
-function toolServers(tools) {
-  const servers = /* @__PURE__ */ new Set();
-  for (const tool of tools) {
-    if (!tool.mcp || !tool.name.startsWith(TOOL_PREFIX)) continue;
-    const rest = tool.name.slice(TOOL_PREFIX.length);
-    const end = rest.indexOf(TOOL_SEPARATOR);
-    if (end > 0) servers.add(rest.slice(0, end));
-  }
-  return [...servers];
-}
-var isShownBy = (server, toolServer) => toolServer === shortName(server.name) || toolServer === spelledName(server.name);
-var isTimed = (server, unreadable) => unreadable === null || server.isPassed !== true || unreadable.get(server.name) === server.since;
-function settle(servers, fromTools, now, unreadable) {
-  const named = /* @__PURE__ */ new Set();
-  const settled = servers.flatMap((server) => {
-    const shown = fromTools.filter((toolServer) => isShownBy(server, toolServer));
-    for (const toolServer of shown) named.add(toolServer);
-    if (server.state === "connected") return [server];
-    if (shown.length > 0) return [{ name: server.name, state: "connected", since: server.since, ...server.isSeeded === true ? { isSeeded: true } : {} }];
-    const isUnknown = server.state === "loading" && isTimed(server, unreadable) && now - server.since >= SETTLE_MS;
-    return isUnknown ? [] : [server];
-  });
-  const added = fromTools.filter((toolServer) => !named.has(toolServer)).map((toolServer) => ({ name: toolServer, state: "connected", since: now, isSeeded: true }));
-  return [...settled, ...added];
-}
-var isEngineRaise = (origin) => origin.plugin === ENGINE_ORIGIN;
-var offOrReason = (refusal) => refusal.reason === UNOFFERED_REASON && UNOFFERED_MESSAGE.test(refusal.message) ? SERVER_OFF_REASON : refusal.reason;
-function refusalOf(answer) {
-  if (answer.value === void 0) return DENIED_REASON;
-  return answer.value.isConnected ? null : offOrReason(answer.value);
-}
-function markLoading(servers, name, now) {
-  const loading = { name, state: "loading", since: now };
-  const exact = servers.findIndex((server) => server.name === name);
-  const place = exact >= 0 ? exact : servers.findIndex((server) => server.isSeeded === true && isShownBy(loading, server.name));
-  if (place < 0) return [...servers, loading];
-  return servers.map((server, index) => index === place ? loading : server);
-}
-function markFailed(servers, name, reason) {
-  if (reason === SERVER_OFF_REASON) return servers.filter((server) => server.name !== name);
-  return servers.map((server) => server.name === name ? { name, state: "failed", reason, since: server.since } : server);
-}
-function isSameServers(left, right) {
-  return left.length === right.length && left.every((server, index) => {
-    const other = right[index];
-    return other !== void 0 && server.name === other.name && server.state === other.state && server.reason === other.reason && server.since === other.since && server.isSeeded === other.isSeeded && server.isPassed === other.isPassed;
-  });
-}
-function mcpItem(servers) {
-  if (servers.length === 0) return [];
-  const count2 = (state) => servers.filter((server) => server.state === state).length;
-  const connected = count2("connected");
-  if (count2("loading") > 0) return [{ text: `${ITEM_LABEL} ${GLYPH2.loading} ${connected}/${servers.length}`, tone: "warn" }];
-  const failed = count2("failed");
-  if (failed > 0) return [{ text: `${ITEM_LABEL} ${GLYPH2.failed} ${failed}${ITEM_JOIN}${GLYPH2.connected} ${connected}`, tone: "fail" }];
-  return [{ text: `${ITEM_LABEL} ${GLYPH2.connected} ${servers.length}`, tone: "dim" }];
-}
-function serversToRead(servers, reading, unreadable) {
-  return servers.filter((server) => server.state === "loading" && server.isPassed === true && !reading.has(server.name) && unreadable.get(server.name) !== server.since);
-}
-function markPassed(servers, name, since) {
-  return servers.map((server) => server.name === name && server.state === "loading" && server.since === since ? { ...server, isPassed: true } : server);
-}
-function readOutcome(result) {
-  if (result.isConnected) return { state: "connected" };
-  const reason = offOrReason(result);
-  return SERVER_STATE_REASONS.has(reason) ? { state: "failed", reason } : null;
-}
-function markRead(servers, name, since, outcome) {
-  const isRead = (server) => server.name === name && server.state === "loading" && server.since === since;
-  if (outcome.state === "failed" && outcome.reason === SERVER_OFF_REASON) return servers.filter((server) => !isRead(server));
-  return servers.map((server) => {
-    if (!isRead(server)) return server;
-    return outcome.state === "connected" ? { name, state: "connected", since } : { name, state: "failed", reason: outcome.reason, since };
-  });
-}
-
 // hooks/mcp/effects.ts
 import { atom as atom17, read as read17, update as update17 } from "claude-code";
 
@@ -7564,6 +7419,173 @@ async function pollMcpIfDue($, now, startedAt) {
   } finally {
     mcpMemory.isReading = false;
   }
+}
+
+// hooks/inspect/effects.ts
+async function openInspect($, tab) {
+  const opening = $.ui.open({ id: "inspect", title: "Inspect", closeOnEscape: true });
+  await updateView($, (view) => ({ ...view, tab }));
+  if (tab === "usage" && await isBreakdownStale($)) readBreakdownSoon($);
+  const opened = await opening;
+  if (!opened.isPlaced) return opened;
+  if (tab === "now" || tab === "tools") {
+    await markFailuresSeen($);
+  }
+  return opened;
+}
+async function showPaneOn($, tab, tabs) {
+  const isOpen = (await $.ui.panes().catch(() => [])).some((pane) => pane.id === "inspect");
+  if (isOpen && tabs.includes((await readView($)).tab)) return "";
+  const opened = await openInspect($, tab);
+  return opened.isPlaced ? "" : ` The pane is open but not drawn: ${opened.reason}.`;
+}
+async function runBandCommand($, word, refresh) {
+  const mode = BAND_MODES.find((bandMode) => bandMode === word);
+  if (mode !== void 0) return writeUserField($, "band", mode);
+  await refresh();
+  const resolved = resolvedSettings();
+  return `Band: ${resolved?.values.band ?? DEFAULTS.band} - from ${sourceLabel(resolved?.from.band ?? "default", "/band", isConfigDirSet())}. ${bandHelp(sourceFileName("user", isConfigDirSet()))}`;
+}
+async function runSkipCommand($, word) {
+  if (word === SKIP_WORDS.leave) return leaveOutSkipped($);
+  if (word === SKIP_WORDS.never) return neverAskSkip($);
+  return SKIP_USAGE;
+}
+async function runFailureCommand($, action, word) {
+  const list = numberedFailureList(await readFailures($));
+  const newest = list[list.length - 1];
+  if (newest === void 0) return `No tool failure to ${action}.`;
+  const wanted = word === void 0 ? newest.number : ordinalOf(word);
+  const failure = list.find((entry) => entry.number === wanted)?.failure;
+  const oldest = list[0]?.number ?? newest.number;
+  if (failure === void 0) {
+    const range = oldest === newest.number ? `the pane lists failure ${oldest}` : `the pane lists failures ${oldest} to ${newest.number}`;
+    return `No failure ${oneLine(printable(word ?? ""), 20)}: ${range}.`;
+  }
+  const name = `failure ${wanted} (${failure.tool}${failure.target === "" ? "" : `  ${oneLine(printable(failure.target), 40)}`})`;
+  if (action === "copy") {
+    if (failure.outcome !== "error") return `Nothing to copy: ${name} was ${failure.outcome}, not an error.`;
+    const done = await $.ui.copy({ text: failure.detail });
+    return done.isCopied ? `Copied the error of ${name}.` : `Not copied: ${copyWhy(done.reason)}.`;
+  }
+  if (failure.outcome !== "error" && failure.outcome !== "blocked") return `Nothing to show: ${name} was ${failure.outcome}.`;
+  return runToggleCommand($, failure.id, name, "now", ["now", "tools"]);
+}
+async function runReportCommand($, word) {
+  const list = reportRows(await readAgents($));
+  if (list.length === 0) return "No agent report to show.";
+  const ordinal = ordinalOf(word);
+  const row2 = list[ordinal - 1];
+  if (row2 === void 0) return outOfRange("report", word, list.length, "top");
+  return runToggleCommand($, `report:${row2.id}`, `report ${ordinal} (${row2.type} \xB7 ${oneLine(printable(row2.description), 40)})`, "agents", ["agents"]);
+}
+async function runToggleCommand($, id, name, tab, tabs) {
+  const isShown = (await readView($)).expandedIds.includes(id);
+  await toggleExpanded($, id);
+  if (isShown) return `Hid ${name}.`;
+  return `Showing ${name} in the inspect pane.${await showPaneOn($, tab, tabs)}`;
+}
+async function openInspectFromBand($) {
+  const opened = await openInspect($, "now");
+  if (!opened.isPlaced) toast($, `Inspect pane not drawn: ${opened.reason}`);
+}
+async function toggleExpanded($, id) {
+  await updateView($, (view) => ({ ...view, expandedIds: view.expandedIds.includes(id) ? view.expandedIds.filter((expandedId) => expandedId !== id) : [...view.expandedIds, id] }));
+}
+async function runInspectCommand($, e, refresh) {
+  const words = e.args.trim().split(/\s+/);
+  const word = (words[0] ?? "").toLowerCase();
+  if (word === "close") return { text: await closePane($, "inspect", "inspect pane") };
+  if (word === "band") return { text: mask(await runBandCommand($, (words[1] ?? "").toLowerCase(), refresh)) };
+  if (word === "show" || word === "copy") return { text: mask(await runFailureCommand($, word, words[1])) };
+  if (word === "report") return { text: mask(await runReportCommand($, words[1])) };
+  if (word === "fill") return { text: await fillStackPrompt($) };
+  if (word === "skip") return { text: mask(await runSkipCommand($, (words[1] ?? "").toLowerCase())) };
+  const tab = TAB_NAMES.find((name) => name === (word === "" ? "now" : word));
+  if (tab === void 0) return { text: inspectHelp(sourceFileName("user", isConfigDirSet())) };
+  if (tab === "plan") {
+    const name = words[1] ?? null;
+    const good = (await readPlans($)).planFiles.filter((planFile) => planFile.value !== null).map((planFile) => planFile.name).sort();
+    if (name !== null && !good.includes(name)) {
+      const asked = oneLine(printable(name), 40);
+      return { text: good.length === 0 ? `No plan named ${asked}. ${noPlanFileText(planSourcesInForce())}` : `No plan named ${asked}. Plans: ${good.join(", ")}.` };
+    }
+    await updateView($, (view) => view.pinnedPlan === name ? view : { ...view, pinnedPlan: name });
+  }
+  const opened = await openInspect($, tab);
+  return { text: opened.isPlaced ? "Opened the inspect pane." : `The inspect pane is open but not drawn: ${opened.reason}.` };
+}
+async function drawInspectPane($, e, pending) {
+  const snapshot = await readSnapshot($);
+  const { now, live: counts, failures: rows, drawing, usage, handoff, session, runway } = snapshot;
+  const shown = await readView($);
+  const [blockers, parts, loops, plugins, mcpServers] = await Promise.all([
+    readBlockers($),
+    readParts($),
+    readLoops($),
+    shown.tab === "now" ? readPluginRows($) : void 0,
+    shown.tab === "now" ? readMcp($) : void 0
+  ]);
+  const input = {
+    now,
+    columns: e.props.bodyColumns,
+    isWorking: counts.turnId !== null,
+    live: counts,
+    usage,
+    session,
+    turns: snapshot.turns,
+    newFailures: rows.filter((failure) => failure.isNew).length,
+    pace: snapshot.pace,
+    failures: rows,
+    stats: snapshot.stats,
+    totals: snapshot.totals,
+    view: shown,
+    agents: snapshot.agents,
+    cache: snapshot.cache,
+    plan: drawing.band,
+    isPlanInvalid: drawing.invalid,
+    score: drawing.score,
+    isPlanScore: drawing.isPlanScore,
+    scoreLevel: snapshot.scoreLevel,
+    blockers,
+    parts,
+    loops,
+    rec: snapshot.rec,
+    forecast: snapshot.forecast,
+    handoff: handoffViewOf(handoff, usage, counts.turnId !== null, runway),
+    stack: { view: snapshot.stack, prompt: stackPrompt(), runway, sessionModel: session.model },
+    kit: snapshot.kit,
+    plugins,
+    isConfigDirSet: isConfigDirSet(),
+    ...mcpServers === void 0 ? {} : { mcpServers }
+  };
+  const bar = tabBar(shown.tab, counts.turnId !== null, e.props.bodyColumns);
+  const body = shown.tab === "usage" ? usageLines(input) : shown.tab === "agents" ? agentsLines(input) : shown.tab === "cache" ? cacheLines(input) : shown.tab === "tools" ? toolsLines(input) : shown.tab === "timeline" ? timelineLines(input.turns, Math.max(3, e.props.scroll.bodyRows - 1 - bar.length), usage.rateWindows.length > 0, e.props.bodyColumns) : shown.tab === "plan" ? planLines(drawing.shown, drawing.scores, { invalid: drawing.invalid, others: drawing.others, otherScores: drawing.otherScores, updatedAt: drawing.updatedAt, now, columns: e.props.bodyColumns }, plansPlaces(planSourcesInForce())) : shown.tab === "prompt" ? promptLines2(await readPrompt($), e.props.bodyColumns) : nowLines(input);
+  const press = {
+    "tab-now": () => openInspect($, "now"),
+    "tab-usage": () => openInspect($, "usage"),
+    "tab-agents": () => openInspect($, "agents"),
+    "tab-tools": () => openInspect($, "tools"),
+    "tab-cache": () => openInspect($, "cache"),
+    compact: () => compactNow($, pending),
+    "handoff-save": () => saveNow($),
+    "stack-fill": async () => toast($, await fillStackPrompt($)),
+    "handoff-compact": () => saveThenCompact($, pending),
+    "handoff-dismiss": () => dismissAsk($),
+    "tab-timeline": () => openInspect($, "timeline"),
+    "tab-plan": () => openInspect($, "plan"),
+    "tab-prompt": () => openInspect($, "prompt")
+  };
+  for (const row2 of rows) {
+    press[`show-${row2.id}`] = () => toggleExpanded($, row2.id);
+    press[`copy-${row2.id}`] = () => $.ui.copy({ text: row2.detail, surface: e.surface });
+  }
+  for (const agent of input.agents) {
+    if (agent.report !== null) press[`report-${agent.id}`] = () => toggleExpanded($, `report:${agent.id}`);
+  }
+  const isMain = e.surface === "terminal" && e.viewport?.isFullscreen === false;
+  const lines = isMain ? asCommands([...bar, ...body], paneCommands(rows, input.agents)) : [...bar, ...body];
+  return drawLines($.ui.resolve(e), e, lines, { noColor: await isNoColor($), press: settlePresses($, press), columns: e.props.bodyColumns });
 }
 
 // hooks/band/effects.ts

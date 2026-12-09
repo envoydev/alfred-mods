@@ -40,6 +40,12 @@ export const ITEM_JOIN = ' · '
 // The reason kept for a connect a hook beneath denied, which carries none of its own
 export const DENIED_REASON = 'denied'
 
+// The Now tab's words for why a server failed; a reason not named here is drawn as it is
+export const FAILED_REASON_TEXT: Readonly<Record<string, string>> = {
+  failed: 'did not connect', auth: 'waiting on a login', [DENIED_REASON]: 'held back by a hook',
+  unapproved: 'not approved for this project', policy: "blocked by your organization's policy", unlisted: 'not listed in /mcp',
+}
+
 // `next.origin.plugin` of the engine's own raise: another plugin's `$.mcp.connect` carries its own name
 export const ENGINE_ORIGIN = 'engine'
 

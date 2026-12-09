@@ -8,6 +8,7 @@ import type { Failure, ToolStat } from '../tools/types'
 import type { Parts } from '../context/types'
 import type { BandInput } from '../band/types'
 import type { Loop } from '../agents/types'
+import type { McpServer } from '../mcp/types'
 import type { Tab, View } from '../../types'
 export type { Tab, View }
 
@@ -23,4 +24,6 @@ export type TabInput = BandInput & {
   // Whether CLAUDE_CONFIG_DIR moves the user settings file the plugin rows name
   isConfigDirSet?: boolean
   stack?: { view: Stack; prompt: string | null; runway: Runway | null; sessionModel: string | null }
+  // The session's MCP servers, as the band's item counts them: the Now tab names the failed ones
+  mcpServers?: readonly McpServer[]
 }

@@ -2,7 +2,7 @@
 // item. Pure: effects.ts reads the tool list and keeps the atom.
 import type { Seg } from '../core/types'
 import type { McpConnectResult } from 'claude-code'
-import { DENIED_REASON, ENGINE_ORIGIN, GLYPH, ITEM_JOIN, ITEM_LABEL, NAME_UNSAFE, PLUGIN_SEPARATOR, SERVER_OFF_REASON, SERVER_STATE_REASONS, SETTLE_MS, TOOL_PREFIX, TOOL_SEPARATOR, UNOFFERED_MESSAGE, UNOFFERED_REASON } from './constants'
+import { DENIED_REASON, ENGINE_ORIGIN, FAILED_REASON_TEXT, GLYPH, ITEM_JOIN, ITEM_LABEL, NAME_UNSAFE, PLUGIN_SEPARATOR, SERVER_OFF_REASON, SERVER_STATE_REASONS, SETTLE_MS, TOOL_PREFIX, TOOL_SEPARATOR, UNOFFERED_MESSAGE, UNOFFERED_REASON } from './constants'
 import type { ConnectAnswer, ListedTool, McpServer, ReadOutcome, Unreadable } from './types'
 
 // A server's name as a tool's name spells it: characters outside [A-Za-z0-9_-] read `_`
@@ -90,7 +90,8 @@ export function isSameServers(left: readonly McpServer[], right: readonly McpSer
   })
 }
 
-// The band's item, counts only: a server's name is untrusted text and is never drawn. None with no server known.
+// The band's item, counts only: a server's name is untrusted text and never drawn on the band, where the Now tab names
+// the failed ones, printable and masked. None with no server known.
 export function mcpItem(servers: readonly McpServer[]): Seg[] {
   if (servers.length === 0) return []
   const count = (state: McpServer['state']): number => servers.filter(server => server.state === state).length
@@ -128,4 +129,10 @@ export function markRead(servers: readonly McpServer[], name: string, since: num
     if (!isRead(server)) return server
     return outcome.state === 'connected' ? { name, state: 'connected', since } : { name, state: 'failed', reason: outcome.reason, since }
   })
+}
+
+// The servers that failed, each with the words for why, in the list's order: the Now tab names them, as the band's item
+// counts them only
+export function failedServers(servers: readonly McpServer[]): { name: string; why: string }[] {
+  return servers.flatMap(server => (server.state === 'failed' ? [{ name: server.name, why: FAILED_REASON_TEXT[server.reason ?? ''] ?? server.reason ?? '' }] : []))
 }
