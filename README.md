@@ -780,7 +780,9 @@ click presses it, `[ /inspect ]`, `[ /compact ]`, `[ /auto-handoff now ]`; on th
 (`CLAUDE_CODE_NO_FLICKER=0`), where nothing takes a click, it is that command as text. There the action row (a cache warning, the
 handoff ask, the skip ask; the new failures are on line 1) comes first, right under the input, over the turn line and the gauges. In fullscreen the room under the input is about half the screen, less the prompt, two rows when a
 status line is set and one for the mod's pinned line; whatever else takes room, a draft of several lines or a taller
-status line, cuts the band at the screen's edge from its last row, `rules:` first. It was built on Claude Code 2.1.322.
+status line, cuts the band at the screen's edge from its last row, `rules:` first. While agents run, Claude Code draws its list of
+them under the band where the screen has room. On 2.1.340, at 40 rows the list showed and the band kept every row; at
+24 rows the list did not show and the band dropped only `project:`, which goes first as above. It was built on Claude Code 2.1.322.
 
 The full band draws from the session's first second, before any prompt: the model, the session's time, the project
 and branch (read from git's own `HEAD` file, and again every 30 seconds for a checkout or a move to another folder)
