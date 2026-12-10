@@ -780,7 +780,9 @@ click presses it, `[ /inspect ]`, `[ /compact ]`, `[ /auto-handoff now ]`; on th
 (`CLAUDE_CODE_NO_FLICKER=0`), where nothing takes a click, it is that command as text. There the action row (a cache warning, the
 handoff ask, the skip ask; the new failures are on line 1) comes first, right under the input, over the turn line and the gauges. In fullscreen the room under the input is about half the screen, less the prompt, two rows when a
 status line is set and one for the mod's pinned line; whatever else takes room, a draft of several lines or a taller
-status line, cuts the band at the screen's edge from its last row, `rules:` first. It was built on Claude Code 2.1.322.
+status line, cuts the band at the screen's edge from its last row, `rules:` first. While agents run, Claude Code draws its list of
+them under the band where the screen has room. On 2.1.340, at 40 rows the list showed and the band kept every row; at
+24 rows the list did not show and the band dropped only `project:`, which goes first as above. It was built on Claude Code 2.1.322.
 
 The full band draws from the session's first second, before any prompt: the model, the session's time, the project
 and branch (read from git's own `HEAD` file, and again every 30 seconds for a checkout or a move to another folder)
@@ -823,7 +825,7 @@ A call a hook blocked names the hook's script, `⊘ blocked by guard.js: …`, a
 under `Blocked by hooks`.
 
 An administrator's managed plugin can send events on past the plugins you install, and Claude Code then tells the
-model, once per event and conversation, `alfred-mods: its classic.SessionStart hook was skipped. "<plugin>" runs first
+model, once per event and conversation, and again after a compaction or a resume, `alfred-mods: its classic.SessionStart hook was skipped. "<plugin>" runs first
 and sent the event on past it.` One did so for nine of the mod's hooks: `classic.SessionStart`,
 `classic.UserPromptSubmit`, `classic.PostToolUse`, `classic.PermissionRequest`, `classic.PostToolUseFailure`,
 `classic.PermissionDenied` and `skill.prompt`, and after a `/model`, `classic.PreModelSwitch` and
@@ -840,7 +842,9 @@ Claude Code keeps the option in your user settings, under `pluginConfigs` in `~/
 `$CLAUDE_CONFIG_DIR` when that is set), keyed by the install (`alfred-mods@envoydev`). It reads the key from the user,
 `--settings` and managed settings only, not from a project's (its debug log says so, 2.1.340): the option holds in
 every project on that machine, and another machine, or a `--plugin-dir` copy (`alfred-mods` or `alfred-mods@inline`),
-needs its own. The notice itself is Claude Code's: the mod cannot word it, send it to you instead, or make it come less
+needs its own. An update, a disable and an uninstall at one scope keep it, but an uninstall of the last install deletes
+it, and a reinstall starts with it off: the mod then asks again at the next notice (checked with `claude plugin` on
+2.1.340). The notice itself is Claude Code's: the mod cannot word it, send it to you instead, or make it come less
 often; leaving the hooks out is what stops it.
 The mod asks once. On the first skip notice with the option off, the action row shows
 `hooks skipped by a managed plugin · leave them out?` with two buttons: `Leave out` (key 5, or `/inspect skip leave`),
