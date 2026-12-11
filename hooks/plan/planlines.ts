@@ -123,7 +123,7 @@ function timeOf(row: StepRow, withLeft: boolean): RowTime {
     : step.status === 'in_progress' || row.actualMs > 0 ? `${minutesText(row.actualMs)}${forecast === null ? '' : ` of ${forecast}`}`
     : forecast ?? ''
   const shared = row.isShared && time !== '' ? `${time} shared` : time
-  if (!withLeft || row.forecastMs === null || row.step.status !== 'in_progress') return { time: shared, over: '' }
+  if (!withLeft || row.forecastMs === null || step.status !== 'in_progress') return { time: shared, over: '' }
   if (row.actualMs > row.forecastMs) return { time: `${shared} · `, over: `over by ${minutesText(row.actualMs - row.forecastMs)}` }
   return { time: `${shared} · ≈${minutesText(row.forecastMs - row.actualMs)} left`, over: '' }
 }

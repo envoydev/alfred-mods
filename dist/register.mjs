@@ -3390,7 +3390,7 @@ function timeOf(row2, withLeft) {
   const forecast = row2.forecastMs === null ? null : `\u2248${minutesText(row2.forecastMs)}`;
   const time2 = step.status === "done" ? row2.actualMs > 0 ? `done in ${minutesText(row2.actualMs)}` : "done" : step.status === "skipped" ? "skipped" : step.status === "in_progress" || row2.actualMs > 0 ? `${minutesText(row2.actualMs)}${forecast === null ? "" : ` of ${forecast}`}` : forecast ?? "";
   const shared = row2.isShared && time2 !== "" ? `${time2} shared` : time2;
-  if (!withLeft || row2.forecastMs === null || row2.step.status !== "in_progress") return { time: shared, over: "" };
+  if (!withLeft || row2.forecastMs === null || step.status !== "in_progress") return { time: shared, over: "" };
   if (row2.actualMs > row2.forecastMs) return { time: `${shared} \xB7 `, over: `over by ${minutesText(row2.actualMs - row2.forecastMs)}` };
   return { time: `${shared} \xB7 \u2248${minutesText(row2.forecastMs - row2.actualMs)} left`, over: "" };
 }

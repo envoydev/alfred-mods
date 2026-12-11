@@ -1070,9 +1070,10 @@ step past its forecast shows `over by Nm` in the warning colour. A step with no 
 with no estimate has no `est`. Where the pane is narrow the time left goes first in a step row, and a header too wide drops `worked`, then `est`, before it is cut. In `default`, once 3 tasks are done,
 each open task gets their mean time: `Plan · Tasks 3/5 · 12m worked · ≈20m total · ≈8m left (mean of 3 done)`. Before
 3 are done the rows are as before. The band's plan row is unchanged. The task list exists only in a session that
-offers Claude Code's task tools; a session without them has none, and the Plan tab says `No plan file in
-.alfred-mods/plans/, and no task list this session.` (seen on Claude Code 2.1.345, where `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`
-turned them on).
+offers Claude Code's task tools; a session without them has none. The Plan tab then says `No task list this session -
+plansFolder "default" reads no plan file.` in `default`, and `No plan file in .alfred-mods/plans/, and no task list
+this session.` with the field unset (measured on Claude Code 2.1.345, where `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` turned
+the tools on).
 
 With the field unset the mod reads three roots, `.alfred-mods`, `.claude/session-inspector` and `.alfred/alfred-mods`,
 in that order. A name held in more than one root shows its newest file; on a tie, the earlier root. A choice made
