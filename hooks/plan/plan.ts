@@ -164,6 +164,7 @@ export function planView(plan: Plan, times: Record<string, StepTime>, overheadMs
     last === null || (row.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row : last, null)
   const isRunning = rows.some(row => row.step.status === 'in_progress')
   const stale = plan.updatedAt === null ? null : now - plan.updatedAt
+  const estimated = plan.steps.filter(step => step.status !== 'skipped' && step.estimateMin !== null)
   return {
     title: plan.title, finished: finishedRows.length, total: rows.length,
     percent: Math.round((finishedRows.length / rows.length) * 100),
@@ -175,6 +176,7 @@ export function planView(plan: Plan, times: Record<string, StepTime>, overheadMs
       + open.reduce((total, row) => total + Math.max(row.forecastMs ?? 0, row.actualMs), 0) + overheadMs,
     ratio, isCalibrated, unestimated: open.filter(row => row.step.estimateMin === null).length,
     isFinished: open.length === 0 || typeof plan.completedAt === 'number', isAwaiting: plan.approvedAt === null, staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null, planNotes: notes(null),
+    estMs: estimated.length === 0 ? null : estimated.reduce((total, step) => total + (step.estimateMin as number) * MINUTE_MS, 0), meanDone: null,
   }
 }
 
@@ -238,12 +240,16 @@ export function tasksAfter(items: TaskItem[], tool: string, input: Record<string
 }
 
 // The task list as a plan titled 'Tasks', with no estimates: once 3 are completed, the time left is their mean time
-// times the items left (the brief's band row)
+// times the items left (the brief's band row); each open row then forecasts that mean
 export function taskView(items: TaskItem[], liveMs: Record<string, number>): PlanView {
-  const rows: StepRow[] = items.map(task => ({
+  const baseRows: StepRow[] = items.map(task => ({
     step: { id: task.id, title: task.subject, status: task.status === 'completed' ? 'done' : task.status, estimateMin: null, startedAt: null, doneAt: null },
     actualMs: task.workedMs + (liveMs[task.id] ?? 0), forecastMs: null, isShared: false, notes: [],
   }))
+  const finishedRows = baseRows.filter(row => row.step.status === 'done')
+  const isForecast = finishedRows.length >= 3
+  const meanMs = isForecast ? Math.round(finishedRows.reduce((total, row) => total + row.actualMs, 0) / finishedRows.length) : null
+  const rows = baseRows.map(row => (meanMs === null || row.step.status === 'done' ? row : { ...row, forecastMs: meanMs }))
   const done = rows.filter(row => row.step.status === 'done')
   const open = rows.filter(row => row.step.status !== 'done')
   const workedMs = rows.reduce((total, row) => total + row.actualMs, 0)
@@ -254,6 +260,7 @@ export function taskView(items: TaskItem[], liveMs: Record<string, number>): Pla
     lastFinished: done[done.length - 1] ?? null, rows, workedMs, overheadMs: 0, leftMs, totalMs: workedMs + leftMs,
     ratio: 1, isCalibrated: true, unestimated: done.length >= 3 ? 0 : open.length,
     isFinished: rows.length > 0 && open.length === 0, staleMs: null, planNotes: [], isAwaiting: false,
+    estMs: null, meanDone: isForecast ? done.length : null,
   }
 }
 
