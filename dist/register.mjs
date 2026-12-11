@@ -2576,6 +2576,7 @@ function planView(plan, times2, overheadMs, liveMs, now) {
   const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
   const isRunning = rows.some((row2) => row2.step.status === "in_progress");
   const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
+  const estimated = plan.steps.filter((step) => step.status !== "skipped" && step.estimateMin !== null);
   return {
     title: plan.title,
     finished: finishedRows.length,
@@ -2595,7 +2596,9 @@ function planView(plan, times2, overheadMs, liveMs, now) {
     isFinished: open.length === 0 || typeof plan.completedAt === "number",
     isAwaiting: plan.approvedAt === null,
     staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
-    planNotes: notes(null)
+    planNotes: notes(null),
+    estMs: estimated.length === 0 ? null : estimated.reduce((total, step) => total + step.estimateMin * MINUTE_MS, 0),
+    meanDone: null
   };
 }
 function scoresView(scores) {
@@ -2647,13 +2650,17 @@ function tasksAfter(items, tool, input, result) {
   return null;
 }
 function taskView(items, liveMs) {
-  const rows = items.map((task) => ({
+  const baseRows = items.map((task) => ({
     step: { id: task.id, title: task.subject, status: task.status === "completed" ? "done" : task.status, estimateMin: null, startedAt: null, doneAt: null },
     actualMs: task.workedMs + (liveMs[task.id] ?? 0),
     forecastMs: null,
     isShared: false,
     notes: []
   }));
+  const finishedRows = baseRows.filter((row2) => row2.step.status === "done");
+  const isForecast = finishedRows.length >= 3;
+  const meanMs = isForecast ? Math.round(finishedRows.reduce((total, row2) => total + row2.actualMs, 0) / finishedRows.length) : null;
+  const rows = baseRows.map((row2) => meanMs === null || row2.step.status === "done" ? row2 : { ...row2, forecastMs: meanMs });
   const done = rows.filter((row2) => row2.step.status === "done");
   const open = rows.filter((row2) => row2.step.status !== "done");
   const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
@@ -2677,7 +2684,9 @@ function taskView(items, liveMs) {
     isFinished: rows.length > 0 && open.length === 0,
     staleMs: null,
     planNotes: [],
-    isAwaiting: false
+    isAwaiting: false,
+    estMs: null,
+    meanDone: isForecast ? done.length : null
   };
 }
 var taskStatusKey = (items) => JSON.stringify(items.map((task) => [task.id, task.status]));
@@ -3301,6 +3310,7 @@ function parseAlfredScoring(text, ref) {
 
 // hooks/plan/planlines.ts
 var NOTE = "\u270E your note integrated";
+var MIN_TITLE_ROOM = 12;
 var GLYPH = {
   done: { text: "\u2713", tone: "ok" },
   in_progress: { text: "\u27F3", bold: true },
@@ -3374,20 +3384,27 @@ function narrowPlan(view, agents) {
   const head = view.isFinished ? { text: `\u2713 done in ${minutesText(view.workedMs)}`, bold: true } : first !== void 0 ? { text: `\u27F3 ${fitLine(first.step.id, 12)} ${minutesText(first.actualMs)}`, bold: true } : { text: `\u27F3 ${view.finished}/${view.total}`, bold: true };
   return agents > 0 ? [head, { text: ` \xB7 ${agentCount(agents)}` }] : [head];
 }
-function timeOf(row2) {
+var showsLeft = (row2) => row2.step.status === "in_progress" && row2.forecastMs !== null;
+function timeOf(row2, withLeft) {
   const step = row2.step;
   const forecast = row2.forecastMs === null ? null : `\u2248${minutesText(row2.forecastMs)}`;
   const time2 = step.status === "done" ? row2.actualMs > 0 ? `done in ${minutesText(row2.actualMs)}` : "done" : step.status === "skipped" ? "skipped" : step.status === "in_progress" || row2.actualMs > 0 ? `${minutesText(row2.actualMs)}${forecast === null ? "" : ` of ${forecast}`}` : forecast ?? "";
-  return row2.isShared && time2 !== "" ? `${time2} shared` : time2;
+  const shared = row2.isShared && time2 !== "" ? `${time2} shared` : time2;
+  if (!withLeft || row2.forecastMs === null || !showsLeft(row2)) return { time: shared, over: "" };
+  if (row2.actualMs > row2.forecastMs) return { time: `${shared} \xB7 `, over: `over by ${minutesText(row2.actualMs - row2.forecastMs)}` };
+  return { time: `${shared} \xB7 \u2248${minutesText(row2.forecastMs - row2.actualMs)} left`, over: "" };
 }
-function stepRows(rows, indent, withEstimate, columns) {
-  const times2 = rows.map(timeOf);
+function stepRows(rows, indent, withEstimate, columns, withLeft = true) {
+  const parts = rows.map((row2) => timeOf(row2, withLeft));
+  const times2 = parts.map((part) => part.time + part.over);
   const timeWidth = Math.max(0, ...times2.map((text) => text.length));
   const ests = rows.map((row2) => withEstimate && row2.step.estimateMin !== null ? `est ${minutesText(row2.step.estimateMin * MINUTE_MS)}` : "");
   const rights = rows.map((_, i) => ests[i] === "" ? times2[i] ?? "" : `${(times2[i] ?? "").padEnd(timeWidth)}   ${ests[i] ?? ""}`);
   const rightWidth = Math.max(0, ...rights.map((text) => text.length));
   const natural = rows.map((row2) => `${fitLine(row2.step.id, 12)} ${fitLine(row2.step.title, 60)}`.length + (row2.notes.length > 0 ? NOTE.length + 3 : 0));
-  const room = Math.max(12, columns - indent.length - 2 - (rightWidth > 0 ? rightWidth + 3 : 0));
+  const roomBeforeClamp = columns - indent.length - 2 - (rightWidth > 0 ? rightWidth + 3 : 0);
+  if (withLeft && roomBeforeClamp < MIN_TITLE_ROOM && rows.some(showsLeft)) return stepRows(rows, indent, withEstimate, columns, false);
+  const room = Math.max(MIN_TITLE_ROOM, roomBeforeClamp);
   const isTight = Math.max(0, ...natural) > room;
   const mark = isTight ? "\u270E" : NOTE;
   const lefts = rows.map((row2) => {
@@ -3402,13 +3419,14 @@ function stepRows(rows, indent, withEstimate, columns) {
     const line = [{ text: indent }, GLYPH[row2.step.status], { text: ` ${lefts[i] ?? ""}` }];
     if (row2.notes.length > 0) line.push({ text: isTight ? " " : "   " }, { text: mark, tone: "plan" });
     const gap = leftWidth - (widths[i] ?? 0) + 3;
-    const time2 = times2[i] ?? "";
+    const { time: time2, over } = parts[i] ?? { time: "", over: "" };
     const est = ests[i] ?? "";
+    const timeSegs = () => over === "" ? [{ text: time2, width: timeWidth }] : [{ text: time2 }, { text: over, tone: "warn" }, { text: " ".repeat(timeWidth - time2.length - over.length) }];
     if (est !== "") {
       line.push({ text: " ".repeat(gap) });
-      if (timeWidth > 0) line.push({ text: time2, width: timeWidth });
+      if (timeWidth > 0) line.push(...timeSegs());
       line.push({ text: `   ${est}` });
-    } else if (time2 !== "") line.push({ text: `${" ".repeat(gap)}${time2}` });
+    } else if (time2 !== "") line.push({ text: " ".repeat(gap) }, ...over === "" ? [{ text: time2 }] : [{ text: time2 }, { text: over, tone: "warn" }]);
     out.push(line);
     if (withEstimate) for (const note of row2.notes) out.push([{ text: `${indent}     '${fitLine(note, 200)}'` }]);
   });
@@ -3473,11 +3491,14 @@ function planLines(view, scoresView2, options, plansDir) {
   if (view === null) out.push([{ text: empty, tone: "dim" }]);
   else {
     const head = [{ text: "Plan", bold: true, tone: "plan" }, { text: ` \xB7 ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }];
-    if (view.isFinished) head.push({ text: ` \xB7 done in ${minutesText(view.workedMs)}` });
+    const isBare = isTasks(view) && view.meanDone === null;
+    const est = view.estMs === null ? "" : ` \xB7 est ${minutesText(view.estMs)}`;
+    if (view.isFinished) head.push({ text: `${est} \xB7 done in ${minutesText(view.workedMs)}` });
     else if (hasLeft(view)) {
-      head.push({ text: ` \xB7 \u2248${minutesText(view.totalMs)} total \xB7 \u2248${minutesText(view.leftMs)} left` });
-      if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (\xD7${ratioText(view.ratio)})` } : { text: " (uncalibrated)", tone: "dim" });
-    }
+      head.push({ text: `${est} \xB7 ${minutesText(view.workedMs)} worked \xB7 \u2248${minutesText(view.totalMs)} total \xB7 \u2248${minutesText(view.leftMs)} left` });
+      if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: "dim" });
+      else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (\xD7${ratioText(view.ratio)})` } : { text: " (uncalibrated)", tone: "dim" });
+    } else if (!isBare) head.push({ text: `${est} \xB7 ${minutesText(view.workedMs)} worked` });
     if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` \xB7 ${view.unestimated} without an estimate`, tone: "dim" });
     out.push(head);
     if (options.invalid) out.push([{ text: "plan file invalid: showing the last good read", tone: "warn" }]);

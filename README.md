@@ -724,8 +724,8 @@ rules:   alfred-interaction │ alfred-git │ web:typescript │ 3 always-on ·
   project and the folder in your text's own colour. The counts come from `git diff --numstat HEAD`, `git ls-files` and
   `git rev-list --left-right --count @{upstream}...HEAD`, each with a 2 s timeout; short of width the folder goes first,
   then the changes, then the arrows.
-- **`plan:`** while a plan runs: its title, bar, steps done and the step in progress (the Plan tab has the percent and
-  the times), then the plan's score and its change from the round before, `score 85 ▲13`.
+- **`plan:`** while a plan runs: its title, bar, steps done and the step in progress (the Plan tab has the percent, the
+  estimate and the times; the row itself shows no estimate), then the plan's score and its change from the round before, `score 85 ▲13`.
 - **`usage:`** in aqua, counts what the rows under it list: tool calls, skills, agents dispatched (and how many run)
   and rules, then the session's compactions once it has compacted (`2 compactions`, the first count to drop when the
   row is narrow). It shows whether the rows are open or not.
@@ -1061,6 +1061,15 @@ plugin can read a `$.state` value, which gives it nothing it could not read from
 Under `plansFolder` `".alfred-mods"` ([The fields](#the-fields)) the Plan tab and the band's plan line read JSON
 files from `.alfred-mods/`: `plans/<slug>.json` for each plan and `scores/<slug>.json` for each scored output. Any
 skill or tool can write the files. `".alfred"` reads Alfred Code's plan folders instead, and `"default"` reads none.
+
+The Plan tab header gives the steps' `est` sum, the time `worked` and the forecast:
+`Plan · Token refresh   3/5 · est 1h 20m · 1h 12m worked · ≈1h 42m total · ≈30m left (×1.2)`. `worked` is working time,
+the same clock as the step times. A step in progress shows its time left, `⟳ S4 Update interceptor   12m of ≈24m ·
+≈12m left   est 20m`, and the Now tab's PLAN rows show it too, `⟳ S4 Update interceptor   12m of ≈24m · ≈12m left`. A
+step past its forecast shows `over by Nm` in the warning colour. A step with no estimate has no time left, and a plan
+with no estimate has no `est`. Where the pane is narrow the time left goes first. In `default`, once 3 tasks are done,
+each open task gets their mean time: `Plan · Tasks 3/5 · 12m worked · ≈20m total · ≈8m left (mean of 3 done)`. Before
+3 are done the rows are as before. The band's plan row is unchanged.
 
 With the field unset the mod reads three roots, `.alfred-mods`, `.claude/session-inspector` and `.alfred/alfred-mods`,
 in that order. A name held in more than one root shows its newest file; on a tie, the earlier root. A choice made
