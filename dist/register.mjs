@@ -3485,22 +3485,30 @@ function scoreLines(scoresView2) {
   out.push(...findingRows("open:", open));
   return out;
 }
+function planHeader(view, columns) {
+  const forms = [headerOf(view, true, true), headerOf(view, false, true), headerOf(view, false, false)];
+  return forms.find((form) => widthOf(form) <= columns) ?? forms[forms.length - 1] ?? [];
+}
+function headerOf(view, hasWorked, hasEst) {
+  const head = [{ text: "Plan", bold: true, tone: "plan" }, { text: ` \xB7 ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }];
+  const isBare = isTasks(view) && view.meanDone === null;
+  const est = view.estMs === null || !hasEst ? "" : ` \xB7 est ${minutesText(view.estMs)}`;
+  const worked = hasWorked ? ` \xB7 ${minutesText(view.workedMs)} worked` : "";
+  if (view.isFinished) head.push({ text: `${est} \xB7 done in ${minutesText(view.workedMs)}` });
+  else if (hasLeft(view)) {
+    head.push({ text: `${est}${worked} \xB7 \u2248${minutesText(view.totalMs)} total \xB7 \u2248${minutesText(view.leftMs)} left` });
+    if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: "dim" });
+    else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (\xD7${ratioText(view.ratio)})` } : { text: " (uncalibrated)", tone: "dim" });
+  } else if (!isBare) head.push({ text: `${est}${worked}` });
+  if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` \xB7 ${view.unestimated} without an estimate`, tone: "dim" });
+  return head;
+}
 function planLines(view, scoresView2, options, plansDir) {
   const out = [];
   const empty = plansDir === null ? `No task list this session - ${NO_PLAN_FILES_READ}` : `No plan file in ${plansDir}/, and no task list this session.`;
   if (view === null) out.push([{ text: empty, tone: "dim" }]);
   else {
-    const head = [{ text: "Plan", bold: true, tone: "plan" }, { text: ` \xB7 ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }];
-    const isBare = isTasks(view) && view.meanDone === null;
-    const est = view.estMs === null ? "" : ` \xB7 est ${minutesText(view.estMs)}`;
-    if (view.isFinished) head.push({ text: `${est} \xB7 done in ${minutesText(view.workedMs)}` });
-    else if (hasLeft(view)) {
-      head.push({ text: `${est} \xB7 ${minutesText(view.workedMs)} worked \xB7 \u2248${minutesText(view.totalMs)} total \xB7 \u2248${minutesText(view.leftMs)} left` });
-      if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: "dim" });
-      else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (\xD7${ratioText(view.ratio)})` } : { text: " (uncalibrated)", tone: "dim" });
-    } else if (!isBare) head.push({ text: `${est} \xB7 ${minutesText(view.workedMs)} worked` });
-    if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` \xB7 ${view.unestimated} without an estimate`, tone: "dim" });
-    out.push(head);
+    out.push(planHeader(view, options.columns));
     if (options.invalid) out.push([{ text: "plan file invalid: showing the last good read", tone: "warn" }]);
     out.push(...stepRows(view.rows, "", true, options.columns));
     for (const note of view.planNotes) out.push([{ text: "\u270E ", tone: "plan" }, { text: `'${fitLine(note, 200)}'` }]);

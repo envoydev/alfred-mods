@@ -243,6 +243,30 @@ function scoreLines(scoresView: ScoresView): Line[] {
   return out
 }
 
+// The Plan tab's header: 'Plan · Token refresh 3/5 · est 1h 20m · 12m worked · ≈35m total · ≈23m left (×1.2)'. Wider than
+// `columns`, it drops ' · <worked> worked', then ' · est <m>', so the time left stays; the shortest form is then cut by the
+// draw as it is.
+function planHeader(view: PlanView, columns: number): Line {
+  const forms = [headerOf(view, true, true), headerOf(view, false, true), headerOf(view, false, false)]
+  return forms.find(form => widthOf(form) <= columns) ?? forms[forms.length - 1] ?? []
+}
+
+function headerOf(view: PlanView, hasWorked: boolean, hasEst: boolean): Line {
+  const head: Line = [{ text: 'Plan', bold: true, tone: 'plan' }, { text: ` · ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }]
+  // A task list with fewer than 3 done has nothing to add; every other plan names its estimate and time worked
+  const isBare = isTasks(view) && view.meanDone === null
+  const est = view.estMs === null || !hasEst ? '' : ` · est ${minutesText(view.estMs)}`
+  const worked = hasWorked ? ` · ${minutesText(view.workedMs)} worked` : ''
+  if (view.isFinished) head.push({ text: `${est} · done in ${minutesText(view.workedMs)}` })
+  else if (hasLeft(view)) {
+    head.push({ text: `${est}${worked} · ≈${minutesText(view.totalMs)} total · ≈${minutesText(view.leftMs)} left` })
+    if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: 'dim' })
+    else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (×${ratioText(view.ratio)})` } : { text: ' (uncalibrated)', tone: 'dim' })
+  } else if (!isBare) head.push({ text: `${est}${worked}` })
+  if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` · ${view.unestimated} without an estimate`, tone: 'dim' })
+  return head
+}
+
 // The Plan tab (Decision 20): the header, a row per step with your notes beneath, the overhead, the scores, the age of
 // the last update (amber when stale) and the other plans
 export function planLines(
@@ -254,18 +278,7 @@ export function planLines(
   const empty = plansDir === null ? `No task list this session - ${NO_PLAN_FILES_READ}` : `No plan file in ${plansDir}/, and no task list this session.`
   if (view === null) out.push([{ text: empty, tone: 'dim' }])
   else {
-    const head: Line = [{ text: 'Plan', bold: true, tone: 'plan' }, { text: ` · ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }]
-    // A task list with fewer than 3 done has nothing to add; every other plan names its estimate and time worked
-    const isBare = isTasks(view) && view.meanDone === null
-    const est = view.estMs === null ? '' : ` · est ${minutesText(view.estMs)}`
-    if (view.isFinished) head.push({ text: `${est} · done in ${minutesText(view.workedMs)}` })
-    else if (hasLeft(view)) {
-      head.push({ text: `${est} · ${minutesText(view.workedMs)} worked · ≈${minutesText(view.totalMs)} total · ≈${minutesText(view.leftMs)} left` })
-      if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: 'dim' })
-      else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (×${ratioText(view.ratio)})` } : { text: ' (uncalibrated)', tone: 'dim' })
-    } else if (!isBare) head.push({ text: `${est} · ${minutesText(view.workedMs)} worked` })
-    if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` · ${view.unestimated} without an estimate`, tone: 'dim' })
-    out.push(head)
+    out.push(planHeader(view, options.columns))
     if (options.invalid) out.push([{ text: 'plan file invalid: showing the last good read', tone: 'warn' }])
     out.push(...stepRows(view.rows, '', true, options.columns))
     for (const note of view.planNotes) out.push([{ text: '✎ ', tone: 'plan' }, { text: `'${fitLine(note, 200)}'` }])

@@ -1067,7 +1067,7 @@ The Plan tab header gives the steps' `est` sum, the time `worked` and the foreca
 the same clock as the step times. A step in progress shows its time left, `⟳ S4 Update interceptor   12m of ≈24m ·
 ≈12m left   est 20m`, and the Now tab's PLAN rows show it too, `⟳ S4 Update interceptor   12m of ≈24m · ≈12m left`. A
 step past its forecast shows `over by Nm` in the warning colour. A step with no estimate has no time left, and a plan
-with no estimate has no `est`. Where the pane is narrow the time left goes first. In `default`, once 3 tasks are done,
+with no estimate has no `est`. Where the pane is narrow the time left goes first in a step row, and a header too wide drops `worked`, then `est`, before it is cut. In `default`, once 3 tasks are done,
 each open task gets their mean time: `Plan · Tasks 3/5 · 12m worked · ≈20m total · ≈8m left (mean of 3 done)`. Before
 3 are done the rows are as before. The band's plan row is unchanged.
 

@@ -346,9 +346,9 @@ Build the mods ▰▰▰▰▰ done ✓ in 27m
 
 ```text
 [Now]  Usage  Agents  Tools  Cache  Timeline  Plan                         ● live
-PLAN   Token refresh · 3/5 · ≈30m left of ≈1h 37m
+PLAN   Token refresh · 3/5 · ≈30m left of ≈1h 42m
   ✓ S3 Migration with rollback                done in 12m
-  ⟳ S4 Update interceptor                     12m of ≈24m
+  ⟳ S4 Update interceptor                     12m of ≈24m · ≈12m left
   · S5 E2E tests                              ≈18m
 AGENTS 2 running
   ⟳ Explore [haiku ◑ medium] ▸ Grep 'AuthService' in src/   ctx ▱▱▱▱▱ 17%
@@ -439,12 +439,12 @@ than the table (61 cells, 65 with the estimate) leaves out `you` and draws the r
 counts.
 
 ```text
-Plan · Token refresh              3/5 · ≈1h 37m total · ≈30m left (×1.2)
+Plan · Token refresh   3/5 · est 1h 20m · 1h 12m worked · ≈1h 42m total · ≈30m left (×1.2)
 ✓ S1 Add refresh endpoint                      done in 18m   est 15m
 ✓ S2 Rotate tokens   ✎ your note integrated    done in 25m   est 20m
      'Use sliding expiry, not fixed 15 min'
 ✓ S3 Migration with rollback                   done in 12m   est 10m
-⟳ S4 Update interceptor                        12m of ≈24m   est 20m
+⟳ S4 Update interceptor                        12m of ≈24m · ≈12m left   est 20m
 · S5 E2E tests                                       ≈18m    est 15m
 
 Scores   R1 68 → R2 81 ▲13   (scale 100)
