@@ -92,10 +92,10 @@ for (const surface of SURFACES) {
 
     const lines = await planTab($, surface)
     for (const want of [
-      'Plan · Token refresh   3/5 · ≈1h 42m total · ≈30m left (×1.2)',
+      'Plan · Token refresh   3/5 · est 1h 20m · 1h 12m worked · ≈1h 42m total · ≈30m left (×1.2)',
       '✓ S2 Rotate tokens   ✎ your note integrated   done in 24m   est 20m',
       "     'Use sliding expiry, not fixed 15 min'",
-      '⟳ S4 Update interceptor   12m of ≈24m   est 20m',
+      '⟳ S4 Update interceptor   12m of ≈24m · ≈12m left   est 20m',
       '· S5 E2E tests   ≈18m   est 15m',
       'Overhead  6m',
       'Scores   R1 68 → R2 81 ▲13   (scale 100)',
@@ -162,7 +162,7 @@ for (const surface of SURFACES) {
     await $.turn.start({ text: 'q', turnId: 't1' })
     await clock.advance(60_000)
 
-    expect(await planTab($, surface)).toContain(fold('⟳ S4 Update interceptor   13m of ≈24m   est 20m'))
+    expect(await planTab($, surface)).toContain(fold('⟳ S4 Update interceptor   13m of ≈24m · ≈11m left   est 20m'))
   })
 
   test(`a plan left running by an earlier session keeps out of line 1 (${surface})`, { timeoutMs: 15_000 }, async ($, on) => {
@@ -171,7 +171,7 @@ for (const surface of SURFACES) {
     expect((await rows(await band($, surface, true)))[0]).toBe(`${ACCOUNT}⟳ Turn 1 · 0:00`)
     await inspect($, 'plan')
     const ui = await pane($, surface)
-    expect((await rows(ui)).map(fold)).toContain('Plan · Token refresh 3/5 · ≈1h 42m total · ≈30m left (×1.2)')
+    expect((await rows(ui)).map(fold)).toContain('Plan · Token refresh 3/5 · est 1h 20m · 1h 12m worked · ≈1h 42m total · ≈30m left (×1.2)')
     expect(await colorOf(ui, /^last update/)).not.toBe('warning')
     await clock.advance(13 * MIN)
     expect((await rows(ui)).map(fold)).toContain('last update 21m ago')
@@ -242,7 +242,7 @@ for (const surface of SURFACES) {
     const lines = (await rows(await pane($, surface))).map(fold)
     const order = [
       'PLAN   Token refresh · 3/5 · ≈30m left of ≈1h 42m', '  ✓ S3 Migration with rollback   done in 12m',
-      '  ⟳ S4 Update interceptor   12m of ≈24m', '  · S5 E2E tests   ≈18m',
+      '  ⟳ S4 Update interceptor   12m of ≈24m · ≈12m left', '  · S5 E2E tests   ≈18m',
     ].map(want => lines.indexOf(fold(want)))
     expect(order.every(i => i >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
