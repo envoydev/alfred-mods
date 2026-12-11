@@ -211,9 +211,9 @@ test("the task list's open tasks forecast the mean of 3 done", () => {
 })
 
 test("the task list's open tasks forecast the mean of 3 done and the time left keeps the unrounded mean", () => {
-  const view = taskView([item('1', 'completed', 3), item('2', 'completed', 4), item('3', 'completed', 4), item('4', 'in_progress'), item('5', 'pending')], {})
-  expect(view.rows.filter(r => r.step.status !== 'done').map(r => r.forecastMs)).toEqual([220000, 220000])
-  expect(view.leftMs).toBe(440000)
+  const tasks = taskView([item('1', 'completed', 3), item('2', 'completed', 4), item('3', 'completed', 4), item('4', 'in_progress'), item('5', 'pending')], {})
+  expect(tasks.rows.filter(r => r.step.status !== 'done').map(r => r.forecastMs)).toEqual([220000, 220000])
+  expect(tasks.leftMs).toBe(440000)
   const odd = taskView([{ ...item('1', 'completed'), workedMs: 1 }, { ...item('2', 'completed'), workedMs: 1 }, { ...item('3', 'completed'), workedMs: 2 }, item('4', 'pending'), item('5', 'pending')], {})
   expect(odd.rows.slice(3).map(r => r.forecastMs)).toEqual([1, 1])
   expect(odd.leftMs).toBe(3)
