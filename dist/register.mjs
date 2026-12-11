@@ -2576,7 +2576,7 @@ function planView(plan, times2, overheadMs, liveMs, now) {
   const lastFinished = finishedRows.reduce((last, row2) => last === null || (row2.step.doneAt ?? -Infinity) >= (last.step.doneAt ?? -Infinity) ? row2 : last, null);
   const isRunning = rows.some((row2) => row2.step.status === "in_progress");
   const stale = plan.updatedAt === null ? null : now - plan.updatedAt;
-  const estimated = plan.steps.filter((step) => step.status !== "skipped" && step.estimateMin !== null);
+  const estimates = plan.steps.flatMap((step) => step.status !== "skipped" && step.estimateMin !== null ? [step.estimateMin] : []);
   return {
     title: plan.title,
     finished: finishedRows.length,
@@ -2597,7 +2597,7 @@ function planView(plan, times2, overheadMs, liveMs, now) {
     isAwaiting: plan.approvedAt === null,
     staleMs: isRunning && stale !== null && stale > STALE_MS ? stale : null,
     planNotes: notes(null),
-    estMs: estimated.length === 0 ? null : estimated.reduce((total, step) => total + step.estimateMin * MINUTE_MS, 0),
+    estMs: estimates.length === 0 ? null : estimates.reduce((total, minutes) => total + minutes * MINUTE_MS, 0),
     meanDone: null
   };
 }
@@ -2657,14 +2657,14 @@ function taskView(items, liveMs) {
     isShared: false,
     notes: []
   }));
-  const finishedRows = baseRows.filter((row2) => row2.step.status === "done");
-  const isForecast = finishedRows.length >= 3;
-  const meanMs = isForecast ? Math.round(finishedRows.reduce((total, row2) => total + row2.actualMs, 0) / finishedRows.length) : null;
+  const done = baseRows.filter((row2) => row2.step.status === "done");
+  const isForecast = done.length >= 3;
+  const unroundedMeanMs = isForecast ? done.reduce((total, row2) => total + row2.actualMs, 0) / done.length : null;
+  const meanMs = unroundedMeanMs === null ? null : Math.round(unroundedMeanMs);
   const rows = baseRows.map((row2) => meanMs === null || row2.step.status === "done" ? row2 : { ...row2, forecastMs: meanMs });
-  const done = rows.filter((row2) => row2.step.status === "done");
   const open = rows.filter((row2) => row2.step.status !== "done");
   const workedMs = rows.reduce((total, row2) => total + row2.actualMs, 0);
-  const leftMs = done.length >= 3 ? Math.round(done.reduce((total, row2) => total + row2.actualMs, 0) / done.length * open.length) : 0;
+  const leftMs = unroundedMeanMs === null ? 0 : Math.round(unroundedMeanMs * open.length);
   return {
     title: "Tasks",
     finished: done.length,

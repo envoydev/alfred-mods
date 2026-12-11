@@ -210,6 +210,15 @@ test("the task list's open tasks forecast the mean of 3 done", () => {
   expect(view().meanDone).toBe(null)
 })
 
+test("the task list's open tasks forecast the mean of 3 done and the time left keeps the unrounded mean", () => {
+  const view = taskView([item('1', 'completed', 3), item('2', 'completed', 4), item('3', 'completed', 4), item('4', 'in_progress'), item('5', 'pending')], {})
+  expect(view.rows.filter(r => r.step.status !== 'done').map(r => r.forecastMs)).toEqual([220000, 220000])
+  expect(view.leftMs).toBe(440000)
+  const odd = taskView([{ ...item('1', 'completed'), workedMs: 1 }, { ...item('2', 'completed'), workedMs: 1 }, { ...item('3', 'completed'), workedMs: 2 }, item('4', 'pending'), item('5', 'pending')], {})
+  expect(odd.rows.slice(3).map(r => r.forecastMs)).toEqual([1, 1])
+  expect(odd.leftMs).toBe(3)
+})
+
 test('the task tools keep the task list', () => {
   const created = tasksAfter([], 'TaskCreate', { subject: 'Write tests' }, { task: { id: '1', subject: 'Write tests' } })
   expect(created).toEqual([{ id: '1', subject: 'Write tests', status: 'pending', workedMs: 0 }])
