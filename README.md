@@ -825,8 +825,8 @@ A call a hook blocked names the hook's script, `⊘ blocked by guard.js: …`, a
 under `Blocked by hooks`.
 
 An administrator's managed plugin can send events on past the plugins you install, and Claude Code then tells the
-model, once per event and conversation, and again after a compaction or a resume, `alfred-mods: its classic.SessionStart hook was skipped. "<plugin>" runs first
-and sent the event on past it.` One did so for nine of the mod's hooks: `classic.SessionStart`,
+model, once per event and conversation, and again after a resume (a compaction alone repeats none; measured on Claude Code
+2.1.345), `alfred-mods: its classic.SessionStart hook was skipped. "<plugin>" runs first and sent the event on past it.` One did so for nine of the mod's hooks: `classic.SessionStart`,
 `classic.UserPromptSubmit`, `classic.PostToolUse`, `classic.PermissionRequest`, `classic.PostToolUseFailure`,
 `classic.PermissionDenied` and `skill.prompt`, and after a `/model`, `classic.PreModelSwitch` and
 `classic.PostModelSwitch`. Claude Code's documentation names a tenth, the compaction hook `session.compact`: where its
