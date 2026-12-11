@@ -19,7 +19,9 @@ State one line before anything else: `Size: <trivial|spike|bounded|architectural
 
 - trivial - no behaviour a test would see: a typo, a comment, formatting, a rename inside one file. It just gets
   made (`.claude/rules/execution.md`), its covering check runs, done. Anything that adds or changes behaviour - a new
-  flag, option, output or branch - is at least bounded, however short the request.
+  flag, option, output or branch - is at least bounded, however short the request. Wording in a skill, rule, agent
+  or hook prompt that changes what a run does is behaviour too, so it is at least bounded - though skills have no
+  tests. A typo or a formatting fix in one stays trivial.
 - spike, bounded, architectural - load superpowers:brainstorming next and take its path for this size: a spike has its question
   and probe approved first, then ends in an answer and keeps nothing in the tree - a spike branch that holds commits
   is left and named, as the `cleanup` rule says; a bounded change gets an in-chat design,
@@ -36,18 +38,27 @@ things in the code for the other three.
 - State them under the size line: `Models: session <this session's model> - plan <m>, review <m>, implement <m>,
   search <m>`. When this session's model is not the plan model, add that the spec and every decision made here are
   this session's model's work, not the plan model's, and that `/model` before the spec changes that - then go on.
-- They are what the settings select, not what this session runs on: a session cannot change its own model. A step
-  whose model is this session's own runs here; any other is dispatched to an agent with that `model` - or, where no
-  dispatch is available, runs here and the close says so.
+- A step runs on its set model - plan, review, implement or search - not on what this session runs on. A session
+  cannot change its own model. The plan model also runs a plan revision, and the implement model also runs the fix
+  pass of step 7. A step runs here only where one of these holds, and the close names which:
+  1. this session's model is the set model;
+  2. no dispatch is available - the harness has no agent tool, or two dispatches in a row failed;
+  3. the step is the spec, or a bounded change's in-chat design;
+  4. the step is a search whose target is known - a few reads of named files, or one grep;
+  5. the step is the build, and its size is trivial.
+
+  Size, cost, speed and 'small' are no other exception - a bounded prose change included. Every other step is
+  dispatched to an agent with that `model`. One exception to reason 1: the grade (steps 2 and 4) and the review
+  (step 7) always go to a fresh agent with the review model, even when this session runs on it. The grader seat and
+  a fresh review each need a new context.
 - A dispatched agent cannot see this conversation. Its brief carries the files it works from - the approved spec,
   the plan, this repo's `AGENTS.md` - and names what it returns; its result is read before the next step.
-- The spec is always written here, whatever the plan model: brainstorming is a conversation with the user, and an
-  agent cannot hold one.
+- The spec and an in-chat design are written here, whatever the plan model: brainstorming is a conversation with the
+  user, and an agent cannot hold one.
 - A wide search - where a thing is defined, what calls it, how a pattern is used across the code - goes to a
   read-only search agent (`Explore` where the harness has one) with `model:` the search model, asked for paths with
   line numbers and one line on each, never a judgment on the design. Read the lines it points at before deciding
-  anything on them: the search model finds, the step's own model decides. A lookup whose target is known - a named
-  file, one grep - is done here, and so is every search where no dispatch is available.
+  anything on them: the search model finds, the step's own model decides.
 
 ## The steps
 
@@ -57,12 +68,16 @@ things in the code for the other three.
    off, the user approves it and is notified that the run waits, under `auto-run` too; on, the run approves it and
    the score path is reported in place of the ask.
 4. Plan - superpowers:writing-plans writes `docs/superpowers/plans/<date>-<topic>.md` from the approved spec, on the
-   plan model; grade it to the pass score; approval as in step 3.
-5. Build - on the implement model. superpowers:executing-plans when this session runs on it (one context,
-   cheapest); otherwise superpowers:subagent-driven-development, each implementer dispatched with that `model`. Also
-   subagent-driven when the user asks for a gate per task, or when all of `execution.md`'s Mode conditions hold; with
-   superpowers:test-driven-development throughout. The ledger is `docs/superpowers/sdd/<plan basename>/progress.md`.
-   A build from an approved plan file publishes its progress as 'The plan file' below says.
+   plan model, a revision too; grade it to the pass score; approval as in step 3.
+5. Build - on the implement model, under the rule in 'The four models'. superpowers:executing-plans when this
+   session runs on it (one context, cheapest); otherwise superpowers:subagent-driven-development, each implementer
+   dispatched with that `model`. Also subagent-driven when the user asks for a gate per task, or when all of
+   `execution.md`'s Mode conditions hold; with superpowers:test-driven-development throughout. The ledger is
+   `docs/superpowers/sdd/<plan basename>/progress.md`. A build from an approved plan file publishes its progress and keeps
+   its `## Time` section, as 'The plan file' and 'The Time section' below say. A bounded change built from an in-chat
+   design, with no plan file, is dispatched to one
+   implementer agent on the implement model, unless this session runs on it - then it runs here, by reason 1. The
+   brief carries the approved design, the files it may edit, the checks, and the report it returns.
 6. Checks, in the tiers of `execution.md`:
    - per batch: `npm test` (the `*.test.ts` tests for the hooks changed, written first) and `npm run validate`;
    - when the change hooks or draws something, a `claude --plugin-dir .` session in a scratch project under an isolated
@@ -70,8 +85,8 @@ things in the code for the other three.
    - the Done-when checks of the brief's phase the change belongs to.
 
    House voice holds in every file written (single dashes, single quotes in prose). A case not run is reported NOT RUN.
-7. Review - one fresh review of the whole branch on the review model, one fix pass (each fix RED then GREEN), minors deferred to
-   the ledger.
+7. Review - one fresh review of the whole branch on the review model, one fix pass on the implement
+   model (each fix RED then GREEN), minors deferred to the ledger.
 8. Commit - one commit per plan task as its commit step says, else one commit for the change; by pathspec,
    its message with no trace of the agent (`.claude/rules/commits.md`). A run the session loaded by itself - no `/solve-task`, no ask for this flow in the user's words - has
    no word for a commit: before its first one, in whichever step it falls, it asks once (AskUserQuestion: 'Commit
@@ -99,11 +114,16 @@ alfred-mods reads the plan's progress from a file (its README, 'Plan and score f
 - `changes[]` starts with `{ at, kind: 'created', source: 'claude' }`. Text the user gives to fold into the plan
   changes the affected steps and adds `{ at, kind: 'integrated', source: 'user', step, note }`, the note their words
   in 200 characters or fewer. Give `step` the step id when the text is about one step, else leave it out.
-- Always rewrite the whole file with the Write tool and update `updatedAt`. Never patch it with Edit. A root that
-  changed mid-build changes the path only: the steps and `changes[]` carry on.
+- Always rewrite the whole JSON plan file with the Write tool and update `updatedAt`. Never patch that file with Edit.
+  A root that changed mid-build changes the path only: the steps and `changes[]` carry on.
 - Every subagent dispatched on a task - implementer, reviewers, fix passes - carries the two lines `plan: <slug>` and
   `task: <step id>` in its prompt.
-- A run with no plan file - a bounded change built from an in-chat design - writes no plan file.
+- A prompt run is `/solve-task` on a prompt file. Where it writes a plan (step 4), it uses that plan's file, document
+  and ledger: the prompt's parts are not a second plan. Where it writes no plan, the prompt's steps are the build.
+  The run then writes the plan file from those steps, one step each, with the same estimate rule. The prompt file is
+  its plan: the slug is the file's basename by the Slug rule above, and the ledger is
+  `docs/superpowers/sdd/<prompt basename>/progress.md`. Its `## Time` section goes in that ledger, as 'The Time
+  section' says. A bounded change built from an in-chat design writes no plan file.
 - The file is a view, never a gate: a write the permission mode denies is skipped, the build goes on, and the close
   says so.
 
@@ -116,11 +136,70 @@ alfred-mods reads the plan's progress from a file (its README, 'Plan and score f
   "changes": [ { "at": "2026-10-27T13:05:00Z", "kind": "created", "source": "claude" } ] }
 ```
 
+## The Time section
+
+The plan document keeps a `## Time` section after its header block and before its first task. It ends with its own
+closing `---` line. Make it at the first step start. Before then there is no section: a re-estimate or a change only
+updates the plan file. After that, refresh it at each plan-file write: a step start, a step done or skipped, a
+re-estimate and an integrated change.
+
+- At the first step start, insert the section after the header block with one Edit. The first write adds the closing
+  `---` line. Then refresh it as below.
+- A prompt run with no plan of its own has no plan document. Its section goes at the top of the ledger, made at the
+  first step start too. Where no ledger exists yet, Write it with the section. Never put the section in the user's
+  prompt file.
+- Refresh it with one Edit. The old text is the whole section, from `## Time` through its closing `---` line. Change
+  nothing else in the document.
+- If the Edit fails, Read the document again and repeat it once. After a second failure the section stays stale, and
+  the close says so.
+- Columns: `Step | Estimate | Spent (wall clock) | Left (wall clock) | State`. One row per step, then a Total row.
+- Estimate: the step's `estimateMin` now. Total: the sum over the steps not skipped.
+- Spent: `doneAt` minus `startedAt` for a done step. For a running step, the write time minus `startedAt`. Before
+  the start, `-`. Total: the sum.
+- If the run waited for the user during a step - a question, an approval or a permission prompt it saw - write
+  `(waited)` after its Spent figure. The ratio leaves that step out.
+- Ratio: the Spent sum over the Estimate sum of the done steps with no `(waited)`, from 2 such steps. Before that
+  it is 1.
+- Left: `-` for a done or skipped step. A pending step: Estimate times the ratio. A running step: its forecast
+  (Estimate times the ratio) minus its Spent. Past the forecast, write `over by <Spent minus forecast>`, with no `≈`.
+  An `over by` figure adds 0 to the Total. Total: the sum of the other Left figures. Each of them carries `≈`.
+- State: `done`, `in progress`, `pending` or `skipped`. The Total row gives `<done>/<steps not skipped> done`.
+- Write minutes as `45m`, `1h 5m`, `1h`, and under a minute as `<1m`, as the alfred-mods Plan tab does. Round each
+  minute figure to the nearest minute.
+- Under the table, one line: `Ratio ×<r> from <n> done steps.` Show `<r>` to 1 decimal, as the alfred-mods Plan tab
+  does. Compute with the unrounded ratio. Before the ratio is live, write `Ratio uncalibrated -
+  estimates as written.` Then the note that Spent and Left are wall clock and the alfred-mods Plan tab shows working
+  time, then `Updated <date time>.`
+- A plan change: an added step gets an estimate and a row. A dropped step stays as `skipped` and leaves the totals.
+  A pending step's Estimate can change. A started step's Estimate stays frozen. Each change adds one line under
+  the table: `- <date time> <what changed>: total <before> → <after>`.
+
+```markdown
+## Time
+
+| Step | Estimate | Spent (wall clock) | Left (wall clock) | State |
+|---|---|---|---|---|
+| T1 Add refresh endpoint | 15m | 20m | - | done |
+| T2 Rotate tokens | 20m | 25m | - | done |
+| T3 Update interceptor | 15m | 9m | ≈10m | in progress |
+| T4 E2E tests | 10m | - | ≈13m | pending |
+| Total | 1h | 54m | ≈23m | 2/4 done |
+
+Ratio ×1.3 from 2 done steps. Spent and Left are wall clock; the alfred-mods Plan tab shows working time. Updated
+2026-12-11 14:22.
+
+- 2026-12-11 14:05 T4 re-estimated 15m → 10m: total 1h 5m → 1h
+
+---
+```
+
 ## The close
 
-`execution.md`'s close, then one line per step with the model it actually ran on (`here - <this session's model>`,
-or the dispatched model) and one for the searches, then 'Rulings I made' and 'Deferred minors' from the ledger, and
-`auto-run`'s close when it is on.
+`execution.md`'s close, then one line each for the spec, grade, plan, build, review, fix pass and searches, then
+'Rulings I made' and 'Deferred minors' from the ledger, and `auto-run`'s close when it is on. A line reads
+`<step> - <model> - as set` or `<step> - <model> - not as set: <the allowed reason>`. The reason is one of the five in
+'The four models'. A line with no allowed reason is a broken rule: it reads `<step> - <model> - broken rule: <the
+reason given>`, and the close's mode line says so too.
 
 ## Not here
 

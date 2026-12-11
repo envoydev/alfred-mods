@@ -6,6 +6,8 @@ import { MINUTE_MS, NO_PLAN_FILES_READ } from './constants'
 import type { Finding, PlanView, Scores, ScoresView, StepRow, StepStatus } from './types'
 
 const NOTE = '✎ your note integrated'
+// The least width a step's title keeps beside its time and estimate
+const MIN_TITLE_ROOM = 12
 
 const GLYPH: Record<StepStatus, Seg> = {
   done: { text: '✓', tone: 'ok' }, in_progress: { text: '⟳', bold: true }, pending: { text: '·', tone: 'dim' },
@@ -105,27 +107,41 @@ export function narrowPlan(view: PlanView, agents: number): Line {
   return agents > 0 ? [head, { text: ` · ${agentCount(agents)}` }] : [head]
 }
 
-// 'done in 24m', '12m of ≈24m', '≈18m', with 'shared' after a shared step's time
-function timeOf(row: StepRow): string {
+// A row's time: `time`, then `over` for a running step past its forecast, the part drawn in the warn tone
+type RowTime = { time: string; over: string }
+
+// A running step with a forecast shows its time left
+const showsLeft = (row: StepRow): boolean => row.step.status === 'in_progress' && row.forecastMs !== null
+
+// 'done in 24m', '12m of ≈24m', '≈18m', with 'shared' after a shared step's time; a running step with a forecast adds
+// ' · ≈12m left', or ' · ' and the over part 'over by 6m' once it is past its forecast
+function timeOf(row: StepRow, withLeft: boolean): RowTime {
   const step = row.step
   const forecast = row.forecastMs === null ? null : `≈${minutesText(row.forecastMs)}`
   const time = step.status === 'done' ? (row.actualMs > 0 ? `done in ${minutesText(row.actualMs)}` : 'done')
     : step.status === 'skipped' ? 'skipped'
     : step.status === 'in_progress' || row.actualMs > 0 ? `${minutesText(row.actualMs)}${forecast === null ? '' : ` of ${forecast}`}`
     : forecast ?? ''
-  return row.isShared && time !== '' ? `${time} shared` : time
+  const shared = row.isShared && time !== '' ? `${time} shared` : time
+  if (!withLeft || row.forecastMs === null || step.status !== 'in_progress') return { time: shared, over: '' }
+  if (row.actualMs > row.forecastMs) return { time: `${shared} · `, over: `over by ${minutesText(row.actualMs - row.forecastMs)}` }
+  return { time: `${shared} · ≈${minutesText(row.forecastMs - row.actualMs)} left`, over: '' }
 }
 
 // A row per step in columns: glyph, id and title with ✎ when a note of yours names it, the time, and the estimate.
-// Wider than `columns`, the titles are cut and the mark is ✎ alone, so the time and estimate stay in view.
-function stepRows(rows: StepRow[], indent: string, withEstimate: boolean, columns: number): Line[] {
-  const times = rows.map(timeOf)
+// Wider than `columns`, the titles are cut and the mark is ✎ alone, so the time and estimate stay in view. Where the
+// time left would leave a title under 12 columns, the rows are drawn again without it.
+function stepRows(rows: StepRow[], indent: string, withEstimate: boolean, columns: number, withLeft = true): Line[] {
+  const parts = rows.map(row => timeOf(row, withLeft))
+  const times = parts.map(part => part.time + part.over)
   const timeWidth = Math.max(0, ...times.map(text => text.length))
   const ests = rows.map(row => (withEstimate && row.step.estimateMin !== null ? `est ${minutesText(row.step.estimateMin * MINUTE_MS)}` : ''))
   const rights = rows.map((_, i) => (ests[i] === '' ? times[i] ?? '' : `${(times[i] ?? '').padEnd(timeWidth)}   ${ests[i] ?? ''}`))
   const rightWidth = Math.max(0, ...rights.map(text => text.length))
   const natural = rows.map(row => `${fitLine(row.step.id, 12)} ${fitLine(row.step.title, 60)}`.length + (row.notes.length > 0 ? NOTE.length + 3 : 0))
-  const room = Math.max(12, columns - indent.length - 2 - (rightWidth > 0 ? rightWidth + 3 : 0))
+  const roomBeforeClamp = columns - indent.length - 2 - (rightWidth > 0 ? rightWidth + 3 : 0)
+  if (withLeft && roomBeforeClamp < MIN_TITLE_ROOM && rows.some(showsLeft)) return stepRows(rows, indent, withEstimate, columns, false)
+  const room = Math.max(MIN_TITLE_ROOM, roomBeforeClamp)
   const isTight = Math.max(0, ...natural) > room
   const mark = isTight ? '✎' : NOTE
   const lefts = rows.map(row => {
@@ -141,13 +157,16 @@ function stepRows(rows: StepRow[], indent: string, withEstimate: boolean, column
     if (row.notes.length > 0) line.push({ text: isTight ? ' ' : '   ' }, { text: mark, tone: 'plan' })
     // The time and estimate start at one column: the gap a margin, the time a cell as wide as the longest
     const gap = leftWidth - (widths[i] ?? 0) + 3
-    const time = times[i] ?? ''
+    const { time, over } = parts[i] ?? { time: '', over: '' }
     const est = ests[i] ?? ''
+    // The over part is its own warn segment, so the cell is padded by hand after it
+    const timeSegs = (): Line => (over === '' ? [{ text: time, width: timeWidth }]
+      : [{ text: time }, { text: over, tone: 'warn' }, { text: ' '.repeat(timeWidth - time.length - over.length) }])
     if (est !== '') {
       line.push({ text: ' '.repeat(gap) })
-      if (timeWidth > 0) line.push({ text: time, width: timeWidth })
+      if (timeWidth > 0) line.push(...timeSegs())
       line.push({ text: `   ${est}` })
-    } else if (time !== '') line.push({ text: `${' '.repeat(gap)}${time}` })
+    } else if (time !== '') line.push({ text: ' '.repeat(gap) }, ...(over === '' ? [{ text: time }] : [{ text: time }, { text: over, tone: 'warn' } as Seg]))
     out.push(line)
     if (withEstimate) for (const note of row.notes) out.push([{ text: `${indent}     '${fitLine(note, 200)}'` }])
   })
@@ -224,6 +243,30 @@ function scoreLines(scoresView: ScoresView): Line[] {
   return out
 }
 
+// The Plan tab's header: 'Plan · Token refresh 3/5 · est 1h 20m · 12m worked · ≈35m total · ≈23m left (×1.2)'. Wider than
+// `columns`, it drops ' · <worked> worked', then ' · est <m>', so the time left stays; the shortest form is then cut by the
+// draw as it is.
+function planHeader(view: PlanView, columns: number): Line {
+  const forms = [headerOf(view, true, true), headerOf(view, false, true), headerOf(view, false, false)]
+  return forms.find(form => widthOf(form) <= columns) ?? forms[forms.length - 1] ?? []
+}
+
+function headerOf(view: PlanView, hasWorked: boolean, hasEst: boolean): Line {
+  const head: Line = [{ text: 'Plan', bold: true, tone: 'plan' }, { text: ` · ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }]
+  // A task list with fewer than 3 done has nothing to add; every other plan names its estimate and time worked
+  const isBare = isTasks(view) && view.meanDone === null
+  const est = view.estMs === null || !hasEst ? '' : ` · est ${minutesText(view.estMs)}`
+  const worked = hasWorked ? ` · ${minutesText(view.workedMs)} worked` : ''
+  if (view.isFinished) head.push({ text: `${est} · done in ${minutesText(view.workedMs)}` })
+  else if (hasLeft(view)) {
+    head.push({ text: `${est}${worked} · ≈${minutesText(view.totalMs)} total · ≈${minutesText(view.leftMs)} left` })
+    if (view.meanDone !== null) head.push({ text: ` (mean of ${view.meanDone} done)`, tone: 'dim' })
+    else if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (×${ratioText(view.ratio)})` } : { text: ' (uncalibrated)', tone: 'dim' })
+  } else if (!isBare) head.push({ text: `${est}${worked}` })
+  if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` · ${view.unestimated} without an estimate`, tone: 'dim' })
+  return head
+}
+
 // The Plan tab (Decision 20): the header, a row per step with your notes beneath, the overhead, the scores, the age of
 // the last update (amber when stale) and the other plans
 export function planLines(
@@ -235,14 +278,7 @@ export function planLines(
   const empty = plansDir === null ? `No task list this session - ${NO_PLAN_FILES_READ}` : `No plan file in ${plansDir}/, and no task list this session.`
   if (view === null) out.push([{ text: empty, tone: 'dim' }])
   else {
-    const head: Line = [{ text: 'Plan', bold: true, tone: 'plan' }, { text: ` · ${fitLine(view.title, 60)}`, bold: true }, { text: `   ${view.finished}/${view.total}` }]
-    if (view.isFinished) head.push({ text: ` · done in ${minutesText(view.workedMs)}` })
-    else if (hasLeft(view)) {
-      head.push({ text: ` · ≈${minutesText(view.totalMs)} total · ≈${minutesText(view.leftMs)} left` })
-      if (!isTasks(view)) head.push(view.isCalibrated ? { text: ` (×${ratioText(view.ratio)})` } : { text: ' (uncalibrated)', tone: 'dim' })
-    }
-    if (!isTasks(view) && view.unestimated > 0) head.push({ text: ` · ${view.unestimated} without an estimate`, tone: 'dim' })
-    out.push(head)
+    out.push(planHeader(view, options.columns))
     if (options.invalid) out.push([{ text: 'plan file invalid: showing the last good read', tone: 'warn' }])
     out.push(...stepRows(view.rows, '', true, options.columns))
     for (const note of view.planNotes) out.push([{ text: '✎ ', tone: 'plan' }, { text: `'${fitLine(note, 200)}'` }])

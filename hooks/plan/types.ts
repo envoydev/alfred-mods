@@ -23,6 +23,10 @@ export type PlanView = {
   ratio: number; isCalibrated: boolean; unestimated: number; isFinished: boolean; staleMs: number | null; planNotes: string[]
   // Alfred Code's plan before its approval
   isAwaiting: boolean
+  // The estimates of the steps not skipped, summed; null where none has one, and always for the task list
+  estMs: number | null
+  // The task list's done count once 3 or more are done, the mean its open rows forecast; null for a plan file
+  meanDone: number | null
 }
 
 // `shown`: the round whose total is the score, the released one when the writer names it, else the newest;

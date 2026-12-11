@@ -192,6 +192,33 @@ test("the task list's time left is the mean of 3 completed", () => {
   expect(two).toMatchObject({ leftMs: 0, unestimated: 3 })
 })
 
+test("planView's est is the estimates of the steps not skipped", () => {
+  expect(view().estMs).toBe(80 * MIN)
+  expect(view(planOf({ S5: 'skipped' })).estMs).toBe(65 * MIN)
+  const none = planOf(Object.fromEntries(FIVE.steps.map(step => [step.id, { estimateMin: null }])))
+  expect(view(none).estMs).toBe(null)
+  expect(view(none).meanDone).toBe(null)
+})
+
+test("the task list's open tasks forecast the mean of 3 done", () => {
+  const three = taskView([item('1', 'completed', 2), item('2', 'completed', 4), item('3', 'completed', 6), item('4', 'in_progress'), item('5', 'pending')], {})
+  expect(three.rows.map(r => r.forecastMs)).toEqual([null, null, null, 4 * MIN, 4 * MIN])
+  expect(three).toMatchObject({ meanDone: 3, leftMs: 8 * MIN, estMs: null })
+  const two = taskView([item('1', 'completed', 2), item('2', 'completed', 4), item('3', 'in_progress'), item('4', 'pending'), item('5', 'pending')], {})
+  expect(two.rows.map(r => r.forecastMs)).toEqual([null, null, null, null, null])
+  expect(two.meanDone).toBe(null)
+  expect(view().meanDone).toBe(null)
+})
+
+test("the task list's open tasks forecast the mean of 3 done and the time left keeps the unrounded mean", () => {
+  const tasks = taskView([item('1', 'completed', 3), item('2', 'completed', 4), item('3', 'completed', 4), item('4', 'in_progress'), item('5', 'pending')], {})
+  expect(tasks.rows.filter(r => r.step.status !== 'done').map(r => r.forecastMs)).toEqual([220000, 220000])
+  expect(tasks.leftMs).toBe(440000)
+  const odd = taskView([{ ...item('1', 'completed'), workedMs: 1 }, { ...item('2', 'completed'), workedMs: 1 }, { ...item('3', 'completed'), workedMs: 2 }, item('4', 'pending'), item('5', 'pending')], {})
+  expect(odd.rows.slice(3).map(r => r.forecastMs)).toEqual([1, 1])
+  expect(odd.leftMs).toBe(3)
+})
+
 test('the task tools keep the task list', () => {
   const created = tasksAfter([], 'TaskCreate', { subject: 'Write tests' }, { task: { id: '1', subject: 'Write tests' } })
   expect(created).toEqual([{ id: '1', subject: 'Write tests', status: 'pending', workedMs: 0 }])
