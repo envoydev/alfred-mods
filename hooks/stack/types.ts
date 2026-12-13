@@ -1,6 +1,6 @@
 // Alfred Code's status file, as the mod reads it
-import type { FullContext, Stack, StackAutoCompact, StackScorer } from '../../types'
-export type { FullContext, Stack, StackAutoCompact, StackScorer }
+import type { FullContext, ScoringEnd, Stack, StackAutoCompact, StackScorer } from '../../types'
+export type { FullContext, ScoringEnd, Stack, StackAutoCompact, StackScorer }
 
 type StackFields = Omit<Stack, 'state' | 'reason' | 'hasPrompt' | 'readAt'>
 

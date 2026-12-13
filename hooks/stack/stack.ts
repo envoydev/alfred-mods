@@ -5,6 +5,7 @@ import { isRecord } from '../core/guards'
 import { parseStatus } from '../handoff/handoff'
 import type { Line, Seg } from '../core/types'
 import type { Usage } from '../session/types'
+import { SCORING_COUNT_MAX, SCORING_COUNT_MIN, SCORING_END, SCORING_END_WORDS } from '../kit/constants'
 import { FILL_REFUSALS, MAX_TOKENS, MIN_WINDOW, STACK_TOASTS } from './constants'
 import type { FullContext, Runway, Stack, StackAutoCompact, StackRead, StackScorer } from './types'
 
@@ -30,7 +31,9 @@ const autoRunRule: Rule<boolean> = value => typeof value === 'boolean' ? value :
 const scorerRule: Rule<StackScorer | null> = value => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.on !== 'boolean' || !isWhole(value.level, 1, 100) || !isWhole(value.rounds, 1, 10)) return 'bad'
-  return { on: value.on, level: value.level, rounds: value.rounds }
+  // The until-level mode needs `end: 'level'` and a good stall; anything else is the rounds mode, as the stack's own modes line reads it
+  const isLevel = value.end === SCORING_END.level && isWhole(value.stall, SCORING_COUNT_MIN, SCORING_COUNT_MAX)
+  return { on: value.on, level: value.level, rounds: value.rounds, end: isLevel ? SCORING_END.level : SCORING_END.rounds, stall: isLevel ? (value.stall as number) : null }
 }
 const autoCompactRule: Rule<StackAutoCompact | null> = value => {
   if (value === null) return null
@@ -113,10 +116,15 @@ function contextLine(stack: Stack, runway: Runway | null): string | null {
   return `fresh session offered from ${tokensText(stack.resumeAt)}${of}${runway === null ? '' : ` · ctx ${runway.percent}% of it`}`
 }
 
+// What the scoring is set to, as line 3 says it: the level with the rounds, or in the until-level mode with ∞ and its stall
+function scoringDetail(scorer: StackScorer): string {
+  if (scorer.end === SCORING_END.level) return `level ${scorer.level}, ${SCORING_END_WORDS.infinity}, ${SCORING_END_WORDS.stall} ${scorer.stall}`
+  return `level ${scorer.level}, ${scorer.rounds} round${scorer.rounds === 1 ? '' : 's'}`
+}
+
 // Line 3: the modes known, joined
 function modesLine(stack: Stack): string | null {
-  const scorer = stack.scorer === null ? null
-    : stack.scorer.on ? `scoring on (level ${stack.scorer.level}, ${stack.scorer.rounds} round${stack.scorer.rounds === 1 ? '' : 's'})` : 'scoring off'
+  const scorer = stack.scorer === null ? null : stack.scorer.on ? `scoring on (${scoringDetail(stack.scorer)})` : 'scoring off'
   const compact = stack.autoCompact === null ? null
     : !stack.autoCompact.on ? 'auto-compact off' : stack.autoCompact.at === null ? 'auto-compact on' : `auto-compact on (at ${thousands(stack.autoCompact.at)})`
   const parts = [stack.autoRun === null ? null : `auto-run ${stack.autoRun ? 'on' : 'off'}`, compact, scorer].filter((part): part is string => part !== null)

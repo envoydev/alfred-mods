@@ -4,7 +4,7 @@ import { bandLines } from '../../hooks/band/band'
 import { widthOf } from '../../hooks/core/format'
 import { handoffLines } from '../../hooks/handoff/handoff'
 import { STACK_TOASTS } from '../../hooks/stack/constants'
-import { fillReady, fillToast, modelsAgree, parseStack, runwayOf } from '../../hooks/stack/stack'
+import { fillReady, fillToast, modelsAgree, parseStack, runwayOf, stackLines } from '../../hooks/stack/stack'
 import { usageLines } from '../../hooks/inspect/tabs'
 import { lineText } from '../kit'
 import type { BandInput } from '../../hooks/band/types'
@@ -27,7 +27,7 @@ test('a full valid file reads every field', () => {
     state: 'used',
     fields: {
       fullContext: 'fresh-session', model: 'claude-opus-5-5', window: 1000000, resumeAt: 150000, hasNoOffer: false,
-      autoRun: true, scorer: { on: true, level: 80, rounds: 3 }, autoCompact: null, plan: null, updatedAt: Date.parse('2026-10-29T14:03:00Z'), ignoredFields: [],
+      autoRun: true, scorer: { on: true, level: 80, rounds: 3, end: 'rounds', stall: null }, autoCompact: null, plan: null, updatedAt: Date.parse('2026-10-29T14:03:00Z'), ignoredFields: [],
     },
     prompt: PROMPT,
   })
@@ -131,7 +131,7 @@ test("Phase 4's reasons come through", () => {
 // Task 4: the runway
 const STACK: Stack = {
   state: 'used', reason: null, fullContext: 'fresh-session', model: 'claude-opus-5-5', window: 1000000, resumeAt: 150000, hasNoOffer: false,
-  autoRun: true, scorer: { on: true, level: 80, rounds: 3 }, autoCompact: null, plan: null, hasPrompt: true, updatedAt: null, readAt: 0, ignoredFields: [],
+  autoRun: true, scorer: { on: true, level: 80, rounds: 3, end: 'rounds', stall: null }, autoCompact: null, plan: null, hasPrompt: true, updatedAt: null, readAt: 0, ignoredFields: [],
 }
 const USAGE: Usage = { contextTokens: 93_000, contextWindow: 1_000_000, contextPercent: 9, startedAt: 0, rateWindows: [], costUsd: null, todayUsd: null, readingAt: 0 }
 const BASE: BandInput = {
@@ -297,4 +297,51 @@ test('plan reads a relative folder, without its trailing slash, or null; a path 
     expect(at(bad)).toMatchObject({ plan: null, ignoredFields: ['plan'], fullContext: 'fresh-session' })
   }
   expect(at('x'.repeat(301))).toMatchObject({ plan: null, ignoredFields: ['plan'] })
+})
+
+// The scoring end (the user, 2026-12-13): the stack's scorer object may carry `end: 'level'` and `stall`, next to on, level
+// and rounds. Only `end: 'level'` with a whole stall from 1 to 10 gives level mode; anything else is rounds mode, as the
+// stack's own modes line reads it.
+const scorerOf = (scorer: unknown) => {
+  const r = parseStack(file({ scorer }), 's1')
+  if (r.state !== 'used') throw new Error('not used')
+  return r.fields
+}
+
+test("the scorer's end level with a good stall reads as level mode", () => {
+  expect(scorerOf({ on: true, level: 90, rounds: 3, end: 'level', stall: 4 })).toMatchObject({ scorer: { on: true, level: 90, rounds: 3, end: 'level', stall: 4 }, ignoredFields: [] })
+  for (const stall of [1, 10]) expect(scorerOf({ on: true, level: 90, rounds: 3, end: 'level', stall }).scorer).toMatchObject({ end: 'level', stall })
+})
+
+test('a scorer with no end, or end rounds, stays valid and reads as rounds mode, whatever its stall', () => {
+  expect(scorerOf({ on: true, level: 80, rounds: 3 })).toMatchObject({ scorer: { end: 'rounds', stall: null }, ignoredFields: [] })
+  expect(scorerOf({ on: true, level: 80, rounds: 3, end: 'rounds', stall: 4 })).toMatchObject({ scorer: { end: 'rounds', stall: null }, ignoredFields: [] })
+})
+
+test("a bad end or stall gives rounds mode and does not make the scorer bad", () => {
+  for (const [end, stall] of [['level', 'x'], ['level', 0], ['level', 11], ['level', 2.5], ['level', null], ['level', undefined], ['LEVEL', 3], ['forever', 3], [true, 3], [null, 3]]) {
+    const fields = scorerOf({ on: true, level: 90, rounds: 3, end, stall })
+    expect(fields.scorer).toEqual({ on: true, level: 90, rounds: 3, end: 'rounds', stall: null })
+    expect(fields.ignoredFields).toEqual([])
+  }
+})
+
+test('a bad level or rounds still makes the scorer bad, in level mode too', () => {
+  for (const bad of [{ level: 0, rounds: 3 }, { level: 90, rounds: 11 }]) {
+    expect(scorerOf({ on: true, ...bad, end: 'level', stall: 3 })).toMatchObject({ scorer: null, ignoredFields: ['scorer'] })
+  }
+})
+
+test('the diagnostics modes line says level mode as ∞ with its stall, and rounds mode as before', () => {
+  const opts = { prompt: null, runway: null, sessionModel: null, columns: 120 }
+  const modes = (scorer: Stack['scorer']): string | undefined => stackLines({ ...STACK, autoRun: null, scorer }, opts).map(text).find(line => line.startsWith('scoring'))
+  expect(modes({ on: true, level: 90, rounds: 3, end: 'level', stall: 3 })).toBe('scoring on (level 90, ∞, stall 3)')
+  expect(modes({ on: true, level: 90, rounds: 3, end: 'rounds', stall: null })).toBe('scoring on (level 90, 3 rounds)')
+  expect(modes({ on: true, level: 90, rounds: 1, end: 'rounds', stall: null })).toBe('scoring on (level 90, 1 round)')
+  expect(modes({ on: false, level: 90, rounds: 3, end: 'level', stall: 3 })).toBe('scoring off')
+})
+
+test('the ∞ sign is one column wide', () => {
+  expect(widthOf([{ text: '∞' }])).toBe(1)
+  expect(widthOf([{ text: 'scoring 90 ∞ (stall 3)' }])).toBe('scoring 90 ∞ (stall 3)'.length)
 })
