@@ -12,7 +12,7 @@ const INITIAL_STACK: Stack = {
   state: 'none', reason: null, fullContext: null, model: null, window: null, resumeAt: null, hasNoOffer: false, autoRun: null, scorer: null, autoCompact: null, plan: null,
   hasPrompt: false, updatedAt: null, readAt: null, ignoredFields: [],
 }
-const stackAtom = atom({ plugin: 'alfred-mods', key: 'stack' } as const, INITIAL_STACK, { shape: 'stack-3' })
+const stackAtom = atom({ plugin: 'alfred-mods', key: 'stack' } as const, INITIAL_STACK, { shape: 'stack-4' })
 export function readStack($: EngineInterface) {
   return read($, stackAtom)
 }

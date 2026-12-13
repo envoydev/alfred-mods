@@ -7,7 +7,7 @@ import { kitPassScore, kitPathOf, parseKitSettings } from './kit'
 
 // No kit data until the first read finds a file
 const INITIAL_KIT: KitState = { values: null }
-const kitAtom = atom({ plugin: 'alfred-mods', key: 'kit' } as const, INITIAL_KIT, { shape: 'kit-2' })
+const kitAtom = atom({ plugin: 'alfred-mods', key: 'kit' } as const, INITIAL_KIT, { shape: 'kit-3' })
 
 export function readKit($: EngineInterface): Promise<KitState> {
   return read($, kitAtom)

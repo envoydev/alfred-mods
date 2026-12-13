@@ -53,7 +53,8 @@ function kitLines(input: BandInput): Line[] {
 }
 
 // The modes lines (the user, 2026-11-25): 'alfred-code: <its modes>' and 'claude-kit: <its modes> · <its models>', each
-// only when it holds something. Short of rows ('joined') the two share one line with no models, or the first that fits.
+// only when it holds something. Short of rows ('joined') the two share one line with no models, or the first that fits:
+// the full joined line, the joined line with each mode's short text, then each source alone.
 export function sourceLines(input: BandInput, keep: ModesKeep): Line[] {
   if (keep === 'none') return []
   const alfred = input.alfredModes ?? []
@@ -61,7 +62,10 @@ export function sourceLines(input: BandInput, keep: ModesKeep): Line[] {
   if (keep === 'own') return [alfredLine, ...kitLines(input)].filter(line => line.length > 0)
   const kit = input.kitModes ?? []
   const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit)
-  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find(line => line.length > 0 && widthOf(line) <= input.columns)
+  const alfredShort = input.alfredModesShort ?? alfred
+  const kitShort = input.kitModesShort ?? kit
+  const shortJoined = joinItems([alfredShort.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfredShort), kitShort.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kitShort)])
+  const form = [joinItems([alfredLine, kitLine]), shortJoined, alfredLine, kitLine].find(line => line.length > 0 && widthOf(line) <= input.columns)
   return form === undefined ? [] : [form]
 }
 

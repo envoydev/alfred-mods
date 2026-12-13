@@ -189,7 +189,11 @@ export type Handoff = {
 // their rule.
 // The resume prompt's text is never here: module memory only, `hasPrompt` says whether it is known.
 export type FullContext = 'fresh-session' | 'compact' | 'off'
-export type StackScorer = { on: boolean; level: number; rounds: number }
+// How scoring ends (claude-kit's `scoringEnd`, the stack's scorer `end`): after its rounds, or when the score reaches the level
+export type ScoringEnd = 'rounds' | 'level'
+// The scorer of the stack's status file: `end` is 'level' only where the file says so with a whole `stall` from 1 to 10, which
+// `stall` then holds; else `end` is 'rounds' and `stall` null
+export type StackScorer = { on: boolean; level: number; rounds: number; end: ScoringEnd; stall: number | null }
 // Auto-compact as the stack reports it (alfred-code's status file, schema 1, add-only): `on` while the project's
 // ALFRED_CODE_AUTO_COMPACT or auto-run is on, `at` Claude Code's compaction point for the session's model, null unknown
 export type StackAutoCompact = { on: boolean; at: number | null }
@@ -221,7 +225,8 @@ export type RuleEntry = { key: string; label: string }
 export type SkillListing = { listed: number; total: number; tokens: number }
 
 // claude-kit's settings file (`.claude/kit/settings.json`) as the mod reads it: each name the mod knows whose value is
-// good, by the file's own name - a switch is 'on' or 'off', a model a model name, the pass score a whole number
+// good, under the new name of each key (the file's old name is read only as a fallback) - a switch is 'on' or 'off', a model
+// a model name, the pass score, `scoringRounds` and `scoringStall` whole numbers, `scoringEnd` 'rounds' or 'level'
 export type KitValues = Record<string, string | number>
 // `values`, null while there is no kit data: no file, one that cannot be read, or one that is no object
 export type KitState = { values: KitValues | null }

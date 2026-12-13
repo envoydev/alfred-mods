@@ -641,7 +641,7 @@ Acme | Team | CC 2.1.331 │ mcp ✗ 1 · ✓ 10 │ ✓ Turn 47 · 5m 1s · 19 
 Sonnet 5.5 ◑ high │ cache warm ≈60m │ ≈119 tok/s avg │ Claude 17:13 · you 17:15 │ 9m
 ctx ▰▰▰▱▱ 30% │ 5h ▰▱▱▱▱ 15% (19:00) │ 7d 40% (11:00)
 alfred-code: auto-run · auto-compact 400k · scoring 90 3
-claude-kit: auto-run · scoring 90 6 · plan opus | audit opus | review opus | implement sonnet | search haiku
+claude-kit: auto-run · scoring 90 3 · plan opus | audit opus | review opus | implement sonnet | search haiku
 project: my-app │ git:(develop) +12 −3 │ folder: .claude
 plan:    Token refresh ▰▰▰▱▱ 3/5 · ▸ S4 Update interceptor
 usage:   [ 45 tools · 2 skills · 4 agents (1 ◐) · 4 rules ]
@@ -668,17 +668,19 @@ rules:   alfred-interaction │ alfred-git │ web:typescript │ 3 always-on ·
   when the MCP item changes width mid-turn.
 - **The modes lines** sit under the context gauges and above the project row, one per source, each with the source's own
   values: `alfred-code: auto-run · auto-compact 400k · scoring 90 3` from Alfred Code's status file and `claude-kit:
-  auto-run · scoring 90 6 · plan opus | audit opus | review opus | implement sonnet | search haiku` from claude-kit's
+  auto-run · scoring 90 3 · plan opus | audit opus | review opus | implement sonnet | search haiku` from claude-kit's
   `.claude/kit/settings.json`. `auto-run` (amber) shows while that source turns it on; `auto-compact 400k` while Alfred
   Code compacts for you, with Claude Code's compaction point when the status file names it; and `scoring <level>
   <rounds>` while that source's scoring is on. Alfred Code's rounds are the ones its status file gives, as
-  `/alfred-code:mode:scoring on 90 3` sets them; claude-kit's are the rounds its grading loop runs, 3, or 6 while its
-  auto-run is on, since its file names no rounds and cannot change them. claude-kit's models follow its modes where the
+  `/alfred-code:mode:scoring on 90 3` sets them; claude-kit's are its `scoringRounds` (3 where the file sets none),
+  whether its auto-run is on or off. Where that source scores until the level (the status file's scorer `end: "level"`
+  with a `stall` from 1 to 10, or claude-kit's `scoringEnd` `level`), the rounds give way to `scoring <level> ∞
+  (stall <n>)`, which shortens to `scoring <level> ∞` before any mode is dropped, in the joined line too. claude-kit's models follow its modes where the
   band is wide enough, else take the line under them; a role the file leaves out is omitted. A source with nothing on
   draws no line, and short of width each line drops from the end. Short of rows, after the project row, the two share
   one line with no models (`alfred-code: ... │ claude-kit: ...`), or alfred-code's alone where both do not fit; after
   the plan row they are left out, before the info line. The calm band draws them dim. The Now tab's ALFRED CODE and
-  CLAUDE-KIT sections keep the details: auto-approve and where each value comes from.
+  CLAUDE-KIT sections keep the details: where each value comes from.
 - **The new failures,** `✗ <n> new` with the Inspect button (`1`, or a click; `/inspect` as text under the input), end
   line 1 once Claude has answered, and wait while a turn runs. Short of width line 1 gives up Claude Code's version
   first, then the MCP item; REC, the account and the failures stay. With the failures on line 1, the turn's own `· k ✗` is
@@ -1014,17 +1016,20 @@ plan folder it names.
 In a project where claude-kit is installed, the mod reads the kit's `.claude/kit/settings.json` at the project root and
 shows its values. That file and the plan and score files below are the only things it reads of the kit. It reads
 the file at a session's start, after a `/clear` or a resume, on each request (the kit's hook writes it as the request
-starts) and at the end of each turn of the main conversation, and keeps the nine names it knows: `auto_run`, `scoring`
-and `auto_approve` (`"on"` or `"off"`), `pass_score` (a whole number from 1 to 100, a JSON number or a string of digits)
-and the five models `plan_model`, `audit_model`, `review_model`, `implement_model` and `search_model`
-(`"sonnet"`, `"opus"`, `"haiku"` or `"fable"`; a model may be absent). A name it does not know is ignored, and a bad
+starts) and at the end of each turn of the main conversation, and keeps the eleven names it knows: `autoRun` and `scoring`
+(`"on"` or `"off"`), `passScore` (a whole number from 1 to 100, a JSON number or a string of digits), `scoringEnd`
+(`"rounds"` or `"level"`), `scoringRounds` and `scoringStall` (whole numbers from 1 to 10, the same two forms) and the
+five models `planModel`, `auditModel`, `reviewModel`, `implementModel` and `searchModel` (`"sonnet"`, `"opus"`,
+`"haiku"` or `"fable"`; a model may be absent). A kit that still writes the earlier snake_case names (`auto_run`,
+`pass_score`, `plan_model` and so on) is read too, each only where its new name is absent from the file, as the kit itself migrates it: a new name present with a bad value shows nothing, never the old value. Where
+`scoringEnd`, `scoringRounds` or `scoringStall` is absent or bad, the mod shows `rounds`, 3 and 3. A name it does not know is ignored, and a bad
 value drops that name only: the mod shows the file's values as written, and a value the kit would not accept is left out.
 A file that is absent, is not a JSON object or is over 16 KiB gives no kit data. A read that fails for another reason
 keeps the values as they were. Neither shows a toast or an error. The mod does not depend on claude-kit: without the file, none of this draws.
 
-- **The CLAUDE-KIT section** in the Now tab, after ALFRED CODE: a row each for auto-run, scoring and auto-approve with
+- **The CLAUDE-KIT section** in the Now tab, after ALFRED CODE: a row each for auto-run and scoring with
   its value and the file it comes from (`auto-run on · from .claude/kit/settings.json`), where the scoring row also
-  carries the pass score (`scoring on · pass 90 · from .claude/kit/settings.json`), one `models:` row for the five
+  carries the pass score (`scoring on · pass 90 · rounds 3 · from .claude/kit/settings.json`, or `· ∞ (stall 3)` where scoring runs until the level), one `models:` row for the five
   models (`models: plan opus · audit opus · review opus · implement sonnet · search haiku`). A name the file does not
   set has no row. The values are as of the last read of the file, which is on each request and after each turn.
 - **The score's colour:** Alfred Code's scoring level where it gives one, else the kit's pass score while scoring is on,

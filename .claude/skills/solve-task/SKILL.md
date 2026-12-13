@@ -32,7 +32,7 @@ State one line before anything else: `Size: <trivial|spike|bounded|architectural
 ## The four models
 
 The `kit status` line the status hook adds to each request (or `node .claude/kit/settings.mjs`) names them:
-`plan_model` writes the plan, `review_model` grades and reviews, `implement_model` builds, `search_model` finds
+`planModel` writes the plan, `reviewModel` grades and reviews, `implementModel` builds, `searchModel` finds
 things in the code for the other three.
 
 - State them under the size line: `Models: session <this session's model> - plan <m>, review <m>, implement <m>,
@@ -64,9 +64,9 @@ things in the code for the other three.
 
 1. Spec - superpowers:brainstorming writes `docs/superpowers/specs/<date>-<topic>-design.md`.
 2. Grade - `refining-plans` to the pass score, its own loop.
-3. Approval - the `auto_approve` setting decides who approves the graded spec, as the `plan-approval` rule says:
-   off, the user approves it and is notified that the run waits, under `auto-run` too; on, the run approves it and
-   the score path is reported in place of the ask.
+3. Approval - `autoRun` decides who approves the graded spec, as the `plan-approval` rule says: off, the user
+   approves it and is notified that the run waits; on, the run approves it and the score path is reported in place of
+   the ask.
 4. Plan - superpowers:writing-plans writes `docs/superpowers/plans/<date>-<topic>.md` from the approved spec, on the
    plan model, a revision too; grade it to the pass score; approval as in step 3.
 5. Build - on the implement model, under the rule in 'The four models'. superpowers:executing-plans when this
@@ -109,13 +109,20 @@ alfred-mods reads the plan's progress from a file (its README, 'Plan and score f
 - `estimateMin`: the plan's figure where it gives one. Else the run's estimate of the builder's working minutes, with
   tests, the gate, one fix pass and build waits - not waits for the user. It can change only while the step is
   `pending`.
-- Before a task starts, set it `in_progress` with `startedAt`. After its checks and gate pass, set it `done` with
-  `doneAt`. Set a dropped task `skipped`.
+- Set a step's state with the kit's script. Never edit the plan file for it, and never type a time. Run the script
+  with `--start <step id>` before a task starts. Run it with `--done <step id>` after the task's checks and gate
+  pass. Run it with `--skip <step id>` for a dropped task. The script stamps `startedAt` and `doneAt` from the clock
+  and sets `updatedAt`. One call may take several flags: `--done T1 --start T2`. 'The Time section' gives the call.
+- Where the script is missing or fails, set the state by hand. Use `in_progress` with `startedAt` before a task
+  starts. Use `done` with `doneAt` after its checks and gate pass. Use `skipped` for a dropped task. Take each time
+  from the clock.
 - `changes[]` starts with `{ at, kind: 'created', source: 'claude' }`. Text the user gives to fold into the plan
   changes the affected steps and adds `{ at, kind: 'integrated', source: 'user', step, note }`, the note their words
   in 200 characters or fewer. Give `step` the step id when the text is about one step, else leave it out.
-- Always rewrite the whole JSON plan file with the Write tool and update `updatedAt`. Never patch that file with Edit.
-  A root that changed mid-build changes the path only: the steps and `changes[]` carry on.
+- Create the plan file with the Write tool. Rewrite the whole file with the Write tool for a re-estimate or an
+  integrated change. Keep each `startedAt` and `doneAt` as the file has them, and update `updatedAt`. After the first
+  step start, run the script with `--change` right after that rewrite. Before it, the rewrite is all. Never patch that
+  file with Edit. A root that changed mid-build changes the path only: the steps and `changes[]` carry on.
 - Every subagent dispatched on a task - implementer, reviewers, fix passes - carries the two lines `plan: <slug>` and
   `task: <step id>` in its prompt.
 - A prompt run is `/solve-task` on a prompt file. Where it writes a plan (step 4), it uses that plan's file, document
@@ -140,18 +147,30 @@ alfred-mods reads the plan's progress from a file (its README, 'Plan and score f
 
 The plan document keeps a `## Time` section after its header block and before its first task. It ends with its own
 closing `---` line. Make it at the first step start. Before then there is no section: a re-estimate or a change only
-updates the plan file. After that, refresh it at each plan-file write: a step start, a step done or skipped, a
-re-estimate and an integrated change.
+updates the plan file. After that, refresh it at each step start, each step done or skipped, each re-estimate and
+each integrated change. A script writes it. The columns and rules below are the spec of what the script writes.
 
-- At the first step start, insert the section after the header block with one Edit. The first write adds the closing
-  `---` line. Then refresh it as below.
+- From the first step start on, run the script right after each Write of the plan file. Run it before the next
+  piece of work. Run it as its own tool call: `node .claude/kit/plan-time.mjs <plan file> <document>`. Never join
+  another command to it with `&&`, `;` or `|` - not even a check. It inserts the section after the header block at
+  the first run, and later replaces only the section, `## Time` through its closing `---` line.
+  The script prints the row of each step a flag names, the Total row and the change line it added.
+  Read the script's output. After a call that exits 0, do not read the document.
+  Run the task's checks and gate in their own tool calls, before the `--done` call.
+- A step start, end or skip is the call itself: add `--start <step id>`, `--done <step id>` or `--skip <step id>`.
+  The script sets the state in the plan file from the clock. For a re-estimate or an integrated change, Write the
+  plan file first, then run the call with `--change`.
+- The script reads and writes a plan file only under `.alfred-mods/plans/`. It writes only a document under
+  `docs/superpowers/`. It refuses any other path. It refuses a `--change` text with a control character. It refuses a
+  flag that does not fit the step's state.
+- Add `--change '<what changed>'` for a plan change. Add `--waited <step id>` for a step the run waited in. The
+  script keeps the change lines and the `(waited)` marks of earlier runs.
 - A prompt run with no plan of its own has no plan document. Its section goes at the top of the ledger, made at the
-  first step start too. Where no ledger exists yet, Write it with the section. Never put the section in the user's
+  first step start too. The script creates a ledger that does not exist yet. Never put the section in the user's
   prompt file.
-- Refresh it with one Edit. The old text is the whole section, from `## Time` through its closing `---` line. Change
-  nothing else in the document.
-- If the Edit fails, Read the document again and repeat it once. After a second failure the section stays stale, and
-  the close says so.
+- If the script is missing or fails, make the section by hand with one Edit, as the bullets below say. The old text
+  is the whole section. Read the document again and repeat the Edit once. After a second failure the section stays
+  stale. In each case the close says that the script did not run.
 - Columns: `Step | Estimate | Spent (wall clock) | Left (wall clock) | State`. One row per step, then a Total row.
 - Estimate: the step's `estimateMin` now. Total: the sum over the steps not skipped.
 - Spent: `doneAt` minus `startedAt` for a done step. For a running step, the write time minus `startedAt`. Before
@@ -166,10 +185,10 @@ re-estimate and an integrated change.
 - State: `done`, `in progress`, `pending` or `skipped`. The Total row gives `<done>/<steps not skipped> done`.
 - Write minutes as `45m`, `1h 5m`, `1h`, and under a minute as `<1m`, as the alfred-mods Plan tab does. Round each
   minute figure to the nearest minute.
-- Under the table, one line: `Ratio ×<r> from <n> done steps.` Show `<r>` to 1 decimal, as the alfred-mods Plan tab
-  does. Compute with the unrounded ratio. Before the ratio is live, write `Ratio uncalibrated -
-  estimates as written.` Then the note that Spent and Left are wall clock and the alfred-mods Plan tab shows working
-  time, then `Updated <date time>.`
+- Under the table, one line: `Ratio ×<r> from <n> done steps.` Show `<r>` to 1 decimal, or its first significant
+  digit under 0.1, as the alfred-mods Plan tab does. Compute with the unrounded ratio. Before the ratio is live,
+  write `Ratio uncalibrated - estimates as written.` Then the note that Spent and Left are wall clock and the
+  alfred-mods Plan tab shows working time, then `Updated <date time>.`
 - A plan change: an added step gets an estimate and a row. A dropped step stays as `skipped` and leaves the totals.
   A pending step's Estimate can change. A started step's Estimate stays frozen. Each change adds one line under
   the table: `- <date time> <what changed>: total <before> → <after>`.

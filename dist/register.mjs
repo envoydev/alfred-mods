@@ -875,8 +875,8 @@ function drawLines(ui, e, lines, o) {
   };
   const width = o.fill === true ? {} : { width: o.columns };
   const isSvg = drawsSvg(e);
-  const plain = draw({});
-  const row2 = (line, key2, face = plain) => /* @__PURE__ */ h(Box, { key: key2, flexDirection: "row", ...width, minHeight: 1, overflow: "hidden" }, fit(piecesOf(line, isSvg), o.columns).map(face));
+  const plain2 = draw({});
+  const row2 = (line, key2, face = plain2) => /* @__PURE__ */ h(Box, { key: key2, flexDirection: "row", ...width, minHeight: 1, overflow: "hidden" }, fit(piecesOf(line, isSvg), o.columns).map(face));
   const laneRows = (seg, n) => {
     if (drawsSvg(e) && "Svg" in ui) {
       const { Svg } = ui;
@@ -885,7 +885,7 @@ function drawLines(ui, e, lines, o) {
     }
     const w = laneFit(seg.lanes, o.columns) ?? { label: 6, time: Math.max(0, ...seg.lanes.map((l) => [...l.time].length)), bar: 1 };
     const at = spans(seg.lanes, seg.now, w.bar);
-    const face = e.surface === "mobile" ? draw({ mono: true }) : plain;
+    const face = e.surface === "mobile" ? draw({ mono: true }) : plain2;
     return seg.lanes.map((l, k) => row2(laneLine(l, at[k] ?? { before: 0, bar: w.bar, after: 0 }, w), `line-${n}-${k}`, face));
   };
   const rows = (line, index) => {
@@ -994,7 +994,7 @@ var BARE = new RegExp(String.raw`^(:?)‹(${TOKEN_KINDS.join("|")})›$`);
 var HEADER_MAX = 12;
 function maskDialog(questions, spans2) {
   const values = /* @__PURE__ */ new Map();
-  const valueOf = (text, hit) => {
+  const valueOf2 = (text, hit) => {
     const match = BARE.exec(hit.text);
     const lead = match?.[1] ?? "";
     const kind = match?.[2];
@@ -1003,7 +1003,7 @@ function maskDialog(questions, spans2) {
   };
   questions.forEach((question) => maskQuestion(question, (text) => {
     for (const hit of spans2(text)) {
-      const found = valueOf(text, hit);
+      const found = valueOf2(text, hit);
       const list = found === null ? null : values.get(found.kind) ?? [];
       if (found !== null && list !== null && !list.includes(found.value)) values.set(found.kind, [...list, found.value]);
     }
@@ -1015,7 +1015,7 @@ function maskDialog(questions, spans2) {
     let out = "";
     let at = 0;
     for (const hit of hits) {
-      const found = valueOf(text, hit);
+      const found = valueOf2(text, hit);
       const list = found === null ? [] : values.get(found.kind) ?? [];
       out += text.slice(at, hit.start) + (found !== null && list.length > 1 ? `${found.lead}\u2039${found.kind} ${list.indexOf(found.value) + 1}\u203A` : hit.text);
       at = hit.end;
@@ -1687,18 +1687,18 @@ async function markResumed($) {
 // hooks/tools/outcome.ts
 function classifyCall(facts) {
   const text = (facts.result?.text ?? "").replace(/<\/?tool_use_error>/g, "");
-  const plain = (outcome, reason, isNew) => ({ outcome, reason, isNew, by: null });
-  if (facts.result?.deny) return plain("blocked", `blocked: ${facts.result.deny}`, false);
-  if (facts.checked === "deny") return facts.checkReason === null ? plain("blocked", "blocked by a rule", false) : hookBlock(facts.checkReason, hookReason(facts.checkReason));
-  if (facts.classifierReason) return plain("blocked", `auto mode: ${facts.classifierReason}`, false);
+  const plain2 = (outcome, reason, isNew) => ({ outcome, reason, isNew, by: null });
+  if (facts.result?.deny) return plain2("blocked", `blocked: ${facts.result.deny}`, false);
+  if (facts.checked === "deny") return facts.checkReason === null ? plain2("blocked", "blocked by a rule", false) : hookBlock(facts.checkReason, hookReason(facts.checkReason));
+  if (facts.classifierReason) return plain2("blocked", `auto mode: ${facts.classifierReason}`, false);
   if (facts.hookDeny !== null) return hookBlock(facts.hookDeny, facts.hookDeny.trim() === "" ? "blocked by a hook" : `hook: ${oneLine(facts.hookDeny, 80)}`);
-  if (!facts.result?.isError) return plain("ok", "", false);
-  if (facts.failedInTool && facts.interrupted) return plain("error", "interrupted", false);
-  if (facts.failedInTool) return plain("error", oneLine(text, 80) || "failed", true);
-  if (facts.checked === "ask" && facts.asked) return plain("denied", "denied by you", true);
-  if (facts.aborted) return plain("error", "interrupted", false);
-  if (facts.checked === "ask" && !facts.autoMode) return plain("refused", oneLine(text, 80) || "refused", false);
-  return plain("error", oneLine(text, 80) || "failed", true);
+  if (!facts.result?.isError) return plain2("ok", "", false);
+  if (facts.failedInTool && facts.interrupted) return plain2("error", "interrupted", false);
+  if (facts.failedInTool) return plain2("error", oneLine(text, 80) || "failed", true);
+  if (facts.checked === "ask" && facts.asked) return plain2("denied", "denied by you", true);
+  if (facts.aborted) return plain2("error", "interrupted", false);
+  if (facts.checked === "ask" && !facts.autoMode) return plain2("refused", oneLine(text, 80) || "refused", false);
+  return plain2("error", oneLine(text, 80) || "failed", true);
 }
 function hookBlock(text, unnamed) {
   const by = blockerOf(text);
@@ -2015,18 +2015,18 @@ var SEP = { text: " \xB7 " };
 function handoffLines(view, _columns) {
   if (view.mode === "off") return [];
   const of = view.compactPoint !== null && view.window !== null && view.compactPoint !== view.window ? ` of ${tokensText(view.compactPoint)}` : "";
-  const plain = view.percent === null ? "ctx \u2013" : `ctx ${view.percent}%${of}`;
+  const plain2 = view.percent === null ? "ctx \u2013" : `ctx ${view.percent}%${of}`;
   const gauge = (percent) => [{ text: "ctx " }, ...barSegs(percent), percentSeg(percent), { text: of }];
   const steps = stepsOf(view.threshold);
   const after = (step) => steps.find((known) => step === null || known > step) ?? null;
   let row2;
   if (view.stackStatus.state === "stood-down") {
-    const ctx = view.runway === null ? plain : `ctx ${view.runway.percent}% of ${tokensText(view.runway.resumeAt)}`;
+    const ctx = view.runway === null ? plain2 : `ctx ${view.runway.percent}% of ${tokensText(view.runway.resumeAt)}`;
     row2 = [{ text: `${ctx} \xB7 handoff by Alfred Code` }];
   } else if (view.mode === "auto") {
     const next = after(view.handledStep);
     const saved = view.lastSave?.isOk === true ? ` \xB7 saved${view.handledStep === null ? "" : ` at ${view.handledStep}%`} (${clockText(view.lastSave.at)})${next === null ? "" : ` \xB7 next save at ${next}%`}` : ` \xB7 saves at ${view.threshold}%`;
-    row2 = [{ text: plain + saved }];
+    row2 = [{ text: plain2 + saved }];
   } else if (view.percent === null) row2 = [{ text: `ctx \u2013 \xB7 asks at ${view.threshold}%` }];
   else if (!view.isAskUp) {
     const next = after(view.handledStep);
@@ -3545,6 +3545,50 @@ var FILL_REFUSALS = /* @__PURE__ */ new Map([
   ["unanswered", STACK_TOASTS.unanswered]
 ]);
 
+// hooks/kit/constants.ts
+var KIT_FILE = ".claude/kit/settings.json";
+var KIT_FILE_MAX_CHARS = 16384;
+var KIT_HOOK_EVENT = "UserPromptSubmit";
+var WHOLE_NUMBER = /^\d+$/;
+var KIT_ON = "on";
+var KIT_OFF = "off";
+var PASS_SCORE_MIN = 1;
+var PASS_SCORE_MAX = 100;
+var SCORING_COUNT_MIN = 1;
+var SCORING_COUNT_MAX = 10;
+var SCORING_END = { rounds: "rounds", level: "level" };
+var KIT_NAMES = {
+  autoRun: "autoRun",
+  scoring: "scoring",
+  passScore: "passScore",
+  scoringEnd: "scoringEnd",
+  scoringRounds: "scoringRounds",
+  scoringStall: "scoringStall"
+};
+var KIT_OLD_NAMES = {
+  autoRun: "auto_run",
+  passScore: "pass_score",
+  planModel: "plan_model",
+  auditModel: "audit_model",
+  reviewModel: "review_model",
+  implementModel: "implement_model",
+  searchModel: "search_model"
+};
+var KIT_SWITCH_NAMES = [KIT_NAMES.autoRun, KIT_NAMES.scoring];
+var KIT_MODEL_NAMES = ["sonnet", "opus", "haiku", "fable"];
+var KIT_MODEL_ROLES = [
+  ["plan", "planModel"],
+  ["audit", "auditModel"],
+  ["review", "reviewModel"],
+  ["implement", "implementModel"],
+  ["search", "searchModel"]
+];
+var KIT_SECTION_HEAD = "CLAUDE-KIT";
+var KIT_SETTING_ROWS = [["auto-run", KIT_NAMES.autoRun], ["scoring", KIT_NAMES.scoring]];
+var KIT_SCORING_ROUNDS = 3;
+var KIT_SCORING_STALL = 3;
+var SCORING_END_WORDS = { rounds: "rounds", infinity: "\u221E", stall: "stall" };
+
 // hooks/stack/stack.ts
 var NO_FILE = "no status file for this session";
 var UNREADABLE = "unreadable";
@@ -3559,7 +3603,8 @@ var autoRunRule = (value) => typeof value === "boolean" ? value : "bad";
 var scorerRule = (value) => {
   if (value === null) return null;
   if (!isRecord2(value) || typeof value.on !== "boolean" || !isWhole2(value.level, 1, 100) || !isWhole2(value.rounds, 1, 10)) return "bad";
-  return { on: value.on, level: value.level, rounds: value.rounds };
+  const isLevel = value.end === SCORING_END.level && isWhole2(value.stall, SCORING_COUNT_MIN, SCORING_COUNT_MAX);
+  return { on: value.on, level: value.level, rounds: value.rounds, end: isLevel ? SCORING_END.level : SCORING_END.rounds, stall: isLevel ? value.stall : null };
 };
 var autoCompactRule = (value) => {
   if (value === null) return null;
@@ -3624,8 +3669,12 @@ function contextLine(stack, runway) {
   const of = stack.window === null ? "" : ` of ${tokensText(stack.window)}`;
   return `fresh session offered from ${tokensText(stack.resumeAt)}${of}${runway === null ? "" : ` \xB7 ctx ${runway.percent}% of it`}`;
 }
+function scoringDetail(scorer) {
+  if (scorer.end === SCORING_END.level) return `level ${scorer.level}, ${SCORING_END_WORDS.infinity}, ${SCORING_END_WORDS.stall} ${scorer.stall}`;
+  return `level ${scorer.level}, ${scorer.rounds} round${scorer.rounds === 1 ? "" : "s"}`;
+}
 function modesLine(stack) {
-  const scorer = stack.scorer === null ? null : stack.scorer.on ? `scoring on (level ${stack.scorer.level}, ${stack.scorer.rounds} round${stack.scorer.rounds === 1 ? "" : "s"})` : "scoring off";
+  const scorer = stack.scorer === null ? null : stack.scorer.on ? `scoring on (${scoringDetail(stack.scorer)})` : "scoring off";
   const compact = stack.autoCompact === null ? null : !stack.autoCompact.on ? "auto-compact off" : stack.autoCompact.at === null ? "auto-compact on" : `auto-compact on (at ${thousands(stack.autoCompact.at)})`;
   const parts = [stack.autoRun === null ? null : `auto-run ${stack.autoRun ? "on" : "off"}`, compact, scorer].filter((part) => part !== null);
   return parts.length === 0 ? null : parts.join(" \xB7 ");
@@ -3677,7 +3726,7 @@ var INITIAL_STACK = {
   readAt: null,
   ignoredFields: []
 };
-var stackAtom = atom5({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-3" });
+var stackAtom = atom5({ plugin: "alfred-mods", key: "stack" }, INITIAL_STACK, { shape: "stack-4" });
 function readStack($) {
   return read5($, stackAtom);
 }
@@ -4686,7 +4735,10 @@ function sourceLines(input, keep) {
   if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
   const kit = input.kitModes ?? [];
   const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
-  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
+  const alfredShort = input.alfredModesShort ?? alfred;
+  const kitShort = input.kitModesShort ?? kit;
+  const shortJoined = joinItems([alfredShort.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfredShort), kitShort.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kitShort)]);
+  const form = [joinItems([alfredLine, kitLine]), shortJoined, alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
   return form === void 0 ? [] : [form];
 }
 function leadLines(input, failures, turn) {
@@ -6068,42 +6120,27 @@ ${handoffUsage(sourceFileName("user", isConfigDirSet()))}`) };
 // hooks/band/effects.ts
 import { atom as atom18, read as read18, update as update18 } from "claude-code";
 
-// hooks/kit/constants.ts
-var KIT_FILE = ".claude/kit/settings.json";
-var KIT_FILE_MAX_CHARS = 16384;
-var KIT_HOOK_EVENT = "UserPromptSubmit";
-var WHOLE_NUMBER = /^\d+$/;
-var KIT_ON = "on";
-var KIT_OFF = "off";
-var PASS_SCORE_MIN = 1;
-var PASS_SCORE_MAX = 100;
-var KIT_NAMES = { autoRun: "auto_run", scoring: "scoring", passScore: "pass_score", autoApprove: "auto_approve" };
-var KIT_SWITCH_NAMES = [KIT_NAMES.autoRun, KIT_NAMES.scoring, KIT_NAMES.autoApprove];
-var KIT_MODEL_NAMES = ["sonnet", "opus", "haiku", "fable"];
-var KIT_MODEL_ROLES = [
-  ["plan", "plan_model"],
-  ["audit", "audit_model"],
-  ["review", "review_model"],
-  ["implement", "implement_model"],
-  ["search", "search_model"]
-];
-var KIT_SECTION_HEAD = "CLAUDE-KIT";
-var KIT_SETTING_ROWS = [["auto-run", KIT_NAMES.autoRun], ["scoring", KIT_NAMES.scoring], ["auto-approve", KIT_NAMES.autoApprove]];
-var KIT_SCORING_ROUNDS = 3;
-var KIT_AUTO_RUN_ROUNDS = 6;
-
 // hooks/kit/kit.ts
 var kitPathOf = (root) => `${withoutTrailingSeparators(root)}/${KIT_FILE}`;
-function passScoreOf(value) {
-  const score = typeof value === "number" ? value : typeof value === "string" && WHOLE_NUMBER.test(value) ? Number(value) : 0;
-  return Number.isInteger(score) && score >= PASS_SCORE_MIN && score <= PASS_SCORE_MAX ? score : null;
+function wholeOf(value, min, max) {
+  const count2 = typeof value === "number" ? value : typeof value === "string" && WHOLE_NUMBER.test(value) ? Number(value) : 0;
+  return Number.isInteger(count2) && count2 >= min && count2 <= max ? count2 : null;
 }
-function isGood(name, value) {
-  if (KIT_SWITCH_NAMES.includes(name)) return value === KIT_ON || value === KIT_OFF;
-  if (name === KIT_NAMES.passScore) return passScoreOf(value) !== null;
-  return typeof value === "string" && KIT_MODEL_NAMES.includes(value);
+function valueOf(name, value) {
+  if (KIT_SWITCH_NAMES.includes(name)) return value === KIT_ON || value === KIT_OFF ? value : null;
+  if (name === KIT_NAMES.passScore) return wholeOf(value, PASS_SCORE_MIN, PASS_SCORE_MAX);
+  if (name === KIT_NAMES.scoringRounds || name === KIT_NAMES.scoringStall) return wholeOf(value, SCORING_COUNT_MIN, SCORING_COUNT_MAX);
+  if (name === KIT_NAMES.scoringEnd) return value === SCORING_END.rounds || value === SCORING_END.level ? value : null;
+  return typeof value === "string" && KIT_MODEL_NAMES.includes(value) ? value : null;
 }
-var KNOWN_NAMES = [...KIT_SWITCH_NAMES, KIT_NAMES.passScore, ...KIT_MODEL_ROLES.map(([, name]) => name)];
+var KNOWN_NAMES = [
+  ...KIT_SWITCH_NAMES,
+  KIT_NAMES.passScore,
+  KIT_NAMES.scoringEnd,
+  KIT_NAMES.scoringRounds,
+  KIT_NAMES.scoringStall,
+  ...KIT_MODEL_ROLES.map(([, name]) => name)
+];
 function parseKitSettings(text) {
   if (text.length > KIT_FILE_MAX_CHARS) return null;
   let parsed;
@@ -6115,9 +6152,11 @@ function parseKitSettings(text) {
   if (!isRecord2(parsed)) return null;
   const values = {};
   for (const name of KNOWN_NAMES) {
-    const value = Object.hasOwn(parsed, name) ? parsed[name] : void 0;
-    if (!isGood(name, value)) continue;
-    values[name] = name === KIT_NAMES.passScore ? passScoreOf(value) : value;
+    const old = KIT_OLD_NAMES[name];
+    const spelling = Object.hasOwn(parsed, name) || old === void 0 ? name : old;
+    if (!Object.hasOwn(parsed, spelling)) continue;
+    const value = valueOf(name, parsed[spelling]);
+    if (value !== null) values[name] = value;
   }
   return values;
 }
@@ -6129,38 +6168,60 @@ function kitPassScore(values) {
   const score = values[KIT_NAMES.passScore];
   return typeof score === "number" ? score : null;
 }
+function kitScoringEnd(values) {
+  if (values[KIT_NAMES.scoringEnd] === SCORING_END.level) {
+    const stall = values[KIT_NAMES.scoringStall];
+    return { end: "level", stall: typeof stall === "number" ? stall : KIT_SCORING_STALL };
+  }
+  const rounds = values[KIT_NAMES.scoringRounds];
+  return { end: "rounds", rounds: typeof rounds === "number" ? rounds : KIT_SCORING_ROUNDS };
+}
 
 // hooks/band/modes.ts
+var plain = (seg) => ({ seg });
+function scoringItem(level2, end, count2) {
+  const head = `${MODE_WORDS.scoring} ${level2}`;
+  if (end !== SCORING_END.level) return plain({ text: `${head} ${count2}` });
+  const infinity = `${head} ${SCORING_END_WORDS.infinity}`;
+  return { seg: { text: `${infinity} (${SCORING_END_WORDS.stall} ${count2})` }, short: { text: infinity } };
+}
 function alfredItems(stack) {
   const used = stack !== null && stack.state === "used" ? stack : null;
   if (used === null) return [];
   const items = [];
-  if (used.autoRun === true) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
+  if (used.autoRun === true) items.push(plain({ text: MODE_WORDS.autoRun, tone: "warn" }));
   if (used.autoCompact?.on === true) {
     const at = used.autoCompact.at;
-    items.push({ text: at === null ? MODE_WORDS.autoCompact : `${MODE_WORDS.autoCompact} ${tokensText(at)}` });
+    items.push(plain({ text: at === null ? MODE_WORDS.autoCompact : `${MODE_WORDS.autoCompact} ${tokensText(at)}` }));
   }
-  if (used.scorer?.on === true) items.push({ text: `${MODE_WORDS.scoring} ${used.scorer.level} ${used.scorer.rounds}` });
+  if (used.scorer?.on === true) {
+    const { level: level2, end, rounds, stall } = used.scorer;
+    items.push(scoringItem(level2, end, end === SCORING_END.level ? stall ?? 0 : rounds));
+  }
   return items;
 }
 function kitItems(kit) {
   const values = kit?.values ?? null;
   if (values === null) return [];
   const items = [];
-  const isAutoRun = isKitOn(values, KIT_NAMES.autoRun);
-  if (isAutoRun) items.push({ text: MODE_WORDS.autoRun, tone: "warn" });
+  if (isKitOn(values, KIT_NAMES.autoRun)) items.push(plain({ text: MODE_WORDS.autoRun, tone: "warn" }));
   if (isKitOn(values, KIT_NAMES.scoring)) {
     const pass = kitPassScore(values);
-    const rounds = isAutoRun ? KIT_AUTO_RUN_ROUNDS : KIT_SCORING_ROUNDS;
-    items.push({ text: pass === null ? MODE_WORDS.scoring : `${MODE_WORDS.scoring} ${pass} ${rounds}` });
+    const scoring = kitScoringEnd(values);
+    items.push(pass === null ? plain({ text: MODE_WORDS.scoring }) : scoringItem(pass, scoring.end, scoring.end === SCORING_END.level ? scoring.stall : scoring.rounds));
   }
   return items;
 }
-function fittingLine(items, separator, columns) {
-  const join = (count2) => items.slice(0, count2).flatMap((item, i) => i === 0 ? [item] : [{ text: separator, tone: "dim" }, item]);
+function fittingLine(items, separator, columns, forms = [false, true]) {
+  const join = (count2, isShort) => items.slice(0, count2).flatMap(({ seg, short }, i) => {
+    const item = isShort ? short ?? seg : seg;
+    return i === 0 ? [item] : [{ text: separator, tone: "dim" }, item];
+  });
   for (let count2 = items.length; count2 > 0; count2--) {
-    const line = join(count2);
-    if (widthOf(line) <= columns) return line;
+    for (const isShort of forms) {
+      const line = join(count2, isShort);
+      if (widthOf(line) <= columns) return line;
+    }
   }
   return [];
 }
@@ -6170,11 +6231,17 @@ function alfredModesLine(stack, columns) {
 function kitModesLine(kit, columns) {
   return fittingLine(kitItems(kit), MODES_JOIN, columns);
 }
+function alfredModesShortLine(stack, columns) {
+  return fittingLine(alfredItems(stack), MODES_JOIN, columns, [true]);
+}
+function kitModesShortLine(kit, columns) {
+  return fittingLine(kitItems(kit), MODES_JOIN, columns, [true]);
+}
 function modelsLine(kit, columns) {
   const values = kit?.values ?? null;
   const items = values === null ? [] : KIT_MODEL_ROLES.flatMap(([role, name]) => {
     const model = values[name];
-    return model === void 0 ? [] : [{ text: `${role} ${model}`, tone: "dim" }];
+    return model === void 0 ? [] : [plain({ text: `${role} ${model}`, tone: "dim" })];
   });
   return fittingLine(items, MODELS_JOIN, columns);
 }
@@ -6201,6 +6268,10 @@ var ordinalOf = (word) => word === void 0 ? 1 : /^\d+$/.test(word) ? Number(word
 var outOfRange = (what, word, count2, first) => `No ${what} ${oneLine(printable(word ?? ""), 20)}: there ${count2 === 1 ? "is 1" : `are ${count2}`}, 1 the ${first}.`;
 
 // hooks/kit/kitlines.ts
+function scoringEndText(values) {
+  const scoring = kitScoringEnd(values);
+  return scoring.end === "level" ? `${SCORING_END_WORDS.infinity} (${SCORING_END_WORDS.stall} ${scoring.stall})` : `${SCORING_END_WORDS.rounds} ${scoring.rounds}`;
+}
 function kitLines2(kit, columns) {
   const values = kit.values;
   if (values === null) return [];
@@ -6209,8 +6280,10 @@ function kitLines2(kit, columns) {
   for (const [label, name] of KIT_SETTING_ROWS) {
     const value = values[name];
     if (value === void 0) continue;
-    const pass = name === KIT_NAMES.scoring ? kitPassScore(values) : null;
-    out.push(row2(`${label} ${value}${pass === null ? "" : ` \xB7 pass ${pass}`} \xB7 from ${KIT_FILE}`));
+    const isScoringOn = name === KIT_NAMES.scoring && value === KIT_ON;
+    const pass = isScoringOn ? kitPassScore(values) : null;
+    const end = isScoringOn ? ` \xB7 ${scoringEndText(values)}` : "";
+    out.push(row2(`${label} ${value}${pass === null ? "" : ` \xB7 pass ${pass}`}${end} \xB7 from ${KIT_FILE}`));
   }
   const models = KIT_MODEL_ROLES.flatMap(([role, name]) => {
     const value = values[name];
@@ -6807,7 +6880,7 @@ import { atom as atom14, read as read14, update as update14 } from "claude-code"
 // hooks/kit/effects.ts
 import { atom as atom13, read as read13, update as update13 } from "claude-code";
 var INITIAL_KIT = { values: null };
-var kitAtom = atom13({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-2" });
+var kitAtom = atom13({ plugin: "alfred-mods", key: "kit" }, INITIAL_KIT, { shape: "kit-3" });
 function readKit($) {
   return read13($, kitAtom);
 }
@@ -7670,6 +7743,8 @@ async function readBandInput($, at) {
     mcp: mcpItem(mcp),
     alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS),
     kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    alfredModesShort: alfredModesShortLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS),
+    kitModesShort: kitModesShortLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     mode: setting.mode,
     totals: snapshot.totals,

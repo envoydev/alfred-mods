@@ -1,8 +1,8 @@
-// claude-kit's settings file as the kit keeps it (`.claude/kit/settings.json`, claude-kit 8af3151): all nine names, with
-// auto_run and auto_approve on. Every expected value in the kit tests is read off it.
+// claude-kit's settings file as the kit keeps it (`.claude/kit/settings.json`): all eleven names the mod reads, with
+// autoRun and scoring on and the scoring end at its defaults. Every expected value in the kit tests is read off it.
 export const SETTINGS = {
-  auto_run: 'on', auto_approve: 'on', plan_model: 'opus', audit_model: 'opus', review_model: 'opus', implement_model: 'sonnet', search_model: 'haiku',
-  pass_score: 90, scoring: 'on',
+  autoRun: 'on', planModel: 'opus', auditModel: 'opus', reviewModel: 'opus', implementModel: 'sonnet', searchModel: 'haiku',
+  passScore: 90, scoring: 'on', scoringEnd: 'rounds', scoringRounds: 3, scoringStall: 3,
 }
 export const SETTINGS_TEXT = `${JSON.stringify(SETTINGS, null, 2)}\n`
 export const SETTINGS_PATH = '.claude/kit/settings.json'

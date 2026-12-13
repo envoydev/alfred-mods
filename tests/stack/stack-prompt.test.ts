@@ -21,8 +21,8 @@ test('a prompt whose hooks beneath write a new scorer shows it before the 30-sec
   })
   await $.session.start(START)
   const stack = (): Stack => state.get('stack') as Stack
-  expect(stack().scorer).toEqual({ on: true, level: 80, rounds: 3 })
+  expect(stack().scorer).toEqual({ on: true, level: 80, rounds: 3, end: 'rounds', stall: null })
   await $.prompt.submit({ text: '/alfred-code:mode:scoring on 90 5', wait: false, origin: { kind: 'composer' } })
   await kit.clock.settle()
-  expect(stack().scorer).toEqual({ on: true, level: 90, rounds: 5 })
+  expect(stack().scorer).toEqual({ on: true, level: 90, rounds: 5, end: 'rounds', stall: null })
 })
