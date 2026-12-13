@@ -65,11 +65,18 @@ test('in level mode the scoring row reads ∞ with its stall, 3 where the file s
   expect(texts(kitLines(kitOf({ scoring: 'on', passScore: 90, scoringEnd: 'level' }), 120).slice(1))).toEqual(['scoring on · pass 90 · ∞ (stall 3) · from .claude/kit/settings.json'])
 })
 
-test('a scoring end that is off or garbage shows no end on the row', () => {
+test('scoring off shows no end on the row', () => {
   expect(texts(kitLines(kitOf({ scoring: 'off', scoringEnd: 'level', scoringRounds: 5 }), 120).slice(1))).toEqual(['scoring off · from .claude/kit/settings.json'])
 })
 
 test('auto_approve and autoApprove have no row, whatever the file says', () => {
   const values = parseKitSettings('{"autoRun":"on","auto_approve":"on","autoApprove":"on"}') ?? {}
   expect(texts(kitLines(kitOf(values), 120).slice(1))).toEqual(['auto-run on · from .claude/kit/settings.json'])
+})
+
+test('a garbage scoring end with scoring on shows the defaults on the row: rounds 3', () => {
+  const values = parseKitSettings('{"scoring":"on","passScore":90,"scoringEnd":"forever","scoringRounds":"3x","scoringStall":-1}') ?? {}
+  expect(texts(kitLines(kitOf(values), 120).slice(1))).toEqual(['scoring on · pass 90 · rounds 3 · from .claude/kit/settings.json'])
+  const upper = parseKitSettings('{"scoring":"on","passScore":90,"scoringEnd":"LEVEL","scoringStall":5}') ?? {}
+  expect(texts(kitLines(kitOf(upper), 120).slice(1))).toEqual(['scoring on · pass 90 · rounds 3 · from .claude/kit/settings.json'])
 })

@@ -25,7 +25,7 @@ export const KIT_NAMES = {
   autoRun: 'autoRun', scoring: 'scoring', passScore: 'passScore', scoringEnd: 'scoringEnd', scoringRounds: 'scoringRounds', scoringStall: 'scoringStall',
 } as const
 
-// A name an earlier kit wrote, read only where the new name is absent or not a good value. `scoring` never changed, and
+// A name an earlier kit wrote, read only where the new name is absent from the file. `scoring` never changed, and
 // the scoring-end names are new: neither has one. `auto_approve` is retired, and is no name the mod knows.
 export const KIT_OLD_NAMES: Readonly<Record<string, string>> = {
   autoRun: 'auto_run', passScore: 'pass_score', planModel: 'plan_model', auditModel: 'audit_model', reviewModel: 'review_model',
@@ -46,10 +46,9 @@ export const KIT_MODEL_ROLES = [
 export const KIT_SECTION_HEAD = 'CLAUDE-KIT'
 export const KIT_SETTING_ROWS = [['auto-run', KIT_NAMES.autoRun], ['scoring', KIT_NAMES.scoring]] as const
 
-// What the band shows where the file sets no scoring end or a bad one: claude-kit's keys `scoringEnd` (default 'rounds'),
+// What the band shows where the file sets no scoring end or a bad one: claude-kit's keys `scoringEnd` (default rounds),
 // `scoringRounds` (default 3, the rounds of the grading loop, under auto-run too) and `scoringStall` (default 3, the
 // stall count of the until-level mode)
-export const KIT_SCORING_END = SCORING_END.rounds
 export const KIT_SCORING_ROUNDS = 3
 export const KIT_SCORING_STALL = 3
 

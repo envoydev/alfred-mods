@@ -3585,7 +3585,6 @@ var KIT_MODEL_ROLES = [
 ];
 var KIT_SECTION_HEAD = "CLAUDE-KIT";
 var KIT_SETTING_ROWS = [["auto-run", KIT_NAMES.autoRun], ["scoring", KIT_NAMES.scoring]];
-var KIT_SCORING_END = SCORING_END.rounds;
 var KIT_SCORING_ROUNDS = 3;
 var KIT_SCORING_STALL = 3;
 var SCORING_END_WORDS = { rounds: "rounds", infinity: "\u221E", stall: "stall" };
@@ -4736,7 +4735,10 @@ function sourceLines(input, keep) {
   if (keep === "own") return [alfredLine, ...kitLines(input)].filter((line) => line.length > 0);
   const kit = input.kitModes ?? [];
   const kitLine = kit.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kit);
-  const form = [joinItems([alfredLine, kitLine]), alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
+  const alfredShort = input.alfredModesShort ?? alfred;
+  const kitShort = input.kitModesShort ?? kit;
+  const shortJoined = joinItems([alfredShort.length === 0 ? [] : labelled(SOURCE_LABELS.alfredCode, alfredShort), kitShort.length === 0 ? [] : labelled(SOURCE_LABELS.kit, kitShort)]);
+  const form = [joinItems([alfredLine, kitLine]), shortJoined, alfredLine, kitLine].find((line) => line.length > 0 && widthOf(line) <= input.columns);
   return form === void 0 ? [] : [form];
 }
 function leadLines(input, failures, turn) {
@@ -6150,13 +6152,11 @@ function parseKitSettings(text) {
   if (!isRecord2(parsed)) return null;
   const values = {};
   for (const name of KNOWN_NAMES) {
-    for (const spelling of [name, KIT_OLD_NAMES[name]]) {
-      if (spelling === void 0 || !Object.hasOwn(parsed, spelling)) continue;
-      const value = valueOf(name, parsed[spelling]);
-      if (value === null) continue;
-      values[name] = value;
-      break;
-    }
+    const old = KIT_OLD_NAMES[name];
+    const spelling = Object.hasOwn(parsed, name) || old === void 0 ? name : old;
+    if (!Object.hasOwn(parsed, spelling)) continue;
+    const value = valueOf(name, parsed[spelling]);
+    if (value !== null) values[name] = value;
   }
   return values;
 }
@@ -6181,7 +6181,7 @@ function kitScoringEnd(values) {
 var plain = (seg) => ({ seg });
 function scoringItem(level2, end, count2) {
   const head = `${MODE_WORDS.scoring} ${level2}`;
-  if (end === SCORING_END.rounds) return plain({ text: `${head} ${count2}` });
+  if (end !== SCORING_END.level) return plain({ text: `${head} ${count2}` });
   const infinity = `${head} ${SCORING_END_WORDS.infinity}`;
   return { seg: { text: `${infinity} (${SCORING_END_WORDS.stall} ${count2})` }, short: { text: infinity } };
 }
@@ -6212,13 +6212,13 @@ function kitItems(kit) {
   }
   return items;
 }
-function fittingLine(items, separator, columns) {
+function fittingLine(items, separator, columns, forms = [false, true]) {
   const join = (count2, isShort) => items.slice(0, count2).flatMap(({ seg, short }, i) => {
     const item = isShort ? short ?? seg : seg;
     return i === 0 ? [item] : [{ text: separator, tone: "dim" }, item];
   });
   for (let count2 = items.length; count2 > 0; count2--) {
-    for (const isShort of [false, true]) {
+    for (const isShort of forms) {
       const line = join(count2, isShort);
       if (widthOf(line) <= columns) return line;
     }
@@ -6230,6 +6230,12 @@ function alfredModesLine(stack, columns) {
 }
 function kitModesLine(kit, columns) {
   return fittingLine(kitItems(kit), MODES_JOIN, columns);
+}
+function alfredModesShortLine(stack, columns) {
+  return fittingLine(alfredItems(stack), MODES_JOIN, columns, [true]);
+}
+function kitModesShortLine(kit, columns) {
+  return fittingLine(kitItems(kit), MODES_JOIN, columns, [true]);
 }
 function modelsLine(kit, columns) {
   const values = kit?.values ?? null;
@@ -7737,6 +7743,8 @@ async function readBandInput($, at) {
     mcp: mcpItem(mcp),
     alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS),
     kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    alfredModesShort: alfredModesShortLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS),
+    kitModesShort: kitModesShortLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     mode: setting.mode,
     totals: snapshot.totals,

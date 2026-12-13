@@ -56,6 +56,10 @@ export type BandInput = {
   // The modes on, each source on its own line (the user, 2026-11-25): Alfred Code's and claude-kit's; absent or empty, none
   alfredModes?: Line
   kitModes?: Line
+  // The same two lines with each mode's short text (scoring 90 ∞ for scoring 90 ∞ (stall 3)), which the joined line, short of
+  // rows, tries before it drops a source; absent, the lines above
+  alfredModesShort?: Line
+  kitModesShort?: Line
   // claude-kit's models (the user, 2026-11-25), on its line after its modes or under them; absent or empty, none
   models?: Line
 }

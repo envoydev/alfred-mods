@@ -18,13 +18,14 @@ const plain = (seg: Seg): ModeItem => ({ seg })
 // The scoring item: the level, then the rounds, or in the until-level mode ∞ with its stall, short of room ∞ alone
 function scoringItem(level: number, end: ScoringEnd, count: number): ModeItem {
   const head = `${MODE_WORDS.scoring} ${level}`
-  if (end === SCORING_END.rounds) return plain({ text: `${head} ${count}` })
+  if (end !== SCORING_END.level) return plain({ text: `${head} ${count}` })
   const infinity = `${head} ${SCORING_END_WORDS.infinity}`
   return { seg: { text: `${infinity} (${SCORING_END_WORDS.stall} ${count})` }, short: { text: infinity } }
 }
 
 // Alfred Code's modes on, in their order, from its status file alone: auto-run, auto-compact with Claude Code's
-// compaction point where the file names it, and scoring with its level and the rounds `alfred-code:mode:scoring` set
+// compaction point where the file names it, and scoring with its level and its end - the rounds, or ∞ with its stall - as the
+// status file gives them
 function alfredItems(stack: Stack | null): ModeItem[] {
   const used = stack !== null && stack.state === 'used' ? stack : null
   if (used === null) return []
@@ -57,14 +58,15 @@ function kitItems(kit: KitState | null): ModeItem[] {
 }
 
 // The items joined, within the width. Where the line would pass it, each item with a short text takes it before the last
-// item goes; then the last goes first. Empty with none.
-function fittingLine(items: ModeItem[], separator: string, columns: number): Line {
+// item goes; then the last goes first. Empty with none. `forms` says which forms to try, in order: false the full text,
+// true the short text where an item has one.
+function fittingLine(items: ModeItem[], separator: string, columns: number, forms: readonly boolean[] = [false, true]): Line {
   const join = (count: number, isShort: boolean): Line => items.slice(0, count).flatMap(({ seg, short }, i) => {
     const item = isShort ? (short ?? seg) : seg
     return i === 0 ? [item] : [{ text: separator, tone: 'dim' as const }, item]
   })
   for (let count = items.length; count > 0; count--) {
-    for (const isShort of [false, true]) {
+    for (const isShort of forms) {
       const line = join(count, isShort)
       if (widthOf(line) <= columns) return line
     }
@@ -80,6 +82,15 @@ export function alfredModesLine(stack: Stack | null, columns: number): Line {
 // claude-kit's modes on, within the band's width
 export function kitModesLine(kit: KitState | null, columns: number): Line {
   return fittingLine(kitItems(kit), MODES_JOIN, columns)
+}
+
+// The same two lines with every mode in its short text, for the joined line that shares one row between the sources
+export function alfredModesShortLine(stack: Stack | null, columns: number): Line {
+  return fittingLine(alfredItems(stack), MODES_JOIN, columns, [true])
+}
+
+export function kitModesShortLine(kit: KitState | null, columns: number): Line {
+  return fittingLine(kitItems(kit), MODES_JOIN, columns, [true])
 }
 
 // The model claude-kit's settings file names for each role, within the band's width

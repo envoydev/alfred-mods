@@ -672,8 +672,10 @@ rules:   alfred-interaction │ alfred-git │ web:typescript │ 3 always-on ·
   `.claude/kit/settings.json`. `auto-run` (amber) shows while that source turns it on; `auto-compact 400k` while Alfred
   Code compacts for you, with Claude Code's compaction point when the status file names it; and `scoring <level>
   <rounds>` while that source's scoring is on. Alfred Code's rounds are the ones its status file gives, as
-  `/alfred-code:mode:scoring on 90 3` sets them; claude-kit's are the rounds its grading loop runs, 3, or 6 while its
-  auto-run is on, since its file names no rounds and cannot change them. claude-kit's models follow its modes where the
+  `/alfred-code:mode:scoring on 90 3` sets them; claude-kit's are its `scoringRounds` (3 where the file sets none),
+  whether its auto-run is on or off. Where that source scores until the level (the status file's scorer `end: "level"`
+  with a `stall` from 1 to 10, or claude-kit's `scoringEnd` `level`), the rounds give way to `scoring <level> ∞
+  (stall <n>)`, which shortens to `scoring <level> ∞` before any mode is dropped, in the joined line too. claude-kit's models follow its modes where the
   band is wide enough, else take the line under them; a role the file leaves out is omitted. A source with nothing on
   draws no line, and short of width each line drops from the end. Short of rows, after the project row, the two share
   one line with no models (`alfred-code: ... │ claude-kit: ...`), or alfred-code's alone where both do not fit; after
@@ -1019,7 +1021,7 @@ starts) and at the end of each turn of the main conversation, and keeps the elev
 (`"rounds"` or `"level"`), `scoringRounds` and `scoringStall` (whole numbers from 1 to 10, the same two forms) and the
 five models `planModel`, `auditModel`, `reviewModel`, `implementModel` and `searchModel` (`"sonnet"`, `"opus"`,
 `"haiku"` or `"fable"`; a model may be absent). A kit that still writes the earlier snake_case names (`auto_run`,
-`pass_score`, `plan_model` and so on) is read too, each only where its new name is absent or has no good value. Where
+`pass_score`, `plan_model` and so on) is read too, each only where its new name is absent from the file, as the kit itself migrates it: a new name present with a bad value shows nothing, never the old value. Where
 `scoringEnd`, `scoringRounds` or `scoringStall` is absent or bad, the mod shows `rounds`, 3 and 3. A name it does not know is ignored, and a bad
 value drops that name only: the mod shows the file's values as written, and a value the kit would not accept is left out.
 A file that is absent, is not a JSON object or is over 16 KiB gives no kit data. A read that fails for another reason

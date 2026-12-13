@@ -43,12 +43,19 @@ test('each renamed key reads under its new name, and under the old name where th
   }
 })
 
-test('both spellings present: the new name wins; a bad new value falls back to a good old one; both bad gives nothing', () => {
+test('both spellings present: the new name wins; a new name that is present with a bad value drops the name, never falling back to the old one', () => {
   for (const [name, old, good, other] of OLD_AND_NEW) {
     expect(parseKitSettings(JSON.stringify({ [name]: good, [old]: other }))).toEqual({ [name]: good })
-    expect(parseKitSettings(JSON.stringify({ [name]: BAD_OF[name], [old]: other }))).toEqual({ [name]: other })
+    expect(parseKitSettings(JSON.stringify({ [name]: BAD_OF[name], [old]: other }))).toEqual({})
     expect(parseKitSettings(JSON.stringify({ [name]: BAD_OF[name], [old]: BAD_OF[name] }))).toEqual({})
+    expect(parseKitSettings(JSON.stringify({ [name]: null, [old]: other }))).toEqual({})
   }
+})
+
+test('the old name is read only where the new one is absent, as the kit migrates its file: a bad autoRun with a good auto_run gives no autoRun', () => {
+  expect(parseKitSettings('{"autoRun":"maybe","auto_run":"on"}')).toEqual({})
+  expect(parseKitSettings('{"passScore":"abc","pass_score":80,"scoring":"on"}')).toEqual({ scoring: 'on' })
+  expect(parseKitSettings('{"auto_run":"on"}')).toEqual({ autoRun: 'on' })
 })
 
 test("scoring keeps its name, and the retired auto_approve is ignored in either spelling", () => {

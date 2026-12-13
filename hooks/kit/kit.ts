@@ -31,7 +31,8 @@ const KNOWN_NAMES: readonly string[] = [
 ]
 
 // The values of the names the mod knows, each only when its own value is good; a name it does not know is ignored. A
-// renamed key is read under its new name first, and under its old name where the new one is absent or not good; the
+// renamed key is read under its new name, and under its old name only where the new name is absent from the file, as the
+// kit's own migration drops the old key whenever the new one is present: a new name with a bad value gives no value. The
 // values are keyed by the new names alone. Null where the text is no kit data: over the size cap, not JSON, or not one
 // object. Only a known name is ever read, so a name such as `__proto__` is never looked at.
 export function parseKitSettings(text: string): KitValues | null {
@@ -45,13 +46,11 @@ export function parseKitSettings(text: string): KitValues | null {
   if (!isRecord(parsed)) return null
   const values: KitValues = {}
   for (const name of KNOWN_NAMES) {
-    for (const spelling of [name, KIT_OLD_NAMES[name]]) {
-      if (spelling === undefined || !Object.hasOwn(parsed, spelling)) continue
-      const value = valueOf(name, parsed[spelling])
-      if (value === null) continue
-      values[name] = value
-      break
-    }
+    const old = KIT_OLD_NAMES[name]
+    const spelling = Object.hasOwn(parsed, name) || old === undefined ? name : old
+    if (!Object.hasOwn(parsed, spelling)) continue
+    const value = valueOf(name, parsed[spelling])
+    if (value !== null) values[name] = value
   }
   return values
 }

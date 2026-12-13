@@ -10,7 +10,7 @@ import { bandLines, underRows } from './band'
 import { mask } from '../rec/mask'
 import { settingsInForce } from '../settings/effects'
 import { isStatusLinePinned, setBandShown } from '../statusline/effects'
-import { alfredModesLine, kitModesLine, modelsLine } from './modes'
+import { alfredModesLine, alfredModesShortLine, kitModesLine, kitModesShortLine, modelsLine } from './modes'
 import { SOURCE_LABEL_CELLS } from './constants'
 import { saveNow } from '../handoff/effects'
 import { openInspectFromBand } from '../inspect/effects'
@@ -81,7 +81,8 @@ async function readBandInput(
     newFailures: snapshot.failures.filter(failure => failure.isNew).length, pace: snapshot.pace, agents: snapshot.agents,
     cache: snapshot.cache, plan: drawing.band, isPlanInvalid: drawing.invalid, score: drawing.score, isPlanScore: drawing.isPlanScore, scoreLevel: snapshot.scoreLevel, rec: snapshot.rec,
     forecast: snapshot.forecast, handoffAskStep: handoff.isAskUp ? handoff.handledStep : null, isSkipAskUp: skipAsk.isAskUp, runway: snapshot.runway,
-    account: { org: account.org, kind: account.kind }, mcp: mcpItem(mcp), alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS), kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS), models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    account: { org: account.org, kind: account.kind }, mcp: mcpItem(mcp), alfredModes: alfredModesLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS), kitModes: kitModesLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
+    alfredModesShort: alfredModesShortLine(snapshot.stack, at.columns - SOURCE_LABEL_CELLS), kitModesShort: kitModesShortLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS), models: modelsLine(snapshot.kit, at.columns - SOURCE_LABEL_CELLS),
     mode: setting.mode, totals: snapshot.totals, stats: snapshot.stats,
     isToolsOpen: setting.isToolsOpen === true, skillListing: parts.skills ?? null,
     rules: {

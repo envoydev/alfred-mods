@@ -4,9 +4,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { bandLines } from '../../hooks/band/band'
-import { alfredModesLine, kitModesLine, modelsLine } from '../../hooks/band/modes'
+import { sourceLines } from '../../hooks/band/lines'
+import { alfredModesLine, alfredModesShortLine, kitModesLine, kitModesShortLine, modelsLine } from '../../hooks/band/modes'
 import { NO_READING, input, text, texts } from './band-input'
 import { parseKitSettings } from '../../hooks/kit/kit'
+import { parseStack } from '../../hooks/stack/stack'
 import type { BandInput } from '../../hooks/band/types'
 import type { Stack } from '../../hooks/stack/types'
 
@@ -60,6 +62,17 @@ test("Alfred Code's level mode reads scoring 90 ∞ (stall 3), its rounds not sh
   const level = { ...STACK, scorer: { on: true, level: 90, rounds: 3, end: 'level' as const, stall: 3 } }
   expect(text(alfredModesLine(level, WIDE))).toBe('auto-run · auto-compact 400k · scoring 90 ∞ (stall 3)')
   expect(text(alfredModesLine({ ...level, scorer: { ...level.scorer, level: 85, stall: 7 } }, WIDE))).toBe('auto-run · auto-compact 400k · scoring 85 ∞ (stall 7)')
+  for (const [end, stall] of [['LEVEL', 3], ['level', 'x'], ['level', 0], ['level', 11], ['forever', 3]]) {
+    const read = parseStack(JSON.stringify({ schema: 1, session: 's1', scorer: { on: true, level: 90, rounds: 4, end, stall } }), 's1')
+    if (read.state !== 'used') throw new Error('not used')
+    expect(text(alfredModesLine({ ...STACK, ...read.fields, state: 'used', autoRun: false, autoCompact: null }, WIDE))).toBe('scoring 90 4')
+  }
+})
+
+test('a scorer with no end, as an older shape or a hand-built one leaves it, draws the rounds, never the level mode', () => {
+  const old = { ...STACK, scorer: { on: true, level: 90, rounds: 3 } } as unknown as Stack
+  expect(text(alfredModesLine(old, WIDE))).toBe('auto-run · auto-compact 400k · scoring 90 3')
+  expect(text(alfredModesShortLine(old, WIDE))).toBe('auto-run · auto-compact 400k · scoring 90 3')
 })
 
 test('where the line has no room the level item drops its stall before any item is dropped', () => {
@@ -72,6 +85,26 @@ test('where the line has no room the level item drops its stall before any item 
   const kitLevel = { values: { ...KIT.values, scoringEnd: 'level' } }
   expect(text(kitModesLine(kitLevel, 'auto-run · scoring 90 ∞ (stall 3)'.length - 1))).toBe('auto-run · scoring 90 ∞')
   expect(text(kitModesLine(kitLevel, 'auto-run · scoring 90 ∞'.length - 1))).toBe('auto-run')
+})
+
+// The joined line, short of rows: both sources in level mode with auto-run and auto-compact. The full form is 114 cells and
+// the short one 94 (the review's probe at 100 and 110 columns): the short joined line must show, not alfred-code alone.
+test('the joined line tries the short ∞ forms before it drops claude-kit', () => {
+  const levelStack = { ...STACK, scorer: { on: true, level: 90, rounds: 3, end: 'level' as const, stall: 3 } }
+  const levelKit = { values: { ...KIT.values, scoringEnd: 'level' } }
+  const at = (columns: number): string[] => texts(sourceLines(input({
+    columns,
+    alfredModes: alfredModesLine(levelStack, columns - 13), kitModes: kitModesLine(levelKit, columns - 13),
+    alfredModesShort: alfredModesShortLine(levelStack, columns - 13), kitModesShort: kitModesShortLine(levelKit, columns - 13),
+  }), 'joined'))
+  const full = 'alfred-code: auto-run · auto-compact 400k · scoring 90 ∞ (stall 3) │ claude-kit: auto-run · scoring 90 ∞ (stall 3)'
+  const short = 'alfred-code: auto-run · auto-compact 400k · scoring 90 ∞ │ claude-kit: auto-run · scoring 90 ∞'
+  expect(at(full.length)).toEqual([full])
+  expect(at(full.length - 1)).toEqual([short])
+  expect(at(110)).toEqual([short])
+  expect(at(100)).toEqual([short])
+  expect(at(short.length)).toEqual([short])
+  expect(at(short.length - 1)).toEqual(['alfred-code: auto-run · auto-compact 400k · scoring 90 ∞ (stall 3)'])
 })
 
 test('each source keeps its own modes: neither borrows the other', () => {
