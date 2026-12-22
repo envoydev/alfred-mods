@@ -33,8 +33,8 @@ Requires Claude Code 2.1.312 or later, in the terminal (`claude --version`) and 
 (`/status`). Mods load from 2.1.287, but the handoff and the compact rows use fields this mod is checked against only
 from 2.1.312. Counting rules that load by path from the session transcript needs 2.1.330 (see
 [What it shows](#what-it-shows)); on an earlier build the mod finds the transcript another way, or says it could not.
-Using the mod needs no Node: Claude Code runs its hooks in its own runtime. Node 26.13 or newer is for working on
-the mod only (see Development below).
+Using the mod needs no Node: Claude Code runs its hooks in its own runtime. Only work on the mod needs it: any
+Node 26, 26.0.0 or newer (see Development below).
 
 Install it from `envoydev`, the one marketplace for envoydev's plugins
 ([envoydev/plugins-marketplaces](https://github.com/envoydev/plugins-marketplaces)). It also lists Alfred Code, which the
@@ -1220,8 +1220,8 @@ CI (`.github/workflows/ci.yml`) runs `npm run validate` and `npm test` on Linux,
 `npm run build:check` and `tsc` against the types the pinned Claude Code build writes.
 
 The first interactive `--plugin-dir` session writes the mod types for the running build into
-`.claude-plugin/types/` (git-ignored), which editors and `tsc` read. Requires Node 26.13 or newer for the scripts (built-ins
-only, and esbuild for the build) and the `claude` CLI on PATH. This repo's own rules are in `AGENTS.md`; the
+`.claude-plugin/types/` (git-ignored), which editors and `tsc` read. Requires any Node 26 (26.0.0 or newer) for the scripts
+(built-ins only, and esbuild for the build) and the `claude` CLI on PATH. This repo's own rules are in `AGENTS.md`; the
 design, the features and the build phases are in [the session-inspector brief](docs/session-inspector-brief.md).
 
 ## License
