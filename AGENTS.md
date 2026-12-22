@@ -34,19 +34,21 @@ npm run typecheck    # tsc on tsconfig.json and tsconfig.scripts.json - needs np
 claude --plugin-dir .   # load the working tree for one session; it runs dist/, so rebuild first or keep `node scripts/build.ts --watch` running
 ```
 
-The first three are what CI runs on Linux, macOS and Windows, in that order. `typecheck` is CI's fourth job, on Linux
-only: it reads `.claude-plugin/types/`, which Claude Code writes when an interactive `--plugin-dir` session loads the
-mod, so run one such session first (the folder is git-ignored and belongs to the running build). It also needs
-`npm install` once in a fresh clone: `typescript` and `@types/node`, pinned exactly in `devDependencies` with no
-lockfile, check `scripts/` under `tsconfig.scripts.json` (nodenext, Node's types); `esbuild`, pinned the same way, builds
-`dist/`. Nothing the mod ships imports them. The `types` job runs `npm run build:check` after `npm install`.
+`validate`, `test` and `kit:check` are what CI runs on Linux, macOS and Windows, in that order; `typecheck` runs in CI's
+`types` job, on Linux only: it reads `.claude-plugin/types/`, which Claude Code writes when an interactive
+`--plugin-dir` session loads the mod, so run one such session first (the folder is git-ignored and belongs to the
+running build). It also needs `npm install` once in a fresh clone: `typescript` and `@types/node`, pinned exactly in
+`devDependencies` with no lockfile, check `scripts/` under `tsconfig.scripts.json` (nodenext, Node's types); `esbuild`,
+pinned the same way, builds `dist/`. Nothing the mod ships imports them. The `types` job runs `npm run build:check`
+after `npm install`.
 
 `npm run validate` and `npm test` run `scripts/validate.ts` and `scripts/test.ts` on Node's type stripping, so a
-maintainer's Node is 26.13.0 or newer, the line every envoydev plugin uses (the user, 2026-11-24; type stripping is
-on by default from 23.6, https://nodejs.org/api/typescript.md): `engines` is `>=26.13.0` and `.nvmrc` says `26`. CI's
-`node-version: 26` takes the newest 26.x. Both run on a scratch copy of the files git would ship
-(`scripts/shipped-copy.ts`): a git-ignored copy of the repo that an audit leaves under `docs/superpowers/` never adds
-its tests to the run or takes it past `claude plugin test`'s limit of 1000 test files.
+maintainer's Node is any 26.x, 26.0.0 or newer (the user's ruling for this repo, 2026-12-22, replacing 26.13.0 of
+2026-11-24; type stripping is on by default from 23.6, https://nodejs.org/api/typescript.md): `engines` is `>=26.0.0`
+and `.nvmrc` says `26`. CI runs the newest 26.x on the three systems and 26.0.0 on Linux. `validate` and `test` run on a
+scratch copy of the files git would ship (`scripts/shipped-copy.ts`): a git-ignored copy of the repo that an audit
+leaves under `docs/superpowers/` never adds its tests to the run or takes it past `claude plugin test`'s limit of 1000
+test files.
 
 ## Layout
 
