@@ -26,11 +26,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        # 26.0.0 is the floor `engines` states, 26 the newest 26.x
-        node: [26]
+        # 22.18.0 is the floor `engines` states, 26 the newest 26.x, 24 the LTS between them
+        node: [22.18.0, 26]
         include:
           - os: ubuntu-latest
-            node: 26.0.0
+            node: 24
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-          # Without it setup-node takes the runner's cached 26.x, not the newest
+          # Without it setup-node takes the runner's cached release of a major, not the newest
           check-latest: true
 
       - name: Install Claude Code
@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [26, 26.0.0]
+        node: [22.18.0, 26]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-          # Without it setup-node takes the runner's cached 26.x, not the newest
+          # Without it setup-node takes the runner's cached release of a major, not the newest
           check-latest: true
 
       - name: Install Claude Code

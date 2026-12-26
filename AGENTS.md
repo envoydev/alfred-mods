@@ -43,12 +43,13 @@ pinned the same way, builds `dist/`. Nothing the mod ships imports them. The `ty
 after `npm install`.
 
 `npm run validate` and `npm test` run `scripts/validate.ts` and `scripts/test.ts` on Node's type stripping, so a
-maintainer's Node is any 26.x, 26.0.0 or newer (the user's ruling for this repo, 2026-12-22, replacing 26.13.0 of
-2026-11-24; type stripping is on by default from 23.6, https://nodejs.org/api/typescript.md): `engines` is `>=26.0.0`
-and `.nvmrc` says `26`. CI runs the newest 26.x on the three systems and 26.0.0 on Linux. `validate` and `test` run on a
-scratch copy of the files git would ship (`scripts/shipped-copy.ts`): a git-ignored copy of the repo that an audit
-leaves under `docs/superpowers/` never adds its tests to the run or takes it past `claude plugin test`'s limit of 1000
-test files.
+maintainer's Node is 22.18.0 or newer, except 23.0 to 23.5 (the user's ruling for this repo, 2026-12-26, replacing
+26.0.0 of 2026-12-22): type stripping is on by default only from 22.18.0 and 23.6.0
+(https://nodejs.org/api/typescript.md). `engines` is `^22.18.0 || >=23.6.0`, `.nvmrc` still says `26`, and the
+`@types/node` pin is the floor's. CI runs 22.18.0 and the newest 26.x on the three systems and in `types`, and the
+newest 24.x on Linux. `validate` and `test` run on a scratch copy of the files git would ship
+(`scripts/shipped-copy.ts`): a git-ignored copy of the repo that an audit leaves under `docs/superpowers/` never adds
+its tests to the run or takes it past `claude plugin test`'s limit of 1000 test files.
 
 ## Layout
 
